@@ -143,7 +143,7 @@ Wanted, not yet scheduled. Each becomes a biome's signature mechanic or a crossi
   spires are enough to rebuild it.
 - **Future worlds (from the user, 2026-11-02, for the late future):** ocean, desert, lava, dark abyss, factory, cave and others. These are why *Worlds* in the shared theme rules no longer requires a sky.
 - **Saved for other biomes (from the user, 2026-11-04, in the First Glade grilling):**
-  - **Pushable stones:** roll into a stone and it moves one tile; pushed into a gap, it fills it and becomes floor. Variant: heavier stones only move for a standing block.
+  - **Pushable stones:** scheduled as a base mechanic (*New rules: stones, water and lava*). Roll into a stone and it moves one tile; pushed into a gap, it fills it and becomes floor. Variant: heavier stones only move for a standing block.
   - **Fit-through gates:** low branches only let a lying block pass under, narrow posts only let a standing one through. Rolling into the wrong one does nothing and costs no move.
   - **Turning stumps:** a lying block resting half on a stump swings a quarter turn around it. Variant: clockwise or counter-clockwise.
   - **Terraces:** floors one step higher or lower; rolling up needs the right pose, and dropping off a step lands you differently. The biggest change to rules, camera and tools.
@@ -155,8 +155,7 @@ Wanted, not yet scheduled. Each becomes a biome's signature mechanic or a crossi
   - **Cube currents:** water that carries a cube until something stops it.
   - **Fillable lava:** push something (a stone, pairing with pushable stones) into lava and it cools into floor.
 - **Tiles:** teleporters
-- **Momentum pads:** fling the block onward in the direction it rolled onto the pad (deferred
-  from Windy Peaks to keep one pad kind per chapter)
+- **Momentum pads:** dropped in the features grilling (2026-11-26): the same flight as launch pads, only the direction changes
 - **Block changes:** grow/shrink (1×1×3, 1×1×1 cube; goal needs a size), paint (color
   gates), split into two cubes, fuse with a second block into a new shape
 - **Vertical:** drop-down to lower islands, 1-tile ledges (standing block tips up),
@@ -169,7 +168,7 @@ Wanted, not yet scheduled. Each becomes a biome's signature mechanic or a crossi
 
 Shipped releases and finished build notes are in `DESIGN-archive.md`, word for word.
 
-**Pick up here** (2026-11-26). **Six worlds at 20, live** (pushed through `f6cf331`). World 7, **The Hollow Deep**, is **complete at 20 of 20**, all played and liked, all committed but not pushed: the site still shows six worlds. Hold off pushing until the user says so (2026-11-25: "hold off on pushing"); pushing puts The Hollow Deep live with all 20. Batch 4 as built: `16` Hold Fast, `17` Blind Leap, `18` Stretch, `19` Somersault, `20` The Long Dark. In the backlog for a rework: Sunken Stones (stones always seen leave nothing to remember) and Undertow (a rejoined block crosses belts better than split cubes). Dark Room removed: no paint in this world. Hand every level over with its directions.
+**Pick up here** (2026-11-26, stopping at the user's call: "let's pick up world 8's grilling next time"). **Seven worlds at 20, live** (pushed through `2ff4f7a`). The features grilling (session 1) is done and recorded as *New rules: stones, water and lava*: pushable stones as a base mechanic, water currents and lava as two future worlds' centerpieces, a playable lab of 5 levels per rule (stones, then water). **Next: session 2, the world 8 grilling**, run with the grilling skill in rounds (Discover, Challenge, Converge). Its first question: is world 8 the water world, the lava world, or something else; then everything a world needs (place and look, the block's material, staging over 20 levels, what mixes in, success). Nothing is built until it's settled; the lab's stone levels come first either way. Ask before every push. Hand every level over with its directions.
 
 - **Where it stands:** rules frozen (*Mechanics*: held switch; dark tiles and lights). The look is done and approved (*The Hollow Deep: the look*): tile sheet, chasm scenery (also on flip levels, mirrored), arrival, panels, map island. Chasm Lab `chasmlab-01`…`05` played. Levels `hollow-01`…`10` played and liked (*The Hollow Deep's levels*): batch 1 introduced the pieces, batch 2 brought gravity, pads, ice and planks; `08` Where It Stops and `09` Hidden Footholds were "very FUN!", and `10` Night Shift topped batch 2 (par 30, 23 steps and 11 turns in the dark). Batch 3 (`11`…`15`, one new ingredient in the dark each: belts, shape switches, a tube line with stations, split cubes choosing what to hold, a timed and a held light together) all played and liked; `15` Double Exposure is the world's peak so far (par 48, 1,112 states). Shape switches and tubes have this world's iron look.
 - **Now: batch 4 (`16`…`20`), very hard, the last the hardest** (the user's flow), pitched and approved 2026-11-25 (*The Hollow Deep's levels*, batch 4). Batch 3's bar: "solid 10/10" came from a familiar piece used in a new way (belts as an orientation obstacle, the tall block's ends over gaps) and from choices between seeing and opening (Hands Full, "a thinker"). Room left: belts or tubes with splitting, rings or bridges with held switches on one floor, gravity with walls and lights, a longer dark crossing for the finale (Double Exposure tops `14` in par and states, not in dark steps).
@@ -388,6 +387,21 @@ Status: the tiles and the calmer view are approved and committed. Landing marks 
 since the usual one nearly matched it. Earth, the moon and the better peek are committed. The comet, falling stars, orbit path, the 0.8s flip and its
 effects followed, and the user sent it live 2026-11-02 with no further notes, so the sign-off questions (0.8s on long
 levels, sparkles over the block, the satellite, frame rate) stay open if they come up in play. Don't push until the world is done.
+
+**New rules: stones, water and lava**, settled in a features grilling 2026-11-26 (session 1 of 2; session 2, world 8, is next). Nothing is built yet.
+
+| Area | Decision |
+|---|---|
+| Why | Friends returning, through a fresh challenge. New features are in-level rules only (modes, helpers and sharing set aside): each becomes a future world's identity, then is sprinkled into later levels |
+| Readability | The user's two complaints across seven worlds: hidden state and overlapping pieces. New rules may hide state only if the board signals it; counts only when shown on the board |
+| Where | A playable lab chapter in the neutral lab look, both the tryout and something friends play: 5 levels per rule, mixing only with the basics (floor, switches, bridges); pairings with other worlds' pieces wait until a world adopts the rule |
+| Success | A rule earns a world only if all three hold: the user replays its levels unprompted weeks later, friends ask for more of it, and it reads at a glance from a screenshot with no text |
+| **Pushable stones** (a base mechanic, like switches and bridges, for every later world) | Only a standing block pushes, one tile per roll; a lying block bumps (no move), since pose is Skytumble's twist on the genre's best-known mechanic. A push against a wall or another stone bumps (no move). A stone pushed into a gap, or off the board, falls and is lost. Few stones per level, each used up when it fills something (the guard against tedious shuffling) |
+| **Water currents** (a future world's centerpiece) | A winding flow, turning with its course, that carries whatever rests on it: the block in any pose, split cubes, stones. Nothing can rest on water. The ride plays out within one move and ends on the first tile past the water or against whatever blocks it (a stone, a wall, a lodged stone); carried off the edge is a fall. A carried stone lodges where it stops and becomes floor: footholds in a current. Read by moving ripples plus faint flow marks, so a still frame shows direction too |
+| **Lava** (another world's centerpiece) | In its world the block is wood: touching lava, it combusts (a disintegration animation to add) and that counts like a fall, back before the move (first picked as a restart, changed: one slip shouldn't cost a 40-60 move run). Lava pours off the stage from structures built on it; flowing lava carries stones but not the block, and stones plug lava into floor. **Open:** how flowing (carries) and still (cools) lava fit together, for the lava world's grilling |
+| Lab order | 5 stone levels with only the basics, then 5 water levels; lava's 5 after its grilling |
+| Dropped or deferred | Momentum pads dropped (the same flight as launch pads, only the direction changes). Still wanted for later: turning stumps, teleporters, fuse, ledges and steps |
+| Risks | Tedious shuffling (few stones, used once); long carries hard to follow (the ripple marks; the lab must prove them); stones as a base mean every later world defines how stones meet its pieces; every stone's position is solver state, so states grow fast with several stones |
 
 **World 7: the Chasm** (dark tiles + lights + splitting), settled in a grilling session 2026-11-23; nothing is built yet. Working name; the world's name comes later.
 
@@ -952,6 +966,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-11-26 — Features grilling (session 1); stopping point.** "let's think about world 8. Also i would care to discuss potential features ... something that adds more without being hard to read" → Eleven rounds, recorded as *New rules: stones, water and lava*. The user's lines that shaped it: new rules are "features/mechanics that will specifically be used in a biome's identity, but then sprinkled throughout in future levels going forward"; "lava and water have its own biome, sharing the pushing stone mechanic with different usages"; "the block is wood, then if it touches the lava, it combusts". "yes, record it. let's pick up world 8's grilling next time" → recorded; world 8's grilling is next.
 
 **2026-11-26 — `hollow-20` second play: kept; The Hollow Deep complete.** "commit it. you did a great job of making the level more readable while keeping the difficulty. Again, great job!" → The Long Dark kept as rebuilt (floors on separate rows, the ceiling's field blue) and committed: the world is at 20 of 20. Not pushed.
 
