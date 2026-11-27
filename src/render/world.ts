@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Motion, blockCells, blockLength, bridgeOut, flightLandings, hedgeFell, isBridge, isWall, layerView, ringLocked, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { Motion, StepResult, blockCells, blockLength, bridgeOut, flightLandings, flowAt, hedgeFell, isBridge, isSluice, isWall, layerView, ringLocked, sluiceUp, tileAt as levelTileAt, wallUp } from '../game/rules';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
 import { ForestScenery } from './forest';
@@ -387,6 +387,15 @@ export class World {
   private padArrows = new Map<number, { mat: THREE.MeshStandardMaterial; boost: number }>();
   /** Wind streaks drifting over each pad along its arrow. */
   private gusts: { obj: THREE.Mesh; phase: number }[] = [];
+  /** Eddies' swirls turning. The stream's streaks scroll in shared textures (`STREAM`), so tiles need no list. */
+  private swirls: THREE.Object3D[] = [];
+  /** Resting half on a current: the way it flows and the wet cell, where foam churns against the block. */
+  private waterRest: { dx: number; dz: number; wet: [number, number]; sides: [boolean, boolean] } | null = null;
+  private foam = makeFoam();
+  /** While a ride is playing, the foam rides along as a wake at the block's front. */
+  private riding = false;
+  /** Stones lodged in the water, flush with the floor: a pool placed from the state. */
+  private lodgedMeshes: THREE.Mesh[] = [];
   private tweens: Tween[] = [];
   /**
    * Glass tube tiles on the ground, with their blue panels' materials: while the block is in one, its
@@ -460,6 +469,7 @@ export class World {
     this.twin.scale.set(1, 0.5, 1);
     this.twin.visible = false;
     this.frames[0].add(this.twin);
+    this.frames[0].add(this.foam);
     // Paint coats: a shell a hair bigger than each half, so the block's own color never shows through.
     const half = new THREE.BoxGeometry(1.004, 0.985, 1.004);
     const coat = (parent: THREE.Object3D, y: number) => {
@@ -638,6 +648,9 @@ export class World {
     this.chevrons = [];
     this.padArrows.clear();
     this.gusts = [];
+    this.swirls = [];
+    resetStream();
+    this.waterRest = null;
 
     const layers = this.hasCeiling ? [0, 1] : [0];
     for (const layer of layers) {
@@ -975,6 +988,102 @@ export class World {
       spinner.position.y = MARKER_Y;
       this.goalMarker = spinner;
       g.add(spinner);
+      return g;
+    }
+
+    if (tile === Tile.Spring) {
+      // A spring (stand-in look for Tide Lab): a low basin of dark wet stone brimming with water that
+      // spills from a spout on the side the current leaves, so it can't be taken for a pushable stone.
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
+      const mats = streamMaterials();
+      for (const [dx, dz, w, d] of [[0, -0.38, 0.9, 0.14], [0, 0.38, 0.9, 0.14], [-0.38, 0, 0.14, 0.62], [0.38, 0, 0.14, 0.62]]) {
+        const wall = box(w, 0.34, d, SPRING_STONE, { roughness: 0.6 });
+        wall.position.set(dx, 0.17, dz);
+        g.add(wall);
+      }
+      const pool = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.26, 0.64), mats.body);
+      pool.position.y = 0.16;
+      const swirl = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), mats.swirl);
+      swirl.rotation.x = -Math.PI / 2;
+      swirl.position.y = 0.295;
+      g.add(pool, swirl);
+      this.swirls.push(swirl);
+      if (group >= 0) {
+        const face = new THREE.Group();
+        face.rotation.y = BELT_ROTATION[DIRS[group]];
+        // A notch in the rim, and the water tumbling out of it down into the current.
+        const spill = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.34), mats.surface);
+        spill.position.set(0.47, 0.12, 0);
+        spill.rotation.z = -0.75;
+        const lip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.34), mats.fast);
+        lip.rotation.set(-Math.PI / 2, 0, 0);
+        lip.position.set(0.47, 0.16, 0);
+        lip.rotation.y = -0.75;
+        face.add(spill, lip);
+        g.add(face);
+      }
+      return g;
+    }
+
+    if (tile === Tile.Water || isSluice(tile)) {
+      // Water (stand-in look for Tide Lab, redone at the user's call 2026-11-27: "it should look like a
+      // stream that pushes the block", not belts): a body of water filling the tile edge to edge, its top a
+      // little under the banks, with two layers of pale streaks drifting downstream at different speeds,
+      // so neighbouring tiles read as one current. Where a current runs off the board it pours over.
+      const dir = tile === Tile.Water ? group : group >> 2;
+      const mats = streamMaterials();
+      const body = new THREE.Mesh(WATER_BODY, mats.body);
+      body.position.y = WATER_TOP - 0.11;
+      g.add(body, earth(jitter, this.theme));
+      if (dir === 4) {
+        const swirl = new THREE.Mesh(WATER_SURFACE, mats.swirl);
+        swirl.rotation.x = -Math.PI / 2;
+        swirl.position.y = WATER_TOP + 0.004;
+        g.add(swirl);
+        this.swirls.push(swirl);
+      } else {
+        const surface = new THREE.Group();
+        surface.rotation.y = BELT_ROTATION[DIRS[dir]];
+        for (const [mat, y] of [[mats.slow, 0.003], [mats.fast, 0.006]] as const) {
+          const sheet = new THREE.Mesh(WATER_SURFACE, mat);
+          sheet.rotation.x = -Math.PI / 2;
+          sheet.position.y = WATER_TOP + y;
+          surface.add(sheet);
+        }
+        g.add(surface);
+        // Over the edge: a sheet of water falling from the downstream side, fading out below.
+        const { dx, dy } = DIR_DELTA[DIRS[dir]];
+        if (this.level && levelTileAt(layerView(this.level, layer), x + dx, y + dy) === Tile.Empty) {
+          const fall = new THREE.Group();
+          fall.rotation.y = BELT_ROTATION[DIRS[dir]] + Math.PI / 2;
+          for (const mat of [mats.fallBody, mats.fall]) fall.add(new THREE.Mesh(WATERFALL, mat));
+          fall.position.set(dx * 0.5, WATER_TOP, dy * 0.5);
+          g.add(fall);
+        }
+      }
+      if (isSluice(tile)) {
+        // A sluice gate across the current: two stone posts with caps in the wall's color, and the gate
+        // between them, which sinks under the water when it's lowered.
+        const color = GROUP_COLORS[(group & 3) % GROUP_COLORS.length];
+        const across = dir === 2 || dir === 3 ? 'z' : 'x';
+        const stone = STONE_COLOR;
+        for (const side of [-1, 1]) {
+          const post = box(0.12, 0.95, 0.12, stone, { roughness: 0.9 });
+          const cap = box(0.14, 0.08, 0.14, color, { roughness: 0.6 });
+          cap.position.y = 0.5;
+          post.add(cap);
+          post.position.set(across === 'x' ? side * 0.44 : 0, 0.47, across === 'z' ? side * 0.44 : 0);
+          g.add(post);
+        }
+        const gate = new THREE.Group();
+        const slab = box(across === 'x' ? 0.76 : 0.12, 0.82, across === 'z' ? 0.76 : 0.12, stone, { roughness: 0.85 });
+        slab.position.y = 0.41;
+        const band = box(across === 'x' ? 0.78 : 0.14, 0.08, across === 'z' ? 0.78 : 0.14, color, { roughness: 0.6 });
+        band.position.y = 0.82;
+        gate.add(slab, band);
+        g.add(gate);
+        this.walls.push({ layer, x, y, tile, group, pillar: gate, up: true });
+      }
       return g;
     }
 
@@ -1616,6 +1725,7 @@ export class World {
     this.block.visible = true;
     this.showPair(state);
     this.showStones(state);
+    this.setWater(state);
     this.setGates(state, false);
     this.setHolds(state, false);
     this.goalMarker?.scale.setScalar(1);
@@ -1687,7 +1797,9 @@ export class World {
 
   /** A wall due up stays down while the block is on its tile, and comes up when the block moves off. */
   private wallShows(w: WallView, state: State): boolean {
-    if (!this.level || !wallUp(w.tile, w.group, state.bridges, this.level.bridgesOn)) return false;
+    if (!this.level) return false;
+    const up = isSluice(w.tile) ? sluiceUp(w.tile, w.group, state.bridges, this.level.bridgesOn) : wallUp(w.tile, w.group, state.bridges, this.level.bridgesOn);
+    if (!up) return false;
     // A wall that comes up under the block, or under the idle cube after a split, waits until it moves off.
     const on = (state.layer ?? 0) === w.layer && blockCells(state.block).some(([x, y]) => x === w.x && y === w.y);
     const idle = state.other?.x === w.x && state.other?.y === w.y;
@@ -1787,6 +1899,7 @@ export class World {
   }
 
   setWalls(state: State): Promise<void> {
+    this.setWater(state);
     this.showLandings(state);
     this.showLocks(state);
     const changes = this.walls.filter((w) => w.up !== this.wallShows(w, state));
@@ -1937,6 +2050,71 @@ export class World {
     this.blockMat.emissiveIntensity = this.split ? 0.18 : 0;
   }
 
+  /**
+   * Resting half on a current, the block holds still while the water fights it: foam piles up against its
+   * upstream side, spray hops off it, and rings slide past its sides downstream (the user's call,
+   * 2026-11-27: foam rather than a lean). Not for a block that's falling.
+   */
+  private setWater(state: State): void {
+    this.waterRest = null;
+    const level = this.level;
+    if (!level || (state.layer ?? 0) !== 0 || state.other) return;
+    const cells = blockCells(state.block);
+    if (cells.some(([x, y]) => levelTileAt(level, x, y) === Tile.Empty)) return;
+    const flows = cells.map(([x, y]) => flowAt(level, state, x, y));
+    const wet = flows.findIndex((f) => f !== null);
+    if (wet < 0 || flows.every((f) => f !== null)) return;
+    const { dx, dy } = DIR_DELTA[DIRS[flows[wet]!]];
+    const [wx, wy] = cells[wet];
+    // Rings only slide past sides that are water: across a current, one side is the block's dry half.
+    const water = (x: number, y: number) => [Tile.Water, Tile.SluiceUp, Tile.SluiceDown].includes(levelTileAt(level, x, y));
+    this.waterRest = { dx, dz: dy, wet: cells[wet], sides: [water(wx + dy, wy - dx), water(wx - dy, wy + dx)] };
+  }
+
+  private updateFoam(now: number): void {
+    if (this.riding) return;
+    const rest = this.waterRest;
+    this.foam.visible = !!rest && this.tweens.length === 0;
+    if (!this.foam.visible || !rest) return;
+    const [wx, wz] = rest.wet;
+    this.foam.position.set(wx, WATER_TOP + 0.01, wz);
+    // Local +x runs downstream.
+    this.foam.rotation.y = -Math.atan2(rest.dz, rest.dx);
+    this.churnFoam(now / 1000, 1, rest.sides);
+  }
+
+  /**
+   * The foam's motion, in the group's frame (+x downstream, the block's face at x = −0.5): the crest
+   * jostles against the face, spray hops up off it, and rings drift past the sides and spread.
+   */
+  private churnFoam(t: number, size: number, sides: [boolean, boolean] = [true, true]): void {
+    const { crest, spray, rings, wake } = this.foam.userData as FoamParts;
+    crest.forEach((c, i) => {
+      c.position.y = 0.02 + Math.abs(Math.sin(t * 9 + i * 1.7)) * 0.06 * size;
+      const k = (0.85 + Math.sin(t * 7 + i * 2.3) * 0.3) * size;
+      c.scale.set(k, k * 0.6, k);
+    });
+    wake.forEach((r, i) => {
+      const k = (t * 0.8 + i / wake.length) % 1;
+      r.position.set(0.55 + k * 0.9, 0, ((i % 3) - 1) * (0.15 + k * 0.3));
+      r.scale.setScalar((0.5 + k * 1.6) * size);
+      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.8;
+    });
+    spray.forEach((d, i) => {
+      const k = (t * 1.9 + i / spray.length) % 1;
+      d.position.set(-0.62 + k * 0.25, Math.sin(k * Math.PI) * 0.32 * size, d.userData.z as number);
+      d.visible = k < 0.95;
+    });
+    rings.forEach((r, i) => {
+      const k = (t * 0.9 + i / rings.length) % 1;
+      const side = i % 2 ? 1 : -1;
+      r.visible = sides[i % 2];
+      r.position.set(-0.45 + k * 1.3, 0, side * (0.52 + k * 0.25));
+      r.scale.setScalar((0.6 + k * 1.4) * size);
+      (r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85;
+    });
+  }
+
   /** Place the stones still on the board; the rest of the pool hides. */
   private showStones(state: State): void {
     this.stoneEpoch++;
@@ -1949,8 +2127,21 @@ export class World {
       this.frames[0].add(m);
       this.stoneMeshes.push(m);
     }
+    const lodged = state.lodged ?? [];
+    while (this.lodgedMeshes.length < lodged.length) {
+      const m = new THREE.Mesh(this.stoneGeom, this.stoneMat);
+      m.receiveShadow = true;
+      this.frames[0].add(m);
+      this.lodgedMeshes.push(m);
+    }
+    this.lodgedMeshes.forEach((m, i) => {
+      const c = lodged[i];
+      m.visible = c !== undefined;
+      if (c !== undefined) m.position.set(c % width, LODGED_Y, Math.floor(c / width));
+    });
     this.stoneMeshes.forEach((m, i) => {
       const c = cells[i];
+      m.userData.lodged = false;
       m.visible = c !== undefined;
       if (c === undefined) return;
       m.position.set(c % width, STONE_Y, Math.floor(c / width));
@@ -1959,7 +2150,7 @@ export class World {
   }
 
   private stoneMesh(at: { x: number; y: number }): THREE.Mesh | undefined {
-    return this.stoneMeshes.find((m) => m.visible && Math.round(m.position.x) === at.x && Math.round(m.position.z) === at.y);
+    return this.stoneMeshes.find((m) => m.visible && !m.userData.lodged && Math.round(m.position.x) === at.x && Math.round(m.position.z) === at.y);
   }
 
   /** A stone that stopped a roll rocks a little away from the block. */
@@ -1978,7 +2169,7 @@ export class World {
    * A nudge: the block leans into the stone and settles back, and the stone grinds one tile on from
    * the moment they touch. Over the edge, it tips off and falls without holding up the next move.
    */
-  async nudge(from: Block, n: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }, dir: Dir): Promise<void> {
+  async nudge(from: Block, n: NonNullable<StepResult['nudged']>, dir: Dir): Promise<void> {
     const m = this.stoneMesh(n.from);
     const { pivot, axis, angle } = this.tipPivot(from, dir);
     const { dx, dy } = DIR_DELTA[dir];
@@ -2000,7 +2191,32 @@ export class World {
     frame.attach(this.block);
     frame.remove(pivot);
     this.placeBlock(from);
-    if (m && n.lost) this.dropStone(m, dx, dy);
+    // Into a current: it rides tile by tile, then lodges flush in the water or goes over the edge.
+    const path = n.ride ?? [];
+    if (m && path.length > 1 && epoch === this.stoneEpoch) {
+      const segs = path.length - 1;
+      await this.tween(RIDE_MS_PER_TILE * segs, (t) => {
+        if (epoch !== this.stoneEpoch) return;
+        const at = Math.min(t * segs, segs - 1e-6);
+        const i = Math.floor(at);
+        const k = at - i;
+        m.position.set(path[i].x + (path[i + 1].x - path[i].x) * k, STONE_Y + Math.sin(at * Math.PI * 2) * 0.04, path[i].y + (path[i + 1].y - path[i].y) * k);
+        m.rotation.set(Math.sin(at * 4.1) * 0.08, 0, Math.sin(at * 3.3) * 0.08);
+      });
+    }
+    if (m && n.lodged && epoch === this.stoneEpoch) {
+      m.userData.lodged = true;
+      m.position.set(n.to.x, STONE_Y, n.to.y);
+      m.rotation.set(0, 0, 0);
+      await this.tween(LODGE_MS, (t) => {
+        if (epoch === this.stoneEpoch) m.position.y = STONE_Y + (LODGED_Y - STONE_Y) * easeOut(t);
+      });
+      return;
+    }
+    if (m && n.lost) {
+      const last = path.length > 1 ? DIR_DELTA[dirBetween(path[path.length - 2], path[path.length - 1])] : { dx, dy };
+      this.dropStone(m, last.dx, last.dy);
+    }
   }
 
   /** Stones whose bridge went in drop through the gap, without holding up the next move. */
@@ -2195,6 +2411,7 @@ export class World {
 
   /** Tip the block over its leading bottom edge. */
   async roll(from: Block, to: Block, dir: Dir): Promise<void> {
+    this.waterRest = null;
     // The cube glides into or out of a glass tube instead of tipping, so its corner never rises
     // through the tube's roof.
     if (blockLength(from) === 1 && (this.inTube(from) || this.inTube(to))) {
@@ -2278,6 +2495,33 @@ export class World {
       await this.tween(SLIDE_MS_BASE + SLIDE_MS_PER_TILE * tiles, (t) =>
         this.block.position.lerpVectors(start, end, easeOut(t)),
       );
+    } else if (m.kind === 'ride') {
+      // Carried by the current: it bobs and rocks as it goes, as if floating, and settles at the end.
+      const base = this.block.quaternion.clone();
+      const { dx, dy } = DIR_DELTA[m.dir];
+      const pitch = new THREE.Vector3(dy, 0, -dx).normalize();
+      const roll = new THREE.Vector3(dx, 0, dy).normalize();
+      const q = new THREE.Quaternion();
+      const lead = m.from.o === 'S' ? 0.5 : (m.from.o === 'X') === (dx !== 0) ? 1 : 0.5;
+      this.riding = true;
+      this.foam.visible = true;
+      // Turned round (+x upstream), the crest sits ahead of the block's front, like a bow wave.
+      this.foam.rotation.y = -Math.atan2(dy, dx) + Math.PI;
+      await this.tween(RIDE_MS_PER_TILE * tiles, (t) => {
+        const settle = Math.min(t * tiles, 1, (1 - t) * tiles * 2);
+        this.block.position.lerpVectors(start, end, t);
+        // The wake: foam pushed ahead of the block's front edge, pulsing as it goes.
+        this.foam.position.set(this.block.position.x + dx * (lead - 0.5), WATER_TOP + 0.01, this.block.position.z + dy * (lead - 0.5));
+        this.churnFoam(performance.now() / 1000, 0.9);
+        this.block.position.y += Math.sin(t * tiles * Math.PI * 2) * RIDE_BOB * settle;
+        q.setFromAxisAngle(pitch, Math.sin(t * tiles * Math.PI * 2 + 0.6) * RIDE_PITCH * settle);
+        const r = new THREE.Quaternion().setFromAxisAngle(roll, Math.sin(t * tiles * Math.PI * 1.3) * RIDE_ROLL * settle);
+        this.block.quaternion.copy(base).premultiply(q).premultiply(r);
+      });
+      this.block.position.copy(end);
+      this.block.quaternion.copy(base);
+      this.riding = false;
+      this.foam.visible = false;
     } else {
       // Dragged from below, the block's top lags behind and then swings upright: a push you can see
       // even though the block hides the belt it's on.
@@ -2791,6 +3035,13 @@ export class World {
     // Every tread is turned to face its arrow, so one scroll moves them all the right way.
     treadScroll.x = -((now / BELT_MS) % 1);
     for (const p of this.padArrows.values()) p.mat.emissiveIntensity = 0.35 + p.boost * 1.6;
+    if (STREAM) {
+      // The streaks drift downstream: every current tile shares these textures, turned to its flow.
+      STREAM.slow.map!.offset.x = -((now / STREAM_SLOW_MS) % 1);
+      STREAM.fast.map!.offset.x = -((now / STREAM_FAST_MS) % 1);
+    }
+    for (const sw of this.swirls) sw.rotation.z = (now / EDDY_MS) * Math.PI * 2;
+    this.updateFoam(now);
     for (const g of this.gusts) {
       // Each streak drifts along the arrow, fading in at the back and out at the front.
       const p = (now / GUST_MS + g.phase) % 1;
@@ -3322,6 +3573,175 @@ const NUDGE_MS = 300;
 const NUDGE_TOUCH = 0.3;
 const NUDGE_LEAN = 0.2;
 const STONE_FALL_MS = 800;
+/** A stone lodged in the water sits with its top just above the water, flush with the floor. */
+const LODGED_Y = 0.03 - STONE_HEIGHT / 2;
+const LODGE_MS = 220;
+/** Water (Tide Lab): how fast the streaks drift and eddies turn, a ride's pace and rocking, the resisting lean. */
+const STREAM_SLOW_MS = 2600;
+const STREAM_FAST_MS = 1500;
+const EDDY_MS = 3600;
+const RIDE_MS_PER_TILE = 120;
+const RIDE_PITCH = 0.045;
+const RIDE_ROLL = 0.032;
+const RIDE_BOB = 0.03;
+/** The water's top, a little under the banks, so a current reads as a channel. */
+const WATER_TOP = -0.05;
+const SPRING_STONE = 0x56636a;
+const WATER_BODY = new THREE.BoxGeometry(1.0, 0.22, 1.0);
+const WATER_SURFACE = new THREE.PlaneGeometry(1.0, 1.0);
+/** A falling sheet hanging from a tile's edge: local x runs down it, alpha fades to nothing at the bottom. */
+const WATERFALL = (() => {
+  const g = new THREE.PlaneGeometry(2.6, 1.0, 6, 1);
+  g.rotateZ(-Math.PI / 2);
+  g.translate(0, -1.3, 0);
+  const pos = g.getAttribute('position');
+  const colors = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const down = -pos.getY(i) / 2.6;
+    colors.set([1, 1, 1, Math.max(1 - down * 1.15, 0)], i * 4);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+  return g;
+})();
+
+/** Soft pale streaks along +x on a clear canvas, tiling seamlessly both ways. */
+function streakTexture(seed: number, count: number, alpha: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  let r = seed;
+  const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < count; i++) {
+    const [x, y, len, w, a] = [rand() * 128, rand() * 128, 18 + rand() * 46, 1 + rand() * 2.2, alpha * (0.35 + rand() * 0.65)];
+    for (const ox of [-128, 0, 128]) {
+      for (const oy of [-128, 0, 128]) {
+        const grad = ctx.createLinearGradient(x + ox, 0, x + ox + len, 0);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.5, `rgba(255,255,255,${a})`);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(x + ox + len / 2, y + oy + Math.sin(x) * 2, len / 2, w, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** An eddy's swirl: pale spiral arms on a clear canvas. */
+function swirlTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.lineCap = 'round';
+  for (let arm = 0; arm < 3; arm++) {
+    ctx.beginPath();
+    for (let k = 0; k <= 40; k++) {
+      const a = arm * ((Math.PI * 2) / 3) + k * 0.12;
+      const rr = 8 + k * 1.25;
+      const [x, y] = [64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr];
+      if (k === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+/** The stream's shared materials: one set for every water tile, so the streaks drift in step. */
+let STREAM: {
+  body: THREE.MeshStandardMaterial;
+  surface: THREE.MeshStandardMaterial;
+  slow: THREE.MeshBasicMaterial;
+  fast: THREE.MeshBasicMaterial;
+  swirl: THREE.MeshBasicMaterial;
+  fall: THREE.MeshBasicMaterial;
+  fallBody: THREE.MeshBasicMaterial;
+} | null = null;
+let STREAK_MAPS: { slow: THREE.CanvasTexture; fast: THREE.CanvasTexture; swirl: THREE.CanvasTexture } | null = null;
+/**
+ * Made fresh for each level (the level's fades and layer alpha adjust its materials), from textures made
+ * once; `resetStream` drops the last level's set.
+ */
+function streamMaterials(): NonNullable<typeof STREAM> {
+  if (STREAM) return STREAM;
+  STREAK_MAPS ??= { slow: streakTexture(7, 26, 0.3), fast: streakTexture(91, 14, 0.5), swirl: swirlTexture() };
+  const { slow: slowMap, fast: fastMap } = STREAK_MAPS;
+  STREAM = {
+    body: new THREE.MeshStandardMaterial({ color: 0x2aa6bd, roughness: 0.18, metalness: 0.05 }),
+    surface: new THREE.MeshStandardMaterial({ color: 0x5fd0de, roughness: 0.15, transparent: true, opacity: 0.9 }),
+    slow: new THREE.MeshBasicMaterial({ map: slowMap, transparent: true, depthWrite: false, color: 0xe8fbff }),
+    fast: new THREE.MeshBasicMaterial({ map: fastMap, transparent: true, depthWrite: false }),
+    swirl: new THREE.MeshBasicMaterial({ map: STREAK_MAPS.swirl, transparent: true, depthWrite: false }),
+    fall: new THREE.MeshBasicMaterial({ map: fastMap, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide }),
+    fallBody: new THREE.MeshBasicMaterial({ color: 0x3bb4c8, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, opacity: 0.85 }),
+  };
+  return STREAM;
+}
+
+function resetStream(): void {
+  STREAM = null;
+}
+
+interface FoamParts {
+  crest: THREE.Mesh[];
+  spray: THREE.Mesh[];
+  rings: THREE.Mesh[];
+  wake: THREE.Mesh[];
+}
+
+/**
+ * Foam where a current fights a block: a crest of white lumps along the block's upstream face, spray
+ * droplets hopping off it, and rings drifting past both sides. Built once and moved to wherever it's needed.
+ */
+function makeFoam(): THREE.Group {
+  const g = new THREE.Group();
+  const white = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
+  const lump = new THREE.SphereGeometry(0.085, 8, 6);
+  // Two rows of lumps along the face: the water heaping up where it meets the block.
+  const crest = [...Array(14).keys()].map((i) => {
+    const m = new THREE.Mesh(lump, white());
+    const row = i % 2;
+    m.position.set(-0.56 - row * 0.12, 0.02, -0.44 + Math.floor(i / 2) * 0.147 + row * 0.07);
+    g.add(m);
+    return m;
+  });
+  const drop = new THREE.SphereGeometry(0.03, 6, 4);
+  const spray = [...Array(6).keys()].map((i) => {
+    const m = new THREE.Mesh(drop, white());
+    m.userData.z = -0.36 + i * 0.145;
+    g.add(m);
+    return m;
+  });
+  const ring = new THREE.RingGeometry(0.06, 0.11, 16);
+  const rings = [...Array(8).keys()].map(() => {
+    const m = new THREE.Mesh(ring, white());
+    m.rotation.x = -Math.PI / 2;
+    g.add(m);
+    return m;
+  });
+  // Wake rings shed from the block's downstream face, spreading as they drift off.
+  const wake = [...Array(6).keys()].map(() => {
+    const m = new THREE.Mesh(ring, white());
+    m.rotation.x = -Math.PI / 2;
+    g.add(m);
+    return m;
+  });
+  g.userData = { crest, spray, rings, wake } satisfies FoamParts;
+  g.visible = false;
+  return g;
+}
+
+/** The direction from one cell to the next one along a path. */
+function dirBetween(a: { x: number; y: number }, b: { x: number; y: number }): Dir {
+  return b.x > a.x ? 'right' : b.x < a.x ? 'left' : b.y > a.y ? 'down' : 'up';
+}
+
 
 function makeStoneGeometry(): THREE.BufferGeometry {
   return new RoundedBoxGeometry(STONE_SIZE, STONE_HEIGHT, STONE_SIZE, 1, 0.07);

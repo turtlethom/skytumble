@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { formatFlows, formatLevel, parseFlows, parseLevel } from '../src/game/ascii';
+import { initialState, step } from '../src/game/rules';
+import { solve, stateKey } from '../src/game/solver';
+import { Dir, Level, State } from '../src/game/types';
+import { waterErrors } from '../src/levels/validate';
+
+const DIRS: Record<string, Dir> = { U: 'up', D: 'down', L: 'left', R: 'right' };
+const lv = (rows: string[], flow: string, switches: number[] = [], on = 0) => parseLevel(rows, switches, on, 2, [], [], parseFlows(flow));
+
+function run(level: Level, letters: string, from: State = initialState(level)) {
+  let state = from;
+  let last = null as ReturnType<typeof step> | null;
+  for (const c of letters) {
+    last = step(level, state, DIRS[c]);
+    if (last.outcome === 'bump') continue;
+    state = last.state;
+  }
+  return { state, last: last! };
+}
+
+describe('water currents', () => {
+  it('parse from a flow line and print back', () => {
+    const level = lv(['S____#'], '> v o >H');
+    expect(formatLevel(level)).toBe('S____#');
+    expect(formatFlows(level)).toBe('> v o >H');
+    expect(() => lv(['S__#'], '>')).toThrow(/no flow/);
+    expect(formatFlows(lv(['S___#'], '>*3'))).toBe('> > >');
+    expect(formatFlows(lv(['S____#'], 'v >*'))).toBe('v > > >');
+  });
+
+  it('carry a standing block to the first tile past the water', () => {
+    const level = lv(['S#___#.', '...#...'], '> > >');
+    // Standing on (1,0), roll east: lying on (2,0)-(3,0), wholly on water, carried until it's half off.
+    const r = step(level, { ...initialState(level), block: { x: 1, y: 0, o: 'S' } }, 'right');
+    expect(r.motions.map((m) => m.kind)).toEqual(['ride']);
+    // Half on the bank (5,0) ends the ride: half on stays.
+    expect(r.state.block).toEqual({ x: 4, y: 0, o: 'X' });
+    expect(r.outcome).toBe('ok');
+  });
+
+  it('carry a block off the edge, which is a fall', () => {
+    const level = lv(['S#__'], '> >');
+    const r = step(level, { ...initialState(level), block: { x: 1, y: 0, o: 'S' } }, 'right');
+    expect(r.outcome).toBe('fall');
+  });
+
+  it('leave a block resting half on the bank where it is', () => {
+    const level = lv(['S##', '#__', '###'], '> >');
+    // Lying across (0,1)-(1,1): half on sand, half on water: it stays.
+    const r = step(level, { ...initialState(level), block: { x: 0, y: 0, o: 'X' } }, 'down');
+    expect(r.state.block).toEqual({ x: 0, y: 1, o: 'X' });
+    expect(r.motions).toEqual([]);
+  });
+
+  it('follow the downstream half round a bend', () => {
+    // East along row 0; the corner at (3,0) turns south, and (2,1)-(3,1) flow south to the bank.
+    const level = lv(['S___.', '..__.', '..##.'], '> > v v v');
+    const r = step(level, initialState(level), 'right');
+    // Lying (1,0)-(2,0) rides east to (2,0)-(3,0); the front half's corner points south, so it shifts
+    // south still lying east-west, and rides on to the bank.
+    expect(r.motions.map((m) => m.dir)).toEqual(['right', 'down']);
+    expect(r.state.block).toEqual({ x: 2, y: 2, o: 'X' });
+  });
+
+  it('sweep the block under where something stops the ride', () => {
+    const level = lv(['S#___H'], '> > >');
+    const r = step(level, { ...initialState(level), block: { x: 1, y: 0, o: 'S' } }, 'right');
+    expect(r.outcome).toBe('fall');
+    expect(r.held?.[0]).toMatchObject({ x: 5, y: 0 });
+    // A ride ending on a lodged stone is held: it's floor.
+    const lodged = { ...initialState(level), block: { x: 1, y: 0, o: 'S' as const }, lodged: [4] };
+    expect(step(level, lodged, 'right').state.block).toEqual({ x: 3, y: 0, o: 'X' });
+  });
+
+  it('stop at an eddy', () => {
+    const level = lv(['#S#', '#_#', '#_#', '#_#', '###'], 'v v o');
+    // Lying (1,1)-(1,2), carried south until the front half reaches the eddy at (1,3).
+    expect(step(level, initialState(level), 'down').state.block).toEqual({ x: 1, y: 2, o: 'Y' });
+  });
+
+  it('end a ride on a switch, which presses, and on a pad, which fires', () => {
+    const sw = lv(['S#__o#', '.....0'], '> >');
+    const r = step(sw, { ...initialState(sw), block: { x: 1, y: 0, o: 'S' } }, 'right');
+    expect(r.state.block).toEqual({ x: 3, y: 0, o: 'X' });
+    expect(r.pressed).toEqual([{ x: 4, y: 0 }]);
+    // Stood up on the water at (3,0), carried standing onto the pad at (5,0), which flings it on.
+    const pad = lv(['S##__R...##'], '> >');
+    const p = run(pad, 'RR').last;
+    expect(p.motions.map((m) => m.kind)).toEqual(['ride', 'fly']);
+    expect(p.state.block).toEqual({ x: 9, y: 0, o: 'X' });
+  });
+
+  it('carry a flight that lands in it', () => {
+    // A fling from the pad lands lying on (5,0)-(6,0), water flowing east: carried to the bank.
+    // Lying along the two pads, a hop lands standing three on, in the water, which carries it to the bank.
+    const level = lv(['SRR.__##'], '> >');
+    const r = step(level, initialState(level), 'right');
+    expect(r.motions.map((m) => m.kind)).toEqual(['fly', 'ride']);
+    expect(r.state.block).toEqual({ x: 6, y: 0, o: 'S' });
+  });
+
+  it('let a raised sluice sweep a ride under and a lowered one carry it on', () => {
+    const up = lv(['S#____#'], '> > >H >');
+    // A raised sluice stops the ride: swept under.
+    expect(step(up, { ...initialState(up), block: { x: 1, y: 0, o: 'S' } }, 'right').outcome).toBe('fall');
+    // A roll onto a raised sluice bumps, like a wall.
+    expect(step(lv(['S#____#'], '> >H > >'), { ...initialState(up), block: { x: 1, y: 0, o: 'S' } }, 'right').outcome).toBe('bump');
+    const down = lv(['S#____#'], '> > >h >');
+    expect(step(down, { ...initialState(down), block: { x: 1, y: 0, o: 'S' } }, 'right').state.block).toEqual({ x: 5, y: 0, o: 'X' });
+  });
+});
+
+describe('stones in water', () => {
+  it('ride a current and lodge against what stops them, as floor', () => {
+    const level = lv(['SB__H'], '> >');
+    const r = step(level, initialState(level), 'right');
+    expect(r.nudged).toMatchObject({ lodged: true, to: { x: 3, y: 0 } });
+    expect(r.state.stones).toEqual([]);
+    expect(r.state.lodged).toEqual([3]);
+    // The lodged stone is floor the block can stand on, and a ride ends on it.
+    expect(stateKey(level, r.state)).not.toBe(stateKey(level, { ...r.state, lodged: [2] }));
+  });
+
+  it('stay lodged through the moves after', () => {
+    const level = lv(['SB__H', '#####'], '> >');
+    const r = step(level, initialState(level), 'right');
+    expect(step(level, r.state, 'down').state.lodged).toEqual([3]);
+  });
+
+  it('are lost off the edge, and lodge on an eddy', () => {
+    const off = lv(['SB__'], '> >');
+    expect(step(off, initialState(off), 'right').nudged?.lost).toBe(true);
+    const eddy = lv(['SB__#'], '> o');
+    const r = step(eddy, initialState(eddy), 'right');
+    expect(r.state.lodged).toEqual([3]);
+  });
+
+  it('give the block a foothold the solver uses', () => {
+    // A stone pushed south into the east-flowing water lodges against the wall at the end; then the
+    // block crosses the water on it.
+    const level = lv(['S#B#.', '.#...', '.___H', '.#...', '.#.#G'], '> > >');
+    expect(solve(level)).toBeDefined();
+  });
+});
+
+describe('water validation', () => {
+  it('rejects a loop of flowing water with no eddy', () => {
+    expect(waterErrors(lv(['S__', '.__'], '> v ^ <')).some((e) => e.includes('loops'))).toBe(true);
+    expect(waterErrors(lv(['S__', '._o'], '> v ^')).filter((e) => e.includes('loops'))).toEqual([]);
+  });
+
+  it('asks every current to pour out of a spring', () => {
+    expect(waterErrors(lv(['S__#'], '> >')).some((e) => e.includes('pours out of nothing'))).toBe(true);
+    const fed = lv(['SY__#'], '> >');
+    expect(fed.groups[1]).toBe(3);
+    expect(waterErrors(fed)).toEqual([]);
+    expect(waterErrors(lv(['SY#', '..#'], '')).some((e) => e.includes('pours into no current'))).toBe(true);
+  });
+});

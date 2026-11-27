@@ -56,6 +56,23 @@ export enum Tile {
    * many moves after a press, a held one (timer 0) while anything rests on it. Floor to the rules.
    */
   Lamp = 25,
+  /**
+   * A water current (Tide Lab): group = the way it flows (index into DIRS), or 4 for an eddy, the one
+   * water tile anything can rest on. Whatever comes to rest wholly on flowing water rides it within the move.
+   */
+  Water = 26,
+  /**
+   * A sluice gate standing in a current (group = wall color + 4 × flow direction), starting raised: raised
+   * it stops a ride like a wall, lowered the water flows over it. A press of its color raises or lowers it.
+   */
+  SluiceUp = 27,
+  /** The same sluice, starting lowered. */
+  SluiceDown = 28,
+  /**
+   * A spring: the stone block a current pours out of (group = the way it pours, index into DIRS). Solid,
+   * and it stands up like a raised wall that never moves.
+   */
+  Spring = 29,
 }
 
 /**
@@ -132,6 +149,8 @@ export interface State {
    * alike, so the order is fixed. A lost stone is gone from the list. Absent in levels without stones.
    */
   stones?: number[];
+  /** Water cells where a carried stone lodged and is floor now, ascending. Absent until one lodges. */
+  lodged?: number[];
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

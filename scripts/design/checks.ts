@@ -1,7 +1,7 @@
 // Checks and transforms shared by the design tools: does each switch-wall color have to move, strip what
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
-import { Lamp, formatLevel, parseLevel } from '../../src/game/ascii';
+import { Flow, Lamp, formatLevel, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, Tile } from '../../src/game/types';
@@ -51,6 +51,8 @@ export interface Draft {
   gates?: number[];
   /** Light switches in reading order (the Chasm). */
   lamps?: Lamp[];
+  /** Each water tile's flow in reading order (Tide Lab). */
+  flows?: Flow[];
 }
 
 export const COLOR = ['orange', 'purple', 'blue', 'red'];
@@ -59,7 +61,7 @@ const isWall = (t: Tile) => t === Tile.WallUp || t === Tile.WallDown;
 const isSwitch = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch;
 
 export function toLevel(d: Draft): Level {
-  const level = parseLevel(d.rows, d.switches, d.on.reduce((m, g) => m | (1 << g), 0), d.shape, d.gates ?? [], d.lamps ?? []);
+  const level = parseLevel(d.rows, d.switches, d.on.reduce((m, g) => m | (1 << g), 0), d.shape, d.gates ?? [], d.lamps ?? [], d.flows ?? []);
   if (d.paint) level.startPaint = d.paint;
   return level;
 }

@@ -23,6 +23,10 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.ExtraHeavy]: '#86d07a',
   [Tile.HoldSwitch]: '#86d07a',
   [Tile.Lamp]: '#86d07a',
+  [Tile.Water]: '#3fb8c9',
+  [Tile.SluiceUp]: '#3fb8c9',
+  [Tile.SluiceDown]: '#3fb8c9',
+  [Tile.Spring]: '#8a8478',
 };
 export const PAD_ARROW = '#2fa8e8';
 /** Arrow glyph rotation per DIRS entry (up, down, left, right), for a "→" drawn pointing right. */
@@ -88,6 +92,17 @@ export function miniMap(level: Level): string {
           `<path d="M${cx - 4} ${cy - 1.2}H${cx}V${cy - 4}L${cx + 4.5} ${cy}L${cx} ${cy + 4}V${cy + 1.2}H${cx - 4}Z" fill="${PAD_ARROW}"` +
             ` transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`,
         );
+      } else if ((t === Tile.Water && g !== 4) || t === Tile.SluiceUp || t === Tile.SluiceDown) {
+        // A current: a pale chevron the way it flows; a sluice adds a bar in its wall color, solid while raised.
+        const d = t === Tile.Water ? g : g >> 2;
+        parts.push(`<path d="M${cx - 2} ${cy - 3}L${cx + 2} ${cy}L${cx - 2} ${cy + 3}" stroke="#eafcff" stroke-width="1.4" fill="none" transform="rotate(${ARROW_DEG[d]} ${cx} ${cy})"/>`);
+        if (t !== Tile.Water) {
+          const col = GROUP_COLORS[g & 3];
+          const bar = `x="${cx - 1.5}" y="${py + 1}" width="3" height="${CELL - 2}" transform="rotate(${ARROW_DEG[d]} ${cx} ${cy})"`;
+          parts.push(t === Tile.SluiceUp ? `<rect ${bar} fill="${col}"/>` : `<rect ${bar} fill="none" stroke="${col}" stroke-width="1"/>`);
+        }
+      } else if (t === Tile.Water) {
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="3.5" stroke="#eafcff" stroke-width="1.2" fill="none"/>`);
       } else if (t === Tile.Conveyor) {
         parts.push(
           `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +

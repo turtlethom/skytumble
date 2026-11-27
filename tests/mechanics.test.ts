@@ -208,9 +208,17 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones'];
+    const labOnly: MechanicId[] = ['stones', 'water'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
-    for (const id of labOnly) expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain(id);
+    expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
+    expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
+  });
+
+  it('show the block carried until it holds half on the bank, then carried to the bank', () => {
+    const results = run(entry('water'));
+    expect(results[2].motions.map((m) => m.kind)).toEqual(['ride']);
+    expect(results[2].state.block).toEqual({ x: 3, y: 0, o: 'X' });
+    expect(results[3].motions.map((m) => m.kind)).toEqual(['ride']);
   });
 
   it('show a stone nudged onto a switch, and a bump from two tiles off', () => {

@@ -239,7 +239,66 @@ function mixesWalls(level: Level): boolean {
  * light switch has dark tiles to light.
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
-const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed]);
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Pad, Tile.Splitter, Tile.Spring]);
+/** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads and splitters. */
+const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring]);
+
+/**
+ * Water's checks (Tide Lab): one floor, the normal block, the lab's pieces only, and no loop of flowing
+ * water, since a ride round one would never end: a loop needs an eddy (sluices count as lowered).
+ */
+export function waterErrors(level: Level): string[] {
+  const water = (t: Tile) => t === Tile.Water || t === Tile.SluiceUp || t === Tile.SluiceDown || t === Tile.Spring;
+  if (!level.tiles.some(water) && !level.ceiling?.tiles.some(water)) return [];
+  const errors: string[] = [];
+  if (level.ceiling) errors.push('water stays on one floor');
+  if (level.startShape || level.tiles.includes(Tile.ShapeSwitch)) errors.push('water only carries the normal block and cubes, until shapes with water are settled');
+  if (level.tiles.some((t) => !WATER_TILES.has(t))) errors.push('water only mixes with the basics, stones, walls and sluices, pads and splitters, until its other meetings are settled');
+  const w = level.width;
+  const flow = (i: number): number | null => {
+    const t = level.tiles[i];
+    if (t === Tile.Water) return level.groups[i] === 4 ? null : level.groups[i];
+    return t === Tile.SluiceUp || t === Tile.SluiceDown ? level.groups[i] >> 2 : null;
+  };
+  const deltas = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  // Every current pours out of a spring (the user's call, 2026-11-27: water comes out of a block on the
+  // board): a flowing tile no other flowing tile leads into needs a spring just upstream of it.
+  const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < w && y < level.height ? y * w + x : -1);
+  level.tiles.forEach((t, i) => {
+    if (t === Tile.Spring && level.groups[i] < 0) errors.push(`the spring at ${i % w},${Math.floor(i / w)} pours into no current: put water flowing away from it beside it`);
+    const f = flow(i);
+    if (f === null) return;
+    const [x, y] = [i % w, Math.floor(i / w)];
+    const fed = deltas.some(([dx, dy], d) => {
+      const j = at(x - dx, y - dy);
+      return j >= 0 && flow(j) === d;
+    });
+    if (fed) return;
+    const up = at(x - deltas[f][0], y - deltas[f][1]);
+    if (up < 0 || level.tiles[up] !== Tile.Spring || level.groups[up] !== f) errors.push(`the current starting at ${x},${y} pours out of nothing: put a spring (Y) just upstream of it`);
+  });
+  const reported = new Set<number>();
+  level.tiles.forEach((_, start) => {
+    if (flow(start) === null || reported.has(start)) return;
+    const seen: number[] = [];
+    for (let i: number | null = start; i !== null; ) {
+      if (seen.includes(i)) {
+        if (!seen.slice(seen.indexOf(i)).some((c) => reported.has(c))) {
+          errors.push(`the current through ${i % w},${Math.floor(i / w)} loops with no eddy: a ride round it would never end`);
+          seen.slice(seen.indexOf(i)).forEach((c) => reported.add(c));
+        }
+        break;
+      }
+      seen.push(i);
+      const f = flow(i);
+      if (f === null) break;
+      const x: number = (i % w) + deltas[f][0];
+      const y: number = Math.floor(i / w) + deltas[f][1];
+      i = x >= 0 && y >= 0 && x < w && y < level.height && flow(y * w + x) !== null ? y * w + x : null;
+    }
+  });
+  return errors;
+}
 /** At most this many stones: each is a decision, and every stone's cell is in the solver's key. */
 export const MAX_STONES = 3;
 
@@ -250,7 +309,10 @@ export function stoneErrors(level: Level): string[] {
   if (stones.length > MAX_STONES) errors.push(`${stones.length} stones: at most ${MAX_STONES} per level`);
   if (level.ceiling) errors.push('stones stay on one floor');
   if (level.startShape) errors.push('stones only meet the normal block, until shapes with stones are settled');
-  if (level.tiles.some((t) => !STONE_TILES.has(t))) errors.push('stones only mix with the basics (floor, switches, bridges), until their other meetings are settled');
+  // A wall no switch moves (low stone, a rock in a river) only ever stops a stone: nothing to settle.
+  const switched = new Set(level.tiles.flatMap((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.HoldSwitch || t === Tile.ExtraHeavy ? [level.groups[i]] : [])));
+  const still = (t: Tile, i: number) => (t === Tile.WallUp || t === Tile.WallDown) && !switched.has(level.groups[i]);
+  if (level.tiles.some((t, i) => !STONE_TILES.has(t) && !still(t, i))) errors.push('stones only mix with the basics (floor, switches, bridges), walls no switch moves, water, sluices, pads and splitters, until their other meetings are settled');
   return errors;
 }
 
@@ -279,7 +341,7 @@ export function lightErrors(level: Level): string[] {
 }
 
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
-  const errors: string[] = [...lightErrors(h.level), ...stoneErrors(h.level)];
+  const errors: string[] = [...lightErrors(h.level), ...stoneErrors(h.level), ...waterErrors(h.level)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');

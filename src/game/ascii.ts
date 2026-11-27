@@ -43,6 +43,9 @@ const MAX_HEDGES = 9;
  *            west / east / north / south
  *   O  held switch: its group's walls, bridges and rings stay switched while anything rests on it
  *   B  a pushable stone on floor: a standing block beside it nudges it one tile
+ *   Y  spring: the stone block a current pours out of, beside the current's first tile; solid like a wall
+ *   _  water: its flow from `flows` in reading order (`>` `v` `<` `^`, `o` an eddy, or an arrow and a
+ *      wall letter like `>H` for a sluice gate of that wall's color and starting state)
  *   , ; ' "  dark floor in light color 0 / 1 / 2 / 3: unseen until lit, floor to the rules
  *   *  light switch: color and timer from `lamps` in reading order (`6` lights color 0 for six
  *      moves after a press, `held/1` lights color 1 while anything rests on it)
@@ -50,7 +53,7 @@ const MAX_HEDGES = 9;
  * above, cell for cell directly over the ground (not mirrored). The start is on the ground.
  * Switches target group 0 unless `switchGroups` lists groups in reading order (ground, then ceiling).
  */
-export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesOn = 0, startShape = 2, gateColors: number[] = [], lamps: Lamp[] = []): Level {
+export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesOn = 0, startShape = 2, gateColors: number[] = [], lamps: Lamp[] = [], flows: Flow[] = []): Level {
   const split = rows.findIndex((r) => /^-{3,}\s*$/.test(r));
   const groundRows = split < 0 ? rows : rows.slice(0, split);
   const ceilingRows = split < 0 ? null : rows.slice(split + 1);
@@ -61,6 +64,7 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
   let switchIndex = 0;
   let gateIndex = 0;
   let lampIndex = 0;
+  let flowIndex = 0;
   const hedgeCells: { x: number; y: number }[] = [];
   const stones: { x: number; y: number }[] = [];
 
@@ -86,6 +90,22 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           if (!ground) throw new Error(`Stones go on the ground, not the ceiling (${x},${y})`);
           tile = Tile.Floor;
           stones.push({ x, y });
+        }
+        else if (c === 'Y') {
+          // Which way it pours is worked out once every flow is known, below.
+          tile = Tile.Spring;
+        }
+        else if (c === '_') {
+          const f = flows[flowIndex] ?? (flows[flows.length - 1]?.rest ? flows[flows.length - 1] : undefined);
+          if (!f?.rest) flowIndex++;
+          if (!f) throw new Error(`the water at ${x},${y} has no flow: add one to the flow line (reading order)`);
+          if (f.sluice) {
+            tile = f.sluice.up ? Tile.SluiceUp : Tile.SluiceDown;
+            group = f.sluice.color + 4 * f.dir;
+          } else {
+            tile = Tile.Water;
+            group = f.dir;
+          }
         }
         else if (c === '+') tile = Tile.Flip;
         else if (c === '=' || c === '|') {
@@ -154,6 +174,23 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
 
   const { tiles, groups } = grid(groundRows, true);
   const ceiling = ceilingRows ? grid(ceilingRows, false) : undefined;
+  if (flowIndex < flows.filter((f) => !f.rest).length) throw new Error(`the flow line has ${flows.length} entries for ${flowIndex} water tiles`);
+  // A spring pours into the neighbor whose flow leads away from it (the first in DIRS order), once flows are known.
+  for (const [layerTiles, layerGroups] of [[tiles, groups], ...(ceiling ? [[ceiling.tiles, ceiling.groups]] : [])] as [Tile[], number[]][]) {
+    layerTiles.forEach((t, i) => {
+      if (t !== Tile.Spring) return;
+      const [x, y] = [i % width, Math.floor(i / width)];
+      const k = DIRS.findIndex((_, d) => {
+        const [nx, ny] = [x + [0, 0, -1, 1][d], y + [-1, 1, 0, 0][d]];
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) return false;
+        const j = ny * width + nx;
+        const nt = layerTiles[j];
+        const flow = nt === Tile.Water ? layerGroups[j] : nt === Tile.SluiceUp || nt === Tile.SluiceDown ? layerGroups[j] >> 2 : -1;
+        return flow === d;
+      });
+      layerGroups[i] = k < 0 ? -1 : k;
+    });
+  }
   if (start.x < 0) throw new Error('Level has no start (S)');
   if (startShape !== 1 && startShape !== 2 && startShape !== 3) throw new Error(`Unknown start shape ${startShape}`);
   return {
@@ -203,6 +240,55 @@ export function formatLamps(level: Level): string {
   }).join(' ');
 }
 
+/** A water tile's flow: a direction (index into DIRS) or 4 for an eddy; a sluice gate's color and starting state. */
+export interface Flow {
+  dir: number;
+  sluice?: { color: number; up: boolean };
+  /** `v*`: this flow for every water tile left. */
+  rest?: boolean;
+}
+
+const FLOW_ARROWS = '^v<>';
+
+/** `> > v o >H vh`: each water tile's flow in reading order, as in a `flow:` line; `<*7` repeats one seven times. */
+export function parseFlows(text: string): Flow[] {
+  const words = text.split(/\s+/).filter(Boolean).flatMap((w) => {
+    const m = /^(.+)\*(\d+)$/.exec(w);
+    return m ? Array<string>(Number(m[2])).fill(m[1]) : [w];
+  });
+  return words.map((word, i) => {
+    const rest = word.endsWith('*') && word.length > 1;
+    if (rest && i !== words.length - 1) throw new Error(`'${word}' fills the rest, so it has to come last`);
+    const flow = parseFlow(rest ? word.slice(0, -1) : word);
+    return rest ? { ...flow, rest } : flow;
+  });
+}
+
+function parseFlow(w: string): Flow {
+  if (w === 'o') return { dir: 4 };
+  const dir = FLOW_ARROWS.indexOf(w[0]);
+  const wall = w.slice(1);
+  if (dir < 0 || wall.length > 1 || (wall && !WALLS_UP.includes(wall) && !WALLS_DOWN.includes(wall))) {
+    throw new Error(`expected a flow like >, v, o or >H (a sluice), got '${w}'`);
+  }
+  if (!wall) return { dir };
+  const up = WALLS_UP.includes(wall);
+  return { dir, sluice: { color: (up ? WALLS_UP : WALLS_DOWN).indexOf(wall), up } };
+}
+
+/** The `flow:` line for a level's water, in reading order (ground, then ceiling). */
+export function formatFlows(level: Level): string {
+  const out: string[] = [];
+  for (const l of [level, ...(level.ceiling ? [level.ceiling] : [])]) {
+    l.tiles.forEach((t, i) => {
+      const g = l.groups[i];
+      if (t === Tile.Water) out.push(g === 4 ? 'o' : FLOW_ARROWS[g]);
+      else if (t === Tile.SluiceUp || t === Tile.SluiceDown) out.push(FLOW_ARROWS[g >> 2] + (t === Tile.SluiceUp ? WALLS_UP : WALLS_DOWN)[g & 3]);
+    });
+  }
+  return out.join(' ');
+}
+
 const CHARS: Record<Tile, string> = {
   [Tile.Empty]: '.',
   [Tile.Floor]: '#',
@@ -230,6 +316,10 @@ const CHARS: Record<Tile, string> = {
   [Tile.HoldSwitch]: 'O',
   [Tile.Dark]: '?',
   [Tile.Lamp]: '*',
+  [Tile.Water]: '_',
+  [Tile.SluiceUp]: '_',
+  [Tile.SluiceDown]: '_',
+  [Tile.Spring]: 'Y',
 };
 
 export function formatLevel(level: Level): string {

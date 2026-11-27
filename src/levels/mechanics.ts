@@ -2,13 +2,13 @@
 // through on the real rules, over and over. Not levels anyone plays, so they aren't in a chapter file.
 // Moves are written out, not solved, so a scene can show every way a mechanic behaves in one loop, mistakes
 // included: standing and lying, pressed and pressed again. `[Z]` in a text is drawn as a key.
-import { parseLamps, parseLevel } from '../game/ascii';
+import { parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { Level, Move, PAINT_NAMES, Tile } from '../game/types';
 
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water';
 
 export interface Mechanic {
   id: MechanicId;
@@ -258,6 +258,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['SBo###G', '###0...', '###0...']),
     moves: moves('RRDRRRURR'),
   },
+  {
+    id: 'water',
+    name: 'Water currents',
+    text: 'Water pours out of a spring and carries whatever rests wholly on it downstream, until it\'s off the water. It can\'t hold you: carried into a wall or a stone, or off the edge, you\'re swept under. Half on sand and half on water, the sand holds you. A stone pushed in rides too, and lodges where something stops it: a lodged stone is floor.',
+    basic: false,
+    // Out of the spring: lying on the stream, carried until it's half on the bank, where it holds; then
+    // stood up on the water and carried to the bank by the goal.
+    level: parseLevel(['Y___###G', '####....', 'S###....'], [], 0, 2, [], [], parseFlows('>*')),
+    moves: moves('RUULRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -299,5 +309,6 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Dark) || tiles.includes(Tile.Lamp)) found.add('lights');
   // Tide Lab.
   if (level.stones?.length) found.add('stones');
+  if (tiles.some((t) => t === Tile.Water || t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('water');
   return [...found];
 }

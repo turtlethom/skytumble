@@ -34,12 +34,16 @@ export function stateKey(level: Level, s: State, splits = level.tiles.includes(T
   const key = baseKey(level, s, splits, paints);
   const count = level.stones?.length ?? 0;
   if (!count) return key;
+  // A lodged stone is gone from the stones and floor in the water: which cells lodged is part of the
+  // state too. Stones never outnumber MAX_STONES, so the lodged list is as short.
   // Each stone's cell, in order, with the cell count standing for a stone that's gone (validation
   // keeps stones to a few, on levels without splitters or paint, so the key stays a safe integer).
   const cells = level.width * level.height;
   let code = 0;
-  for (let i = 0; i < count; i++) code = code * (cells + 1) + (s.stones?.[i] ?? cells);
-  return key * (cells + 1) ** count + code;
+  // Each stone is either loose (its cell), lodged (cells + 1 + its cell), or gone: two cell ranges plus one.
+  const live = [...(s.stones ?? []), ...(s.lodged ?? []).map((c) => cells + 1 + c)];
+  for (let i = 0; i < count; i++) code = code * (2 * cells + 2) + (live[i] ?? cells);
+  return key * (2 * cells + 2) ** count + code;
 }
 
 function baseKey(level: Level, s: State, splits: boolean, paints: boolean): number {

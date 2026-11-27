@@ -11,6 +11,14 @@ import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idl
 const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switches, on: [], shape: 2 });
 
 describe('design tools', () => {
+  it('follow water: rides marked in directions, lodged stones kept apart in the explorer', () => {
+    expect(directions(findLevel('tidelab-06')!.level).join(' ')).toContain('↑≈');
+    // Anchor Stone is solvable only once the stone has lodged: the explorer must tell those states apart.
+    const ex = explore(findLevel('tidelab-07')!.level);
+    expect([...ex.nodes.values()].some((n) => n.state.lodged?.length)).toBe(true);
+    expect(ex.canWin.size).toBeGreaterThan(0);
+  });
+
   it('follow stones: idle ones warned, nudges marked, their states told apart', () => {
     // The stone at the far end can't be reached standing beside it: lint says so.
     const stuck = toLevel(draft(['S#G.B']));

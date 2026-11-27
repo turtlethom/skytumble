@@ -5,7 +5,8 @@
 // where every pad sends the block, the closest it gets to the goal, and a map of where it can reach.
 // Env: TRACE=1 move-by-move trace · DIAG=1 diagnosis for solvable levels too · BLOCK=1 print each as a
 // design block (to copy a chapter level into a draft file).
-import { blockCells, heldSwitches, initialState, layerView, play, tileAt } from '../../src/game/rules';
+import { formatFlows, parseFlows } from '../../src/game/ascii';
+import { blockCells, flowAt, heldSwitches, initialState, layerView, play, tileAt } from '../../src/game/rules';
 import { Played, lightingAt } from '../../src/game/lights';
 import { Tile } from '../../src/game/types';
 import { solve } from '../../src/game/solver';
@@ -57,7 +58,17 @@ for (const arg of process.argv.slice(2)) {
         splitUses.add(p.some((c) => c === 7) ? 'mud' : p.some((c) => c >= 4) ? 'mix' : p[0] !== p[1] && r.state.block.n !== 1 ? 'two-tone' : 'paint');
       }
       if (r.washed) splitUses.add('wash');
-      if (r.nudged) splitUses.add(r.nudged.lost ? 'stone lost' : r.pressed.length ? 'stone presses' : 'nudge');
+      if (r.nudged) splitUses.add(r.nudged.lost ? 'stone lost' : r.nudged.lodged ? 'stone lodged' : r.pressed.length ? 'stone presses' : 'nudge');
+      // Water: rides, a ride ending on a switch or a pad, a flight into a current, a rest half on water.
+      if (r.motions.some((m) => m.kind === 'ride')) splitUses.add('ride');
+      const lastRide = r.motions.map((m) => m.kind).lastIndexOf('ride');
+      if (lastRide >= 0 && r.motions[lastRide + 1]?.kind === 'fly') splitUses.add('ride→pad');
+      if (lastRide >= 0 && lastRide === r.motions.length - 1 && r.pressed.length) splitUses.add('ride→switch');
+      if (lastRide > 0 && r.motions[lastRide - 1].kind === 'fly') splitUses.add('flight→ride');
+      {
+        const wet = blockCells(r.state.block).map(([x, y]) => flowAt(level, r.state, x, y) !== null);
+        if (r.outcome !== 'fall' && wet.some(Boolean) && !wet.every(Boolean)) splitUses.add('straddle');
+      }
       if (r.sank) splitUses.add('stone sank');
       // A standing block on a gate with two different halves passed on their blend.
       const bs = r.state.block;
@@ -77,14 +88,14 @@ for (const arg of process.argv.slice(2)) {
       trace[trace.length - 1] += extra;
       st = r.state;
     }
-    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{]/g, '#'))), switches, on, level.startShape ?? 2));
+    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{_]/g, '#'))), switches, on, level.startShape ?? 2));
     // Held switches and their bridges as floor: how many moves keeping a hand on a held switch costs.
     const hf = heldFloor(level);
     const heldPlain = hf && solve(hf);
     const heldText = hf ? `  held→floor par: ${heldPlain ? heldPlain.moves.length : 'unsolvable'}` : '';
     if (backstops(level, sol.steps)) splitUses.add('backstop');
     // Stones as floor: whether the stones matter at all (a stone that only gets in the way lowers par when gone).
-    const unstoned = level.stones?.length ? solve(build(rows.map((l) => l.replace(/B/g, '#')), switches, on, level.startShape ?? 2)) : undefined;
+    const unstoned = level.stones?.length ? solve(build(rows.map((l) => l.replace(/B/g, '#')), switches, on, level.startShape ?? 2, undefined, [], [], parseFlows(formatFlows(level)))) : undefined;
     const stoneText_ = unstoned === undefined ? '' : `  stones→floor par: ${unstoned ? unstoned.moves.length : 'unsolvable'}`;
     // Split cubes on belts: the par without a cube ever holding the other's push.
     const nb = level.tiles.includes(Tile.Splitter) && level.tiles.includes(Tile.Conveyor) ? noBackstopPar(level) : undefined;

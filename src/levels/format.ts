@@ -1,4 +1,4 @@
-import { parseLamps, parseLevel } from '../game/ascii';
+import { parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { Level, PAINT_NAMES, Paint } from '../game/types';
 
 /**
@@ -19,6 +19,8 @@ import { Level, PAINT_NAMES, Paint } from '../game/types';
  *   gates: red purple             optional: gate colors in reading order (default red)
  *   lamps: 6 held/1               optional: light switches in reading order, a timer or `held`, then
  *                                 `/color` (0-3, default 0); the default lamp is `6`
+ *   flow: > > v o >H <*3          optional: each water tile's flow in reading order (`o` an eddy,
+ *                                 an arrow and a wall letter a sluice gate, `*3` repeats)
  *   S~~~~#G                       grid rows, in the format of game/ascii.ts
  *
  * Grid rows never contain ':', so any "key: value" line is a field.
@@ -115,7 +117,7 @@ export function parseChapter(id: string, text: string): Chapter {
 
   const levels = drafts.map((d): HandmadeLevel => {
     for (const key of d.fields.keys()) {
-      if (!['name', 'idea', 'par', 'switches', 'bridges-on', 'guard', 'shape', 'paint', 'gates', 'lamps'].includes(key)) fail(d.line, `unknown field '${key}'`);
+      if (!['name', 'idea', 'par', 'switches', 'bridges-on', 'guard', 'shape', 'paint', 'gates', 'lamps', 'flow'].includes(key)) fail(d.line, `unknown field '${key}'`);
     }
     if (d.rows.length === 0) fail(d.line, `${d.id} has no grid`);
     const numbers = (key: string) =>
@@ -130,7 +132,7 @@ export function parseChapter(id: string, text: string): Chapter {
     try {
       const shape = d.fields.get('shape') ?? 'normal';
       if (!(shape in START_SHAPES)) fail(d.line, `shape: expected cube, normal or tall, got '${shape}'`);
-      level = parseLevel(d.rows, numbers('switches'), bridgesOn, START_SHAPES[shape], parseColors(d.fields.get('gates') ?? ''), parseLamps(d.fields.get('lamps') ?? ''));
+      level = parseLevel(d.rows, numbers('switches'), bridgesOn, START_SHAPES[shape], parseColors(d.fields.get('gates') ?? ''), parseLamps(d.fields.get('lamps') ?? ''), parseFlows(d.fields.get('flow') ?? ''));
       const paint = parsePaint(d.fields.get('paint') ?? '');
       if (paint) level.startPaint = paint;
     } catch (err) {

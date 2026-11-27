@@ -512,7 +512,8 @@ class Game {
     await holds(0, result.rolled);
     for (const [i, motion] of result.motions.entries()) {
       // A short beat between chained motions so slide → push → slide reads as three events.
-      if (i > 0) await new Promise((r) => window.setTimeout(r, CHAIN_BEAT_MS));
+      // Rides round a bend flow straight on.
+      if (i > 0 && !(motion.kind === 'ride' && result.motions[i - 1].kind === 'ride')) await new Promise((r) => window.setTimeout(r, CHAIN_BEAT_MS));
       // A flight's tip turns the colors like a roll; a standing fling stopped short lands upright, unturned.
       if (motion.kind === 'fly' && !(motion.from.o === 'S' && motion.to.o === 'S')) {
         carried = rollPaint(motion.from, carried, motion.dir);

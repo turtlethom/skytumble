@@ -34,6 +34,7 @@ function board(rows: string[], full: Level, s: State): string {
           if (idle === at(layer, x, y)) return '*';
           if (layer === 0 && stoneAt(level, s, x, y)) return 'B';
           if (c === 'B') return '#';
+          if (layer === 0 && s.lodged?.includes(y * full.width + x)) return 'L';
           const t = tileAt(level, x, y);
           const g = level.groups[y * level.width + x];
           if (isBridge(t) && !isSolid(level, x, y, s.bridges)) return ',';
