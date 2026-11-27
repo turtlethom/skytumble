@@ -130,6 +130,8 @@ export interface WallColor {
   walls: number;
   bridges: number;
   rings: number;
+  /** Sluice gates in a current (Coral Cay): their color is the low two bits of the group. */
+  sluices: number;
   /** Par with every wall of this color lowered for good, and raised for good; null if unsolvable. */
   allDown: number | null;
   allUp: number | null;
@@ -144,21 +146,36 @@ const isBridgeTile = (t: Tile) => t === Tile.Bridge || t === Tile.BridgeReversed
  * Walls go all down (floor) and all up (walls no switch moves); bridges all out (floor) and all in (gaps); rings all open and all locked (floor).
  * A color only earns its place if both change the par. Walls of a color with no switch never move (low
  * stone), so they aren't checked. On two floors, a color's walls and bridges on both are fixed together.
+ * Sluice gates count too (their group is color + 4 × flow): down they're plain current, up a gate of a
+ * color no switch presses, so it never moves.
  */
 export function wallColors(level: Level, base = parOf(level)): WallColor[] {
   const pressed = switchGroups(level);
   const isRingTile = (t: Tile) => t === Tile.Flip || t === Tile.FlipLocked;
-  const movers = (t: Tile) => isWall(t) || isBridgeTile(t) || isRingTile(t);
+  const isGate = (t: Tile) => t === Tile.SluiceUp || t === Tile.SluiceDown;
+  const movers = (t: Tile) => isWall(t) || isBridgeTile(t) || isRingTile(t) || isGate(t);
+  const colorOf = (t: Tile, group: number) => (isGate(t) ? group & 3 : group);
+  // A color no switch presses, for gates raised for good.
+  const still = [0, 1, 2, 3].find((c) => !pressed.has(c));
   const floors = [level, ...(level.ceiling ? [level.ceiling] : [])];
-  const groups = [...new Set(floors.flatMap((f) => f.tiles.flatMap((t, i) => (movers(t) && pressed.has(f.groups[i]) ? [f.groups[i]] : []))))];
-  const count = (g: number, is: (t: Tile) => boolean) => floors.reduce((n, f) => n + f.tiles.filter((t, i) => is(t) && f.groups[i] === g).length, 0);
+  const groups = [...new Set(floors.flatMap((f) => f.tiles.flatMap((t, i) => (movers(t) && pressed.has(colorOf(t, f.groups[i])) ? [colorOf(t, f.groups[i])] : []))))];
+  const count = (g: number, is: (t: Tile) => boolean) => floors.reduce((n, f) => n + f.tiles.filter((t, i) => is(t) && colorOf(t, f.groups[i]) === g).length, 0);
   return groups.map((g) => {
     const fixed = (up: boolean) => {
       const fix = <F extends { tiles: Tile[]; groups: number[] }>(f: F): F => {
         const out = { ...f, tiles: f.tiles.slice(), groups: f.groups.slice() };
         f.tiles.forEach((t, i) => {
-          if (f.groups[i] !== g) return;
-          if (isWall(t)) {
+          if (colorOf(t, f.groups[i]) !== g) return;
+          if (isGate(t)) {
+            const flow = f.groups[i] >> 2;
+            if (!up || still === undefined) {
+              out.tiles[i] = up ? Tile.SluiceUp : Tile.Water;
+              out.groups[i] = up ? f.groups[i] : flow;
+            } else {
+              out.tiles[i] = Tile.SluiceUp;
+              out.groups[i] = still + 4 * flow;
+            }
+          } else if (isWall(t)) {
             out.tiles[i] = up ? Tile.WallUp : Tile.Floor;
             out.groups[i] = up ? 9 : -1;
           } else if (isBridgeTile(t)) {
@@ -178,14 +195,14 @@ export function wallColors(level: Level, base = parOf(level)): WallColor[] {
     };
     const allDown = fixed(false);
     const allUp = fixed(true);
-    return { group: g, walls: count(g, isWall), bridges: count(g, isBridgeTile), rings: count(g, isRingTile), allDown, allUp, moves: allDown !== base && allUp !== base };
+    return { group: g, walls: count(g, isWall), bridges: count(g, isBridgeTile), rings: count(g, isRingTile), sluices: count(g, isGate), allDown, allUp, moves: allDown !== base && allUp !== base };
   });
 }
 
 export const wallsText = (colors: WallColor[]) =>
   colors
     .map((c) => {
-      const what = [c.walls ? `${c.walls} wall${c.walls > 1 ? 's' : ''}` : '', c.bridges ? `${c.bridges} bridge${c.bridges > 1 ? 's' : ''}` : '', c.rings ? `${c.rings} ring${c.rings > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
+      const what = [c.walls ? `${c.walls} wall${c.walls > 1 ? 's' : ''}` : '', c.bridges ? `${c.bridges} bridge${c.bridges > 1 ? 's' : ''}` : '', c.rings ? `${c.rings} ring${c.rings > 1 ? 's' : ''}` : '', c.sluices ? `${c.sluices} sluice${c.sluices > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
       return `${COLOR[c.group] ?? `group ${c.group}`} (${what}): ${c.moves ? 'moves' : 'NEED NOT MOVE'} (down/out/open ${c.allDown ?? 'X'}, up/in/locked ${c.allUp ?? 'X'})`;
     })
     .join(' · ');

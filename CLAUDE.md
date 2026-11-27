@@ -88,7 +88,7 @@ npm run -s lint -- <file|id>...           # before solving: switches in reading 
                                           #   a short stop over nothing, a sideways hop onto a wall); pieces on both floors'
                                           #   same cells (the other floor shows through); any belt that never
                                           #   pushes or pad that never fires from any reachable position
-npm run -s walls -- <file|id>...          # each switch color's walls and bridges fixed one way, then the
+npm run -s walls -- <file|id>...          # each switch color's walls, bridges and sluices fixed one way, then the
                                           #   other: must both change par. PLAIN=1 turns unneeded walls to floor
 npm run -s regrow -- stripped.txt full.txt # add back decoys that keep par and every moving wall
 FILL=K npm run -s ease -- <file|id>      # make a level easier, same idea: fill tiles the solution never

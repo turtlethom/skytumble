@@ -65,6 +65,11 @@ describe('design tools', () => {
     expect(wallColors(findLevel('starlab-01')!.level)).toEqual([expect.objectContaining({ group: 0, rings: 1, moves: true })]);
   });
 
+  it('check sluice gates with the walls, by their color', () => {
+    // Sluice Gate: both gates orange; fixed down the first never holds, fixed up the second never opens.
+    expect(wallColors(findLevel('tidelab-11')!.level)).toEqual([expect.objectContaining({ group: 0, sluices: 2, moves: true })]);
+  });
+
   it('find a wall color the level needs to move, and one it does not', () => {
     // Two Stops: lowered, the wall stops the first slide half on it; raised, a tile short.
     const twoStops = draft(['....G##..', 'S~~~~~~h.', '##....##.', '###o####.']);
