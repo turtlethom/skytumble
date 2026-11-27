@@ -13,6 +13,8 @@ const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switc
 describe('design tools', () => {
   it('follow water: rides marked in directions, lodged stones kept apart in the explorer', () => {
     expect(directions(findLevel('tidelab-06')!.level).join(' ')).toContain('↑≈');
+    // A cube popped onto a current rides off in the split move: the split and the ride are both marked.
+    expect(directions(findLevel('tidelab-13')!.level).join(' ')).toContain('✂≈');
     // Anchor Stone is solvable only once the stone has lodged: the explorer must tell those states apart.
     const ex = explore(findLevel('tidelab-07')!.level);
     expect([...ex.nodes.values()].some((n) => n.state.lodged?.length)).toBe(true);

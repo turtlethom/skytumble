@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Motion, StepResult, blockCells, blockLength, bridgeOut, flightLandings, flowAt, hedgeFell, isBridge, isSluice, isWall, layerView, ringLocked, sluiceUp, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { Motion, StepResult, blockCells, blockLength, bridgeOut, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isSluice, isWall, layerView, ringLocked, sluiceUp, tileAt as levelTileAt, wallUp } from '../game/rules';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
 import { ForestScenery } from './forest';
@@ -993,35 +993,41 @@ export class World {
 
     if (tile === Tile.Spring) {
       // A spring (stand-in look for Tide Lab): a low basin of dark wet stone brimming with water that
-      // spills from a spout on the side the current leaves, so it can't be taken for a pushable stone.
-      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
+      // spills over a lowered rim on the side the current leaves, so it can't be taken for a pushable
+      // stone. The spill is nearly the basin's width (the user, 2026-11-27: "make the stream coming out
+      // of it a bit wider"). Built facing +x, then turned to the current. It stands on a tile of its own
+      // stone ("make the tile under the water source block the same color as the source block itself").
+      const base = box(0.98, 0.18, 0.98, SPRING_STONE, { roughness: 0.6 });
+      base.position.y = -0.09;
+      g.add(base, earth(jitter, this.theme));
       const mats = streamMaterials();
-      for (const [dx, dz, w, d] of [[0, -0.38, 0.9, 0.14], [0, 0.38, 0.9, 0.14], [-0.38, 0, 0.14, 0.62], [0.38, 0, 0.14, 0.62]]) {
-        const wall = box(w, 0.34, d, SPRING_STONE, { roughness: 0.6 });
-        wall.position.set(dx, 0.17, dz);
-        g.add(wall);
+      const face = new THREE.Group();
+      face.rotation.y = group >= 0 ? BELT_ROTATION[DIRS[group]] : 0;
+      for (const [dx, dz, w, d, h] of [[0, -0.38, 0.9, 0.14, 0.34], [0, 0.38, 0.9, 0.14, 0.34], [-0.38, 0, 0.14, 0.62, 0.34], [0.38, 0, 0.14, 0.62, group >= 0 ? 0.07 : 0.34]]) {
+        const wall = box(w, h, d, SPRING_STONE, { roughness: 0.6 });
+        wall.position.set(dx, h / 2, dz);
+        face.add(wall);
       }
       const pool = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.26, 0.64), mats.body);
       pool.position.y = 0.16;
-      const swirl = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), mats.swirl);
+      const swirl = new THREE.Mesh(SPRING_SWIRL, mats.swirl);
       swirl.rotation.x = -Math.PI / 2;
       swirl.position.y = 0.295;
       g.add(pool, swirl);
       this.swirls.push(swirl);
       if (group >= 0) {
-        const face = new THREE.Group();
-        face.rotation.y = BELT_ROTATION[DIRS[group]];
-        // A notch in the rim, and the water tumbling out of it down into the current.
-        const spill = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.34), mats.surface);
-        spill.position.set(0.47, 0.12, 0);
-        spill.rotation.z = -0.75;
-        const lip = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.34), mats.fast);
-        lip.rotation.set(-Math.PI / 2, 0, 0);
-        lip.position.set(0.47, 0.16, 0);
-        lip.rotation.y = -0.75;
-        face.add(spill, lip);
-        g.add(face);
+        // The water tumbling over the low sill and down into the current, as wide as the basin.
+        const spill = new THREE.Group();
+        spill.position.set(0.46, 0.115, 0);
+        spill.rotation.z = -0.83;
+        const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, SPRING_SPILL), mats.surface);
+        const lip = new THREE.Mesh(new THREE.PlaneGeometry(0.48, SPRING_SPILL), mats.fast);
+        lip.rotation.x = -Math.PI / 2;
+        lip.position.y = 0.032;
+        spill.add(sheet, lip);
+        face.add(spill);
       }
+      g.add(face);
       return g;
     }
 
@@ -1036,7 +1042,7 @@ export class World {
       body.position.y = WATER_TOP - 0.11;
       g.add(body, earth(jitter, this.theme));
       if (dir === 4) {
-        const swirl = new THREE.Mesh(WATER_SURFACE, mats.swirl);
+        const swirl = new THREE.Mesh(EDDY_SWIRL, mats.swirl);
         swirl.rotation.x = -Math.PI / 2;
         swirl.position.y = WATER_TOP + 0.004;
         g.add(swirl);
@@ -1051,13 +1057,48 @@ export class World {
           surface.add(sheet);
         }
         g.add(surface);
-        // Over the edge: a sheet of water falling from the downstream side, fading out below.
-        const { dx, dy } = DIR_DELTA[DIRS[dir]];
-        if (this.level && levelTileAt(layerView(this.level, layer), x + dx, y + dy) === Tile.Empty) {
+      }
+      if (this.level) {
+        const view = layerView(this.level, layer);
+        const near = (dx: number, dz: number) => levelTileAt(view, x + dx, y + dz);
+        const empty = (dx: number, dz: number) => near(dx, dz) === Tile.Empty;
+        // Where the current runs off the board it pours over the edge instead of having a bank.
+        const pour = dir === 4 ? null : DIR_DELTA[DIRS[dir]];
+        const isPour = (dx: number, dz: number) => !!pour && pour.dx === dx && pour.dy === dz && empty(dx, dz);
+        // A spring pouring into this tile spills over its side, so that side has no bank either.
+        const fed = (dx: number, dz: number) => {
+          if (near(dx, dz) !== Tile.Spring) return false;
+          const out = groupAt(view, x + dx, y + dz);
+          return out >= 0 && out < 4 && DIR_DELTA[DIRS[out]].dx === -dx && DIR_DELTA[DIRS[out]].dy === -dz;
+        };
+        // A bank on every side but another current's (the user, 2026-11-27: "i want there to be an edge as
+        // well if it's next to a block ... i just don't want there to be edges next to another current
+        // tile"), all in the one gray stone ("let's just make the edges that grayish color that is used for
+        // the rest of the edges, because the gate looks off"); null where there's none.
+        const shore = (dx: number, dz: number): number | null => {
+          const t = near(dx, dz);
+          if (t === Tile.Water || isSluice(t) || isPour(dx, dz) || fed(dx, dz)) return null;
+          return BANK_STONE;
+        };
+        const bank = (dx: number, dz: number) => shore(dx, dz) !== null;
+        const corner = (sx: number, sz: number): number | null => {
+          const t = near(sx, sz);
+          return t === Tile.Water || isSluice(t) ? null : BANK_STONE;
+        };
+        g.add(waterBanks(shore, corner, bankMaterial));
+        if (pour && isPour(pour.dx, pour.dy)) {
+          // Over the edge: a sheet of water falling from the downstream side, fading out below, as wide as
+          // the channel between its banks. It hangs just clear of the water's side face, which it would
+          // otherwise z-fight with as the camera turns (the flicker the user saw at the stream's end).
           const fall = new THREE.Group();
           fall.rotation.y = BELT_ROTATION[DIRS[dir]] + Math.PI / 2;
           for (const mat of [mats.fallBody, mats.fall]) fall.add(new THREE.Mesh(WATERFALL, mat));
-          fall.position.set(dx * 0.5, WATER_TOP, dy * 0.5);
+          const [ax, az] = pour.dx !== 0 ? [0, 1] : [1, 0];
+          const lo = -0.5 + (bank(-ax, -az) ? BANK_WIDTH : 0);
+          const hi = 0.5 - (bank(ax, az) ? BANK_WIDTH : 0);
+          const mid = (lo + hi) / 2;
+          fall.scale.x = hi - lo;
+          fall.position.set(pour.dx * 0.515 + ax * mid, WATER_TOP, pour.dy * 0.515 + az * mid);
           g.add(fall);
         }
       }
@@ -1067,18 +1108,26 @@ export class World {
         const color = GROUP_COLORS[(group & 3) % GROUP_COLORS.length];
         const across = dir === 2 || dir === 3 ? 'z' : 'x';
         const stone = STONE_COLOR;
+        // The posts are thin stone plates on the tile's two sides, in the hair of space between a block in
+        // the channel and one on the tile beside it (each 0.98 wide), so neither passes through them (the
+        // user, 2026-11-27: "the block looks like it phases through it", then, of a block lying beside
+        // the gate: "maybe we should make the posts flatter in width"). They're deep along the flow so
+        // they still read as posts, and rise from the banks' foot.
+        const postH = SLUICE_POST_TOP - BANK_BOTTOM;
+        const [px, pz] = across === 'x' ? [SLUICE_POST_T, SLUICE_POST_D] : [SLUICE_POST_D, SLUICE_POST_T];
         for (const side of [-1, 1]) {
-          const post = box(0.12, 0.95, 0.12, stone, { roughness: 0.9 });
-          const cap = box(0.14, 0.08, 0.14, color, { roughness: 0.6 });
-          cap.position.y = 0.5;
+          const post = box(px, postH, pz, stone, { roughness: 0.9 });
+          const cap = box(across === 'x' ? px : px + 0.03, 0.08, across === 'z' ? pz : pz + 0.03, color, { roughness: 0.6 });
+          cap.position.y = postH / 2 + 0.03;
           post.add(cap);
-          post.position.set(across === 'x' ? side * 0.44 : 0, 0.47, across === 'z' ? side * 0.44 : 0);
+          post.position.set(across === 'x' ? side * 0.5 : 0, (SLUICE_POST_TOP + BANK_BOTTOM) / 2, across === 'z' ? side * 0.5 : 0);
           g.add(post);
         }
+        const span = 1 - SLUICE_POST_T;
         const gate = new THREE.Group();
-        const slab = box(across === 'x' ? 0.76 : 0.12, 0.82, across === 'z' ? 0.76 : 0.12, stone, { roughness: 0.85 });
+        const slab = box(across === 'x' ? span : 0.12, 0.82, across === 'z' ? span : 0.12, stone, { roughness: 0.85 });
         slab.position.y = 0.41;
-        const band = box(across === 'x' ? 0.78 : 0.14, 0.08, across === 'z' ? 0.78 : 0.14, color, { roughness: 0.6 });
+        const band = box(across === 'x' ? span : 0.14, 0.08, across === 'z' ? span : 0.14, color, { roughness: 0.6 });
         band.position.y = 0.82;
         gate.add(slab, band);
         g.add(gate);
@@ -2285,6 +2334,20 @@ export class World {
     this.blockPaint = state.paint;
     this.placeBlock(state.block);
     this.showPair(state);
+  }
+
+  /** The idle cube, left on a current, rides on once the way is clear: it bobs along like the block does. */
+  async rideTwin(motions: Motion[]): Promise<void> {
+    for (const m of motions) {
+      const start = blockPosition(m.from);
+      const end = blockPosition(m.to);
+      const tiles = Math.abs(m.to.x - m.from.x) + Math.abs(m.to.y - m.from.y);
+      await this.tween(RIDE_MS_PER_TILE * tiles, (t) => {
+        this.twin.position.lerpVectors(start, end, t);
+        this.twin.position.y += Math.sin(t * tiles * Math.PI * 2) * RIDE_BOB * Math.min(t * tiles, 1, (1 - t) * tiles * 2);
+      });
+      this.twin.position.copy(end);
+    }
   }
 
   /** A press took the floor from under the idle cube: it falls. */
@@ -3589,6 +3652,103 @@ const WATER_TOP = -0.05;
 const SPRING_STONE = 0x56636a;
 const WATER_BODY = new THREE.BoxGeometry(1.0, 0.22, 1.0);
 const WATER_SURFACE = new THREE.PlaneGeometry(1.0, 1.0);
+/** Swirls are discs, not squares, so nothing square turns with them (the user saw a dark rectangle rotating in the stream). */
+const EDDY_SWIRL = new THREE.CircleGeometry(0.48, 40);
+const SPRING_SWIRL = new THREE.CircleGeometry(0.3, 32);
+const SHEET_OFFSET = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+/**
+ * A sluice's posts: plates centred on the tile's sides, thin enough (0.014) to fit between a block's side
+ * (0.49 from its centre) and the next tile's block (0.51), deep along the flow, their tops a little over the gate.
+ */
+const SLUICE_POST_T = 0.014;
+const SLUICE_POST_D = 0.2;
+const SLUICE_POST_TOP = 0.94;
+/** A spring's spill across its lowered rim: nearly the basin's width. */
+const SPRING_SPILL = 0.58;
+/**
+ * The banks of a current where it has no ground beside it (the user, 2026-11-27: "have an edge border
+ * that kind of shows that there is a sort of river/stream on the bridge"): a stone lip along each open
+ * side, level with the floor and as deep as the water, and round fillets where a current bends, so a
+ * whirlpool's ring reads as water going round.
+ */
+const BANK_WIDTH = 0.1;
+const BANK_TOP = -0.01;
+const BANK_BOTTOM = WATER_TOP - 0.22;
+const BANK_OUT = 0.505;
+const BANK_FILLET = 0.28;
+const BANK_STONE = 0x6f7d84;
+let BANK_FILLET_GEOMETRY: THREE.ExtrudeGeometry | null = null;
+/** One bank material per color, made fresh with the stream's for each level. */
+let BANK_MATS = new Map<number, THREE.MeshStandardMaterial>();
+/** Double-sided: the fillets are mirrored into each corner, which turns some of them inside out. */
+const bankMaterial = (color: number): THREE.MeshStandardMaterial => {
+  let m = BANK_MATS.get(color);
+  if (!m) BANK_MATS.set(color, (m = new THREE.MeshStandardMaterial({ color, roughness: color === BANK_STONE ? 0.55 : 0.85, side: THREE.DoubleSide })));
+  return m;
+};
+
+/**
+ * One water tile's banks: `shore(dx, dz)` is the color of that side's bank, or null for none; `corner(sx,
+ * sz)` the color of the diagonal cell, or null where it's water too. An east or west bank stops short of a
+ * north or south one, so two colors never share a corner. A tile banked on two neighbouring sides rounds
+ * the inside of that corner, in the color of the side that isn't open sky if one is; where a current wraps
+ * round a corner of something (a whirlpool's centre) a small post in its color closes the inside corner.
+ */
+function waterBanks(
+  shore: (dx: number, dz: number) => number | null,
+  corner: (sx: number, sz: number) => number | null,
+  material: (color: number) => THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  const height = BANK_TOP - BANK_BOTTOM;
+  const y = (BANK_TOP + BANK_BOTTOM) / 2;
+  const inner = 0.5 - BANK_WIDTH;
+  if (!BANK_FILLET_GEOMETRY) {
+    // A fillet in its corner's frame: u and v run in from the outer corner; the square [W, W+r]² minus a
+    // quarter disc of radius r centred at its far corner.
+    const [w, r] = [BANK_WIDTH, BANK_FILLET];
+    const shape = new THREE.Shape();
+    shape.moveTo(w, w);
+    shape.lineTo(w + r, w);
+    shape.absarc(w + r, w + r, r, -Math.PI / 2, -Math.PI, true);
+    shape.lineTo(w, w);
+    BANK_FILLET_GEOMETRY = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 10 });
+    BANK_FILLET_GEOMETRY.rotateX(Math.PI / 2);
+    BANK_FILLET_GEOMETRY.translate(0, BANK_TOP, 0);
+  }
+  const slab = (x0: number, x1: number, z0: number, z1: number, color: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, height, z1 - z0), material(color));
+    m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  const [n, s, w, e] = [shore(0, -1), shore(0, 1), shore(-1, 0), shore(1, 0)];
+  // North and south run the whole side, out past the corner where a west or east bank meets them.
+  const xs = (lo: number | null, hi: number | null): [number, number] => [lo !== null ? -BANK_OUT : -0.5, hi !== null ? BANK_OUT : 0.5];
+  if (n !== null) slab(...xs(w, e), -BANK_OUT, -inner, n);
+  if (s !== null) slab(...xs(w, e), inner, BANK_OUT, s);
+  const zs: [number, number] = [n !== null ? -inner : -0.5, s !== null ? inner : 0.5];
+  if (w !== null) slab(-BANK_OUT, -inner, ...zs, w);
+  if (e !== null) slab(inner, BANK_OUT, ...zs, e);
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const a = sx > 0 ? e : w;
+    const b = sz > 0 ? s : n;
+    if (a !== null && b !== null) {
+      // Map the fillet's (u, v) frame onto this corner: x = sx·(0.5 − u), z = sz·(0.5 − v).
+      const m = new THREE.Mesh(BANK_FILLET_GEOMETRY, material(b === BANK_STONE ? a : b));
+      m.scale.set(-sx, 1, -sz);
+      m.position.set(sx * 0.5, 0, sz * 0.5);
+      m.receiveShadow = true;
+      g.add(m);
+    } else if (a === null && b === null) {
+      const c = corner(sx, sz);
+      if (c !== null && shore(sx, 0) === null && shore(0, sz) === null && corner(sx, 0) === null && corner(0, sz) === null) {
+        slab(...(sx > 0 ? [inner, 0.5] : [-0.5, -inner]) as [number, number], ...(sz > 0 ? [inner, 0.5] : [-0.5, -inner]) as [number, number], c);
+      }
+    }
+  }
+  return g;
+}
 /** A falling sheet hanging from a tile's edge: local x runs down it, alpha fades to nothing at the bottom. */
 const WATERFALL = (() => {
   const g = new THREE.PlaneGeometry(2.6, 1.0, 6, 1);
@@ -3675,9 +3835,11 @@ function streamMaterials(): NonNullable<typeof STREAM> {
   STREAM = {
     body: new THREE.MeshStandardMaterial({ color: 0x2aa6bd, roughness: 0.18, metalness: 0.05 }),
     surface: new THREE.MeshStandardMaterial({ color: 0x5fd0de, roughness: 0.15, transparent: true, opacity: 0.9 }),
-    slow: new THREE.MeshBasicMaterial({ map: slowMap, transparent: true, depthWrite: false, color: 0xe8fbff }),
-    fast: new THREE.MeshBasicMaterial({ map: fastMap, transparent: true, depthWrite: false }),
-    swirl: new THREE.MeshBasicMaterial({ map: STREAK_MAPS.swirl, transparent: true, depthWrite: false }),
+    // The streaks lie a hair over the water's top: pulled toward the camera in depth too, so they can't
+    // fight it at a distance as the view turns.
+    slow: new THREE.MeshBasicMaterial({ map: slowMap, transparent: true, depthWrite: false, color: 0xe8fbff, ...SHEET_OFFSET }),
+    fast: new THREE.MeshBasicMaterial({ map: fastMap, transparent: true, depthWrite: false, ...SHEET_OFFSET }),
+    swirl: new THREE.MeshBasicMaterial({ map: STREAK_MAPS.swirl, transparent: true, depthWrite: false, ...SHEET_OFFSET }),
     fall: new THREE.MeshBasicMaterial({ map: fastMap, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide }),
     fallBody: new THREE.MeshBasicMaterial({ color: 0x3bb4c8, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide, opacity: 0.85 }),
   };
@@ -3686,6 +3848,7 @@ function streamMaterials(): NonNullable<typeof STREAM> {
 
 function resetStream(): void {
   STREAM = null;
+  BANK_MATS = new Map();
 }
 
 interface FoamParts {

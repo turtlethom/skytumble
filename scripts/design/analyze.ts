@@ -52,6 +52,8 @@ for (const arg of process.argv.slice(2)) {
         continue;
       }
       if (r.split) splitUses.add('split');
+      if (r.splitRide) splitUses.add('split→ride');
+      if (r.idleRide) splitUses.add('idle ride');
       if (r.joined) splitUses.add('join');
       if (r.painted) {
         const p = r.state.paint ?? [0, 0];

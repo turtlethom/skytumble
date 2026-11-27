@@ -8,6 +8,7 @@
 // ROTATE=n turns the view n quarter turns (E) before playing, to check controls follow the screen.
 // PAGES='sheet=peaks&walls;sheet=peaks&walls&gray' skips playing: it opens each query, waits for the
 // world to settle and saves page-1.png, page-2.png... (for tile sheets and samples; solutions unused).
+// DPR=3 renders shots at three times the pixel density, for crops of small details.
 // HOWTO=padWalls skips playing too: it opens How To Play on that entry (unlocking it first) and saves
 // howto-NN.png every HOWTO_MS (default 500) for HOWTO_SHOTS shots (default 16), one loop of its scene.
 // MOVES='RRRRUzh' plays these instead of the solution (U D L R roll, T Tab, z undo, h the Hint key),
@@ -131,7 +132,7 @@ const keyFor = async (dir) => {
 };
 const peekAt = process.env.PEEK_AT ? Number(process.env.PEEK_AT) : -1;
 const frames = Number(process.env.FRAMES ?? 0);
-await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: Number(process.env.DPR ?? 1), mobile: false });
 let failed = 0;
 let keyMismatches = 0;
 // Which moves start on the ceiling, from <solutions>.layers.json when solutions.ts wrote one.

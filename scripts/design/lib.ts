@@ -59,7 +59,7 @@ export function touched(level: Level, moves: Move[]): Set<string> {
     if (r.bumped) seen.add(`${r.bumped.x},${textRow(level, layer, r.bumped.y)}`);
     // A nudged stone uses the tile it left and the one it slid onto (a switch it presses there).
     if (r.nudged) for (const c of [r.nudged.from, r.nudged.to]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
-    for (const m of r.motions) {
+    for (const m of [...r.motions, ...(r.splitRide ?? []), ...(r.idleRide ?? [])]) {
       // Flights pass over everything: only take-off and landing touch tiles. A flip changes layer.
       if (m.kind === 'fly' || m.kind === 'flip') {
         mark(m.from);

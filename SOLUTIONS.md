@@ -2231,8 +2231,8 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ## `tidelab-11` Sluice Gate
 
 ```
- 1- 5  → ↓● →≈● → →
- 6- 8  → ↓≈ →✔
+ 1- 5  → ↓● →≈● → ↓≈
+ 6- 6  →✔
 ```
 
 ## `tidelab-12` Splashdown
@@ -2240,4 +2240,13 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ```
  1- 5  ↓ → → ↑ →≈✈
  6- 6  →✔
+```
+
+## `tidelab-13` Castaway
+
+```
+ 1- 5  → →✂≈ ←● ↹↓ ↓
+ 6-10  ↓ → → → →
+11-15  → ↑ →● ↑ ↹↑≈●
+16-19  → → → →✔
 ```

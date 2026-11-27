@@ -240,8 +240,8 @@ function mixesWalls(level: Level): boolean {
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
 const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Pad, Tile.Splitter, Tile.Spring]);
-/** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads and splitters. */
-const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring]);
+/** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
+const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring, Tile.HoldSwitch]);
 
 /**
  * Water's checks (Tide Lab): one floor, the normal block, the lab's pieces only, and no loop of flowing
@@ -253,7 +253,7 @@ export function waterErrors(level: Level): string[] {
   const errors: string[] = [];
   if (level.ceiling) errors.push('water stays on one floor');
   if (level.startShape || level.tiles.includes(Tile.ShapeSwitch)) errors.push('water only carries the normal block and cubes, until shapes with water are settled');
-  if (level.tiles.some((t) => !WATER_TILES.has(t))) errors.push('water only mixes with the basics, stones, walls and sluices, pads and splitters, until its other meetings are settled');
+  if (level.tiles.some((t) => !WATER_TILES.has(t))) errors.push('water only mixes with the basics, stones, walls and sluices, pads, splitters and held switches, until its other meetings are settled');
   const w = level.width;
   const flow = (i: number): number | null => {
     const t = level.tiles[i];

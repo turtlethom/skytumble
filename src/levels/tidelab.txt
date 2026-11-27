@@ -97,16 +97,16 @@ S##B_._##G
 ###.......
 
 === tidelab-11
-par: 8
+par: 6
 name: Sluice Gate
-flow: v v vH > > > >h
-idea: A gate stands in each current, both the switches' color. Raised, a gate stops the ride and sweeps you under; lowered, the water carries you over it. The first switch lowers the gate ahead and raises the other; ride down, and the ride ends on the second switch, which swaps them back: the gate behind you rises, the one ahead sinks.
+flow: v v vH > > > > >h
+idea: A gate stands in each current, both the switches' color. Raised, a gate stops the ride and holds you against it, out in the water; lowered, the water carries you over it. The first switch lowers the gate ahead and raises the other; ride down, and the ride ends on the second switch, which swaps them back: the gate behind you rises, the one ahead sinks.
 ...Y........
 S##_........
 #o#_........
 ###_........
 ...o#####...
-....Y____#G.
+...Y_____#G.
 
 === tidelab-12
 par: 6
@@ -117,3 +117,14 @@ idea: A flight can land in the water, and the current carries you on. Stand on a
 S##RR.___.........
 ###..._YY.........
 ###..._____R...##G
+
+=== tidelab-13
+par: 19
+name: Castaway
+switches: 0 1
+flow: > > v ^ o ^ < <
+idea: The splitter pops a cube out into the whirlpool, and it rides round to the eddy, the calm spot beside the island in the middle. Step onto the island's held switch: while it rests there, the long bridge stays out. Swap, cross with the other cube and press the far switch, which lays a bridge from the eddy to the goal side. Then the castaway steps off (the long bridge goes in behind it), rides back round to the eddy and crosses to meet its twin.
+S##]___.###
+...#_O_1##G
+...#___.#o#
+...#0000###

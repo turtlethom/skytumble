@@ -525,7 +525,10 @@ class Game {
     }
     if (scene !== this.scene) return;
     if (result.locked) this.world.fizzle(result.state.block);
-    this.world.pressSwitches(result.pressed);
+    // A press where a split cube's ride ends shows when the cube gets there.
+    const rideEnd = result.splitRide?.[result.splitRide.length - 1]?.to;
+    const atRideEnd = (c: { x: number; y: number }) => !!rideEnd && c.x === rideEnd.x && c.y === rideEnd.y;
+    this.world.pressSwitches(result.pressed.filter((c) => !atRideEnd(c)));
     if (result.sank) this.world.sinkStones(result.sank);
     if (result.reshaped) {
       const before = result.motions.length ? result.motions[result.motions.length - 1].to : result.rolled;
@@ -536,7 +539,20 @@ class Game {
     if (result.painted || result.washed) this.world.paintBlock(result.state);
     if (result.split) {
       const before = result.motions.length ? result.motions[result.motions.length - 1].to : result.rolled;
-      await this.world.splitApart(before, result.state);
+      // A cube that popped out onto a current shows up where it popped, then rides off.
+      const popped = result.splitRide?.[0]?.from;
+      await this.world.splitApart(before, popped ? { ...result.state, block: popped } : result.state);
+      for (const motion of result.splitRide ?? []) {
+        if (scene !== this.scene) return;
+        await this.world.move(motion);
+      }
+      if (scene !== this.scene) return;
+      this.world.pressSwitches(result.pressed.filter(atRideEnd));
+    }
+    // The idle cube, held on a current, rides on once the move has cleared its way.
+    if (result.idleRide) {
+      await this.world.rideTwin(result.idleRide);
+      if (scene !== this.scene) return;
     }
     this.world.setGates(result.state);
     this.world.setHolds(result.state);

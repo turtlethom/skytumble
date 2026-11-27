@@ -100,14 +100,44 @@ describe('water currents', () => {
     expect(r.state.block).toEqual({ x: 6, y: 0, o: 'S' });
   });
 
-  it('let a raised sluice sweep a ride under and a lowered one carry it on', () => {
+  it('let a raised sluice hold a ride against it and a lowered one carry it on', () => {
     const up = lv(['S#____#'], '> > >H >');
-    // A raised sluice stops the ride: swept under.
-    expect(step(up, { ...initialState(up), block: { x: 1, y: 0, o: 'S' } }, 'right').outcome).toBe('fall');
+    // A raised sluice stops the ride and holds the block against it, on the water (the user's call, 2026-11-27).
+    const held = step(up, { ...initialState(up), block: { x: 1, y: 0, o: 'S' } }, 'right');
+    expect(held.outcome).toBe('ok');
+    expect(held.state.block).toEqual({ x: 2, y: 0, o: 'X' });
+    expect(held.held?.[0]).toMatchObject({ x: 4, y: 0 });
     // A roll onto a raised sluice bumps, like a wall.
     expect(step(lv(['S#____#'], '> >H > >'), { ...initialState(up), block: { x: 1, y: 0, o: 'S' } }, 'right').outcome).toBe('bump');
     const down = lv(['S#____#'], '> > >h >');
     expect(step(down, { ...initialState(down), block: { x: 1, y: 0, o: 'S' } }, 'right').state.block).toEqual({ x: 5, y: 0, o: 'X' });
+  });
+});
+
+describe('split cubes in water', () => {
+  it('wait behind the other cube, then ride on once it moves', () => {
+    // An eddy at (3,0) with the idle cube on it; the moving cube steps into the current at (1,0).
+    const level = lv(['S___#', '#####'], '> > o');
+    const start: State = { ...initialState(level), block: { x: 1, y: 1, o: 'S', n: 1 }, other: { x: 3, y: 0 } };
+    const r = step(level, start, 'up');
+    expect(r.outcome).toBe('ok');
+    expect(r.state.block).toMatchObject({ x: 2, y: 0 });
+    // Swap and move the cube off the eddy: the waiting one rides on onto it, after the move.
+    const swapped: State = { ...r.state, block: { x: 3, y: 0, o: 'S', n: 1 }, other: { x: 2, y: 0 } };
+    const on = step(level, swapped, 'down');
+    expect(on.idleRide?.length).toBe(1);
+    expect(on.state.other).toEqual({ x: 3, y: 0 });
+  });
+});
+
+describe('sluice posts', () => {
+  it('let nothing pass through the sides of a gate', () => {
+    // A lowered gate flowing south at (2,1): rolling onto it from the west goes through a post, so it bumps.
+    const side = lv(['S.Y.', '.#_#', '..##'], 'vh');
+    expect(step(side, { ...initialState(side), block: { x: 1, y: 1, o: 'S' } }, 'right').outcome).toBe('bump');
+    // Along the flow it's fine: lying north-south above it, the block rolls south onto it.
+    const along = lv(['SY..', '.#..', '.#..', '._..', '.#..', '.#G.'], 'vh');
+    expect(step(along, { ...initialState(along), block: { x: 1, y: 1, o: 'Y' } }, 'down').outcome).not.toBe('bump');
   });
 });
 
@@ -144,7 +174,31 @@ describe('stones in water', () => {
   });
 });
 
+describe('splitting onto water', () => {
+  it('sends the popped cube riding off at once, to the eddy', () => {
+    // Standing on the splitter at (3,0), the cube pops east onto (4,0) and rides round to the eddy at (6,1).
+    const level = lv(['S##]___', '......_'], '> > v o');
+    const r = run(level, 'RR').last;
+    expect(r.split).toEqual({ x: 4, y: 0 });
+    expect(r.splitRide?.map((m) => m.dir)).toEqual(['right', 'down']);
+    expect(r.state.block).toMatchObject({ x: 6, y: 1, n: 1 });
+    expect(r.state.other).toEqual({ x: 3, y: 0 });
+  });
+
+  it('presses a soft switch where the ride ends, and sweeps the cube under where it is stopped', () => {
+    const sw = lv(['S##]__o', '......0'], '> >');
+    const r = run(sw, 'RR').last;
+    expect(r.state.block).toMatchObject({ x: 6, y: 0, n: 1 });
+    expect(r.pressed).toEqual([{ x: 6, y: 0 }]);
+    expect(run(lv(['S##]__H'], '> >'), 'RR').last.outcome).toBe('fall');
+  });
+});
+
 describe('water validation', () => {
+  it('lets held switches share a level with water', () => {
+    expect(waterErrors(lv(['SY__O', '....0'], '> >', [0])).filter((e) => e.includes('only mixes'))).toEqual([]);
+  });
+
   it('rejects a loop of flowing water with no eddy', () => {
     expect(waterErrors(lv(['S__', '.__'], '> v ^ <')).some((e) => e.includes('loops'))).toBe(true);
     expect(waterErrors(lv(['S__', '._o'], '> v ^')).filter((e) => e.includes('loops'))).toEqual([]);

@@ -35,6 +35,7 @@ export function directions(level: Level): string[] {
       (r.toggled || r.pressed.length ? '●' : '') +
       (kinds.has('flip') ? '⇄' : '') +
       (r.split ? '✂' : '') +
+      (r.splitRide || r.idleRide ? '≈' : '') +
       (r.outcome === 'win' ? '✔' : ''),
     );
   }
