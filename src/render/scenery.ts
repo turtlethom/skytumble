@@ -13,6 +13,12 @@ export interface Scenery {
   /** Center it on a level. `tiles` lists tiles that scenery plays on or keeps clear of. */
   place(center: THREE.Vector3, viewSize: number, tiles: SceneryTiles): void;
   update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void;
+  /**
+   * After `place`, and again when the window's shape changes: the camera at each of its four resting
+   * turns, and the corners of the box it frames (the board), so scenery can settle where it never shows
+   * beside the board from any turn, instead of hiding while the view turns.
+   */
+  frame?(views: THREE.Camera[], board: THREE.Vector3[]): void;
 }
 
 /**

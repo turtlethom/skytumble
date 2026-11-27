@@ -14,6 +14,7 @@ import { StarfallScenery } from './starfall';
 import { StudioScenery } from './studio';
 import { SplatterScenery } from './splatter';
 import { HollowScenery } from './hollow';
+import { LagoonScenery } from './lagoon';
 import { StudioCat } from './cat';
 import { NEUTRAL, Theme, WallStone } from './themes';
 import { ToyboxScenery } from './toybox';
@@ -252,6 +253,7 @@ const SCENERY: Partial<Record<Theme['sky'], () => Scenery>> = {
   studio: () => new StudioScenery(),
   splatter: () => new SplatterScenery(),
   hollow: () => new HollowScenery(),
+  lagoon: () => new LagoonScenery(),
 };
 
 /** Three.js view of a level. Holds no game rules: the controller tells it what happened. */
@@ -744,6 +746,7 @@ export class World {
       level.tiles.flatMap((t, i) => (t === tile ? [{ x: i % level.width, z: Math.floor(i / level.width) }] : []));
     const solid = level.tiles.flatMap((t, i) => (t !== Tile.Empty && !isBridge(t) ? [{ x: i % level.width, z: Math.floor(i / level.width) }] : []));
     this.scenery?.place(this.center, this.viewSize, { ice: cells(Tile.Ice), pads: cells(Tile.Pad), solid });
+    this.frameScenery();
     this.stars.position.copy(this.center);
     this.moonlight.target.position.copy(this.center);
     this.moonlight.position.copy(this.center).add(new THREE.Vector3(-8, -30, 12));
@@ -3167,7 +3170,21 @@ export class World {
     this.camera.aspect = el.clientWidth / el.clientHeight;
     this.applyViewShift();
     this.camera.updateProjectionMatrix();
-    if (this.bounds.length) this.fitCamera();
+    if (this.bounds.length) {
+      this.fitCamera();
+      this.frameScenery();
+    }
+  }
+
+  /** Show the scenery the camera's four resting turns (Scenery.frame). */
+  private frameScenery(): void {
+    if (!this.scenery?.frame || !this.bounds.length) return;
+    const views = [0, 1, 2, 3].map((i) => {
+      const cam = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, this.camera.near, this.camera.far);
+      this.placeCamera((i * Math.PI) / 2, this.fitDist[i], 0, cam);
+      return cam;
+    });
+    this.scenery.frame(views, this.bounds);
   }
 
   /** Slide the whole picture sideways by a fraction of the screen's width, to make room beside the island for a menu. */
