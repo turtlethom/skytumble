@@ -99,6 +99,8 @@ export interface Level {
   startShape?: 1 | 3;
   /** The block's paint at the start, [bottom, top]; absent means unpainted. */
   startPaint?: [Paint, Paint];
+  /** Where pushable stones start (each on a floor-like tile); absent if there are none. */
+  stones?: { x: number; y: number }[];
   /**
    * Optional second layer directly above the ground, same size and coordinates, walked upside
    * down. Bridge groups are shared between layers; the start is always on the ground.
@@ -125,6 +127,11 @@ export interface State {
   paint?: [Paint, Paint];
   /** The idle cube's paint after a split; absent while unpainted. */
   otherPaint?: Paint;
+  /**
+   * Pushable stones still on the board, as cell indices (y × width + x) in ascending order: stones are
+   * alike, so the order is fixed. A lost stone is gone from the list. Absent in levels without stones.
+   */
+  stones?: number[];
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

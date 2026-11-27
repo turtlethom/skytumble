@@ -143,7 +143,7 @@ Wanted, not yet scheduled. Each becomes a biome's signature mechanic or a crossi
   spires are enough to rebuild it.
 - **Future worlds (from the user, 2026-11-02, for the late future):** ocean, desert, lava, dark abyss, factory, cave and others. These are why *Worlds* in the shared theme rules no longer requires a sky.
 - **Saved for other biomes (from the user, 2026-11-04, in the First Glade grilling):**
-  - **Pushable stones:** scheduled as a base mechanic (*New rules: stones, water and lava*). Roll into a stone and it moves one tile; pushed into a gap, it fills it and becomes floor. Variant: heavier stones only move for a standing block.
+  - **Pushable stones:** scheduled as a base mechanic (*New rules: stones, water and lava*). Settled there: only a standing block pushes, one tile per roll; a stone pushed into a gap falls and is lost (stones fill only water and lava).
   - **Fit-through gates:** low branches only let a lying block pass under, narrow posts only let a standing one through. Rolling into the wrong one does nothing and costs no move.
   - **Turning stumps:** a lying block resting half on a stump swings a quarter turn around it. Variant: clockwise or counter-clockwise.
   - **Terraces:** floors one step higher or lower; rolling up needs the right pose, and dropping off a step lands you differently. The biggest change to rules, camera and tools.
@@ -168,7 +168,7 @@ Wanted, not yet scheduled. Each becomes a biome's signature mechanic or a crossi
 
 Shipped releases and finished build notes are in `DESIGN-archive.md`, word for word.
 
-**Pick up here** (2026-11-26, stopping at the user's call: "let's pick up world 8's grilling next time"). **Seven worlds at 20, live** (pushed through `2ff4f7a`). The features grilling (session 1) is done and recorded as *New rules: stones, water and lava*: pushable stones as a base mechanic, water currents and lava as two future worlds' centerpieces, a playable lab of 5 levels per rule (stones, then water). **Next: session 2, the world 8 grilling**, run with the grilling skill in rounds (Discover, Challenge, Converge). Its first question: is world 8 the water world, the lava world, or something else; then everything a world needs (place and look, the block's material, staging over 20 levels, what mixes in, success). Nothing is built until it's settled; the lab's stone levels come first either way. Ask before every push. Hand every level over with its directions.
+**Pick up here** (2026-11-27). **Seven worlds at 20, live** (pushed through `2ff4f7a`). Both grillings are done: *New rules: stones, water and lava* (session 1) and *World 8: the water world* (session 2: lagoon islands, currents with stones and walls, world 9 the lava world). **Now: the stone lab**, 5 levels on the basics (floor, switches, bridges), pitched and approved 2026-11-27 (rules: a nudge, stones press any switch); `tidelab-01`…`03` built and handed over, `04`…`05` next; then the water lab (5 + 2-3 for walls, pads, splitting), every rule frozen before world 8's first level. Ask before every push. Hand every level over with its directions.
 
 - **Where it stands:** rules frozen (*Mechanics*: held switch; dark tiles and lights). The look is done and approved (*The Hollow Deep: the look*): tile sheet, chasm scenery (also on flip levels, mirrored), arrival, panels, map island. Chasm Lab `chasmlab-01`…`05` played. Levels `hollow-01`…`10` played and liked (*The Hollow Deep's levels*): batch 1 introduced the pieces, batch 2 brought gravity, pads, ice and planks; `08` Where It Stops and `09` Hidden Footholds were "very FUN!", and `10` Night Shift topped batch 2 (par 30, 23 steps and 11 turns in the dark). Batch 3 (`11`…`15`, one new ingredient in the dark each: belts, shape switches, a tube line with stations, split cubes choosing what to hold, a timed and a held light together) all played and liked; `15` Double Exposure is the world's peak so far (par 48, 1,112 states). Shape switches and tubes have this world's iron look.
 - **Now: batch 4 (`16`…`20`), very hard, the last the hardest** (the user's flow), pitched and approved 2026-11-25 (*The Hollow Deep's levels*, batch 4). Batch 3's bar: "solid 10/10" came from a familiar piece used in a new way (belts as an orientation obstacle, the tall block's ends over gaps) and from choices between seeing and opening (Hands Full, "a thinker"). Room left: belts or tubes with splitting, rings or bridges with held switches on one floor, gravity with walls and lights, a longer dark crossing for the finale (Double Exposure tops `14` in par and states, not in dark steps).
@@ -388,7 +388,7 @@ since the usual one nearly matched it. Earth, the moon and the better peek are c
 effects followed, and the user sent it live 2026-11-02 with no further notes, so the sign-off questions (0.8s on long
 levels, sparkles over the block, the satellite, frame rate) stay open if they come up in play. Don't push until the world is done.
 
-**New rules: stones, water and lava**, settled in a features grilling 2026-11-26 (session 1 of 2; session 2, world 8, is next). Nothing is built yet.
+**New rules: stones, water and lava**, settled in a features grilling 2026-11-26 (session 1 of 2; session 2 settled world 8 as the water world, below, adding water rules and a bigger water lab). Nothing is built yet.
 
 | Area | Decision |
 |---|---|
@@ -402,6 +402,60 @@ levels, sparkles over the block, the satellite, frame rate) stay open if they co
 | Lab order | 5 stone levels with only the basics, then 5 water levels; lava's 5 after its grilling |
 | Dropped or deferred | Momentum pads dropped (the same flight as launch pads, only the direction changes). Still wanted for later: turning stumps, teleporters, fuse, ledges and steps |
 | Risks | Tedious shuffling (few stones, used once); long carries hard to follow (the ripple marks; the lab must prove them); stones as a base mean every later world defines how stones meet its pieces; every stone's position is solver state, so states grow fast with several stones |
+
+**World 8: the water world** (water currents + pushable stones + walls), settled in a grilling 2026-11-27 (session 2 of 2; seven rounds, Discover, Challenge, Converge); nothing is built yet. **World 9 is the lava world.** The name comes with the first tile sheet (four place names offered).
+
+| Area | Decision |
+|---|---|
+| Feel | Danger and stakes, from three sources mixed: stones lost or lodged in the wrong place (the mistake shows ten moves later), one-way rides that strand you, routes skirting rides that end over the edge. It's the flavor aimed for, **not a success test** (the user: if it's fun but not scary, accept it) |
+| Success | Session 1's bar (replayed unprompted weeks later, friends ask for more, reads from a textless screenshot), plus: a returning friend finishes it without getting lost on the rules, and the finale tops every level before it, by deduction rather than length |
+| Ramp | A gentle restart, as every world. World 8 teaches stones itself (friends may skip the labs): `01` stones, `02` currents, `03` stones in currents, `04` walls in currents, `05` everything together |
+| Partner and ingredients | Walls with switches are the main partner, from batch 1. Launch pads sprinkled through, from `06`…`10`. Splitting in at most 3 levels, all in `16`…`20`. Late ingredients in priority order: held switches (without lights) first, then shape switches and belts, then tubes (1-2 levels) |
+| Out | Ice (Frost's; would blur with water). Gravity flips, in this world and the lava world. Assumed out too, since never listed: paint, dark tiles and lights, hedges, rings, planks |
+| Stones | At most 3 per level (1-2 in batch 1): each stone a decision, the solver fast, no shuffling |
+| Place and mood | Lagoon islands, sunny and calm. The islands float high over a bright lagoon, the sea far below, waterfalls pouring off their edges, so a gap still reads as a fall |
+| Floor | **Golden** sand, honey-beige, clearly darker than Frost's snow (challenge answer: pale sand risked glare, as the white studio did, and looking like snow) |
+| Water on the board | **Raised water**: a current fills the tile's full height, level with the floor, with moving ripples and flow marks on top, so it reads apart from the sea below gaps. Rides are predicted from the flow alone, with no preview (challenge answer) |
+| Block | Dark teak: wood in both elemental worlds (it floats here, burns in world 9), and dark enough to stand out on sand and turquoise, unlike First Glade's honey wood |
+| Life | Palms, sea creatures in the sea below, seabirds far off, distant boats; never over or near the board |
+| Walls | Wooden piers and stone sluices both drawn on the first sheet; the split (by job, by place, or one only) is picked there |
+| Performance | Cut boats first, then seabirds, then sea creatures, with palm sway last. The currents' animation is never cut: it's how a ride is read |
+| Look process | The big calls are above; details (panels, arrival, scenery) settle on the tile sheet after the labs play (the user: "water is definitely a functional mechanic that relies on aesthetics as well") |
+
+**Water rules settled here** (added to session 1's; the lab proves them, then they freeze):
+
+- **Half on, half off:** a lying block with one half on a current and one on sand **stays put**; only a block wholly on water rides (Claude's pick at the user's request: more puzzles, still readable). A lying tall block can rest across a one-tile current on its ends. Standing blocks and split cubes are on one tile, so they always ride.
+- **A pad flight landing on water** is carried on, in the same move.
+- **A ride's end acts:** the tile past the water triggers as if rolled onto: a switch presses, a pad fires, a standing block on the goal wins. Chains of flight and ride in one move are allowed.
+- **Loops need an eddy:** a swirl-marked tile, the one water tile anything can rest on, required in any looping current (validation). A ride in the loop swirls round to the eddy and stops there; rolling on with the flow goes round to it again, so the way out is sideways. A carried stone lodges on the eddy as floor; a stone lodged elsewhere on the ring cuts every ride short there. (The user first picked "one lap, then stop", which would leave the block resting on water; Claude's pick at the user's request. A whirlpool that throws you out was held back as a second directional piece.)
+- **A splitter popping toward water** puts the cube in the current, carried off in the same move.
+
+**The labs, all before world 8's first level** (the user: freeze every rule first): the stone lab (5, the basics only), then a bigger water lab: 5 with the basics plus 2-3 for walls, pads and splitting with water. The two rules the user is least sure of, half on stays and a ride's end acting, each get a dedicated water-lab level where they're the key move, with a question in the hand-off. The water lab sits in the same neutral-look lab chapter as the stones.
+
+**Stone rules settled in the stone lab pitch** (2026-11-27, Claude's picks, taken: "Build all five"): a push is a **nudge**: standing beside a stone, a roll toward it tips the block against it and back, the stone slides exactly one tile and the block stays standing where it was (it costs a move); a roll that would land on a stone from further off, or any roll of a lying block onto one, bumps. A stone **presses any switch** it's pushed onto (soft or heavy, one press, as a toggle; later it holds a held switch while it rests there). Claude's calls: a stone pushed onto the goal bumps (the goal is never filled); a stone on a bridge that retracts falls and is lost, as the block does.
+
+**Tide Lab** (`tidelab`, the neutral lab look): stones `01`…`05`, water `06`…`13`. The stone half, pitched and approved 2026-11-27:
+
+| Level | Idea | The question |
+|---|---|---|
+| `tidelab-01` First Push | A stone blocks the neck between start and goal; stand beside it and push it off the edge | Does the push read; does lost for good feel right? |
+| `tidelab-02` Wrong Foot | The obvious way in leaves you lying beside the stone (a bump); find the approach that ends standing | Pose decides who pushes: a twist, or fiddly? |
+| `tidelab-03` Paperweight | A switch on a one-tile spit the block can't safely stand on; push the stone onto it to lay the bridge | Do stones on switches read? |
+| `tidelab-04` Out of the Way | Two stones crowd a junction; each into a side pocket, a wrong push seals a lane (stone against stone bumps) | Planning where stones end up: puzzle or shuffling? |
+| `tidelab-05` Keepsake | One stone must cross a bridge to a far switch; the wrong press order pulls the bridge from under it | Stones, switches and bridges: a real puzzle with one stone? |
+
+Built 2026-11-27 (`01`…`03`), all won at par in headless Chrome:
+
+| Level | Par | States | The idea as built |
+|---|---|---|---|
+| `tidelab-01` First Push | 11 | 13 | The stone sits in the mouth of the neck; the only tile beside it is north of it, so the push sends it south off the edge. The block can't reach the spot west of it, so there's no wrong push yet: a first lesson. After the push, three moves to change footing for the neck |
+| `tidelab-02` Wrong Foot | 13 | 68 | The goal is up a one-tile door with the stone in front of it. Lying approaches bump; standing under it pushes it into the door and jams it (31 of 93 states are dead ends). Pushed east from the side it's lost; then seven moves to stand right under the door |
+| `tidelab-03` Paperweight | 13 | 29 | A heavy switch at the top of a one-wide spur, the stone in the spur's mouth: two pushes up the spur with a change of footing between them (stand, lie, stand again one tile on), the second press laying the bridges. Without the stone the block would press it itself (par 11), but the stone can only go up |
+
+- **Build notes:** `B` in a grid is a stone on floor (`Level.stones`; `State.stones` holds live stones as sorted cell indices, a lost one dropped, and the solver's key encodes them). `rules.ts`: a stone stands up like a wall for slides, belts, flights and hedges; `nudge` handles a roll into one; stones on a bridge that goes in fall (`sank`); stones count for held switches (`applyHolds`). Validation for now: at most 3 stones, one floor, normal block, basics only. On screen (stand-in): a chamfered grey stone block square to the grid, 0.9 of a tile wide and 0.7 high, lower than the player's block (first a round boulder, then a smaller uneven block turned a little; the user, 2026-11-27: "something more square", then "aligned with the rest of the orientation of the square tiles ... just need the stone to be a bit bigger"); a nudge leans the block into it while it grinds one tile on; over an edge it tips off and falls without holding up the next move; it rises with its tile in the intro; mini-maps draw it as a small grey square. Tools: traces print `NUDGE(x,y→x,y|LOST)` and `SANK`, `analyze` lists stone uses and `stones→floor par`, and counts a nudged stone's tiles as used; `lint` warns on a stone never nudged from any reachable position; directions mark a nudge `◼`; the explorer keys states by stones. How To Play: *Pushing stones* (unlocked by Tide Lab until world 8). The Labs screen has a fourth row for it.
+- **Seen while building:** in a one-wide lane a block can only stand on every third tile, so a push spot and the next standing spot rarely line up, and a two-row room doesn't help either (lying north-south needs three rows). Stone puzzles want rooms three deep where footing can change; that footing work is most of each level's moves.
+
+**Open risks:** half on stays may make water too safe; chains of flights and rides may be hard to follow with flow marks alone; sunny, calm and safe-ish may never feel dangerous (accepted); golden sand, a teak block and raised turquoise water must read on the sheet in color and in `&gray`; stones as a base mechanic mean every later world defines how stones meet its pieces.
 
 **World 7: the Chasm** (dark tiles + lights + splitting), settled in a grilling session 2026-11-23; nothing is built yet. Working name; the world's name comes later.
 
@@ -966,6 +1020,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-11-27 — World 8 grilling (session 2).** "let's pick up where we left off" → Seven rounds, recorded as *World 8: the water world*. The user's lines that shaped it: "let's do world 8 is water, then world 9 is lava"; splitting "for at most 3 levels and switches with walls would be mostly partnered. launch pads should be sprinkled throughout"; held switches "definitely a priority ... Gravity flops are completely disregarded for this and lava world"; on the look, "water is definitely a functional mechanic that relies on aesthetics as well". Two contradictions settled in the challenge round: a looping current can't end on water (an eddy tile, Claude's pick), and danger is the flavor, not a success test. "yes, record it and pitch the stone lab" → recorded; the stone lab pitched with two rule questions (a nudge, and stones press any switch, both Claude's picks, taken) and approved ("Build all five"); stones built into the engine and `tidelab-01`…`03` built and handed over. First notes: the round boulder looked out of place → a square block, then aligned with the tiles and bigger (0.9 wide).
 
 **2026-11-26 — Features grilling (session 1); stopping point.** "let's think about world 8. Also i would care to discuss potential features ... something that adds more without being hard to read" → Eleven rounds, recorded as *New rules: stones, water and lava*. The user's lines that shaped it: new rules are "features/mechanics that will specifically be used in a biome's identity, but then sprinkled throughout in future levels going forward"; "lava and water have its own biome, sharing the pushing stone mechanic with different usages"; "the block is wood, then if it touches the lava, it combusts". "yes, record it. let's pick up world 8's grilling next time" → recorded; world 8's grilling is next.
 

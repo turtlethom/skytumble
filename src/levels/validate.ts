@@ -238,6 +238,22 @@ function mixesWalls(level: Level): boolean {
  * switches; a light color is never also a switch color; every dark color has a light switch and every
  * light switch has dark tiles to light.
  */
+/** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed]);
+/** At most this many stones: each is a decision, and every stone's cell is in the solver's key. */
+export const MAX_STONES = 3;
+
+export function stoneErrors(level: Level): string[] {
+  const stones = level.stones ?? [];
+  if (!stones.length) return [];
+  const errors: string[] = [];
+  if (stones.length > MAX_STONES) errors.push(`${stones.length} stones: at most ${MAX_STONES} per level`);
+  if (level.ceiling) errors.push('stones stay on one floor');
+  if (level.startShape) errors.push('stones only meet the normal block, until shapes with stones are settled');
+  if (level.tiles.some((t) => !STONE_TILES.has(t))) errors.push('stones only mix with the basics (floor, switches, bridges), until their other meetings are settled');
+  return errors;
+}
+
 export function lightErrors(level: Level): string[] {
   const errors: string[] = [];
   const press = new Set<number>();
@@ -263,7 +279,7 @@ export function lightErrors(level: Level): string[] {
 }
 
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
-  const errors: string[] = [...lightErrors(h.level)];
+  const errors: string[] = [...lightErrors(h.level), ...stoneErrors(h.level)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');

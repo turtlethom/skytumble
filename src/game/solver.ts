@@ -31,6 +31,18 @@ function blockKey(level: Level, s: State, b: State['block']): number {
 export const hasPaint = (level: Level) => !!level.startPaint || level.tiles.includes(Tile.Tray) || level.tiles.includes(Tile.Wash);
 
 export function stateKey(level: Level, s: State, splits = level.tiles.includes(Tile.Splitter), paints = hasPaint(level)): number {
+  const key = baseKey(level, s, splits, paints);
+  const count = level.stones?.length ?? 0;
+  if (!count) return key;
+  // Each stone's cell, in order, with the cell count standing for a stone that's gone (validation
+  // keeps stones to a few, on levels without splitters or paint, so the key stays a safe integer).
+  const cells = level.width * level.height;
+  let code = 0;
+  for (let i = 0; i < count; i++) code = code * (cells + 1) + (s.stones?.[i] ?? cells);
+  return key * (cells + 1) ** count + code;
+}
+
+function baseKey(level: Level, s: State, splits: boolean, paints: boolean): number {
   // Paint: eight colors per half (levels with paint have no hedges either).
   const colors = (s.paint?.[0] ?? 0) * 8 + (s.paint?.[1] ?? 0);
   if (!splits) return paints ? blockKey(level, s, s.block) * 64 + colors : blockKey(level, s, s.block);

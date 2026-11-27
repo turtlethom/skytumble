@@ -42,6 +42,7 @@ const MAX_HEDGES = 9;
  *   [ ] A V  splitter: a normal block standing on it splits into two cubes, the second to the
  *            west / east / north / south
  *   O  held switch: its group's walls, bridges and rings stay switched while anything rests on it
+ *   B  a pushable stone on floor: a standing block beside it nudges it one tile
  *   , ; ' "  dark floor in light color 0 / 1 / 2 / 3: unseen until lit, floor to the rules
  *   *  light switch: color and timer from `lamps` in reading order (`6` lights color 0 for six
  *      moves after a press, `held/1` lights color 1 while anything rests on it)
@@ -61,6 +62,7 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
   let gateIndex = 0;
   let lampIndex = 0;
   const hedgeCells: { x: number; y: number }[] = [];
+  const stones: { x: number; y: number }[] = [];
 
   const grid = (lines: string[], ground: boolean) => {
     const tiles: Tile[] = [];
@@ -79,6 +81,11 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
         } else if (c in SHAPE_SWITCHES) {
           tile = Tile.ShapeSwitch;
           group = SHAPE_SWITCHES[c];
+        }
+        else if (c === 'B') {
+          if (!ground) throw new Error(`Stones go on the ground, not the ceiling (${x},${y})`);
+          tile = Tile.Floor;
+          stones.push({ x, y });
         }
         else if (c === '+') tile = Tile.Flip;
         else if (c === '=' || c === '|') {
@@ -158,6 +165,7 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
     bridgesOn,
     ...(ceiling ? { ceiling } : {}),
     ...(hedgeCells.length ? { hedgeCells } : {}),
+    ...(stones.length ? { stones } : {}),
     ...(startShape !== 2 ? { startShape: startShape as 1 | 3 } : {}),
   };
 }
@@ -235,6 +243,7 @@ export function formatLevel(level: Level): string {
         const i = y * level.width + x;
         const t = l.tiles[i];
         if (layer === 0 && x === level.start.x && y === level.start.y) row += 'S';
+        else if (layer === 0 && t === Tile.Floor && level.stones?.some((c) => c.x === x && c.y === y)) row += 'B';
         else if (t === Tile.Bridge) row += String(l.groups[i]);
         else if (t === Tile.BridgeReversed) row += BRIDGES_REVERSED[l.groups[i]];
         else if (t === Tile.WallUp) row += WALLS_UP[l.groups[i]];

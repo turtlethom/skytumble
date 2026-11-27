@@ -12,7 +12,7 @@ import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
 import { backstops, heldFloor, noBackstopPar, levelColors, lightReport, lightText } from './checks';
-import { build, describeMotions, designBlock, loadDesigns, paintText, textRow, touched } from './lib';
+import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
 // Paint levels rotate their colors: two in a row with the same set get flagged.
@@ -57,6 +57,8 @@ for (const arg of process.argv.slice(2)) {
         splitUses.add(p.some((c) => c === 7) ? 'mud' : p.some((c) => c >= 4) ? 'mix' : p[0] !== p[1] && r.state.block.n !== 1 ? 'two-tone' : 'paint');
       }
       if (r.washed) splitUses.add('wash');
+      if (r.nudged) splitUses.add(r.nudged.lost ? 'stone lost' : r.pressed.length ? 'stone presses' : 'nudge');
+      if (r.sank) splitUses.add('stone sank');
       // A standing block on a gate with two different halves passed on their blend.
       const bs = r.state.block;
       if (bs.o === 'S' && bs.n !== 1 && rows[bs.y]?.[bs.x] === '{' && r.state.paint && r.state.paint[0] !== r.state.paint[1]) splitUses.add('blend');
@@ -66,7 +68,7 @@ for (const arg of process.argv.slice(2)) {
       const b = r.state.block;
       const up = level.ceiling && r.state.layer ? '↑' : '';
       const shape = b.n === 1 ? 'cube ' : b.n === 3 ? 'tall ' : '';
-      trace.push(`${dir[0].toUpperCase()}:${shape}${b.o}(${b.x},${b.y})${up}${paintText(r.state)}${m ? ` [${m}]` : ''}${(r.held ?? []).map((h) => ` ${h.belt ? 'HELD' : r.motions[h.after - 1]?.kind === 'fly' ? (r.outcome === 'fall' ? 'CRASH' : 'SHORT') : 'BRAKE'}(${h.x},${h.y})`).join('')}${r.locked ? ` LOCKED(${r.locked.map((c) => `${c.x},${c.y}`).join(' ')})` : ''}${r.pressed.length ? ' PRESS' : ''}${r.painted ? ' PAINT' : ''}${r.washed ? ' WASH' : ''}${r.split ? ` SPLIT→(${r.split.x},${r.split.y})` : ''}${r.joined ? ` JOIN(${r.joined.x},${r.joined.y})` : ''}${r.knocked ? ` TOPPLE(${r.bumped!.x},${r.bumped!.y})${r.bridged ? ` bridges(${r.bridged.x},${r.bridged.y})` : ' wasted'}` : ''}`);
+      trace.push(`${dir[0].toUpperCase()}:${shape}${b.o}(${b.x},${b.y})${up}${paintText(r.state)}${m ? ` [${m}]` : ''}${(r.held ?? []).map((h) => ` ${h.belt ? 'HELD' : r.motions[h.after - 1]?.kind === 'fly' ? (r.outcome === 'fall' ? 'CRASH' : 'SHORT') : 'BRAKE'}(${h.x},${h.y})`).join('')}${r.locked ? ` LOCKED(${r.locked.map((c) => `${c.x},${c.y}`).join(' ')})` : ''}${r.pressed.length ? ' PRESS' : ''}${stoneText(r) ? ` ${stoneText(r)}` : ''}${r.painted ? ' PAINT' : ''}${r.washed ? ' WASH' : ''}${r.split ? ` SPLIT→(${r.split.x},${r.split.y})` : ''}${r.joined ? ` JOIN(${r.joined.x},${r.joined.y})` : ''}${r.knocked ? ` TOPPLE(${r.bumped!.x},${r.bumped!.y})${r.bridged ? ` bridges(${r.bridged.x},${r.bridged.y})` : ' wasted'}` : ''}`);
       // The Chasm: a held switch held after the roll, and the block on a dark tile, lit or not.
       const lit = lightingAt(level, start, played).lit;
       const view = layerView(level, r.state.layer ?? 0);
@@ -81,6 +83,9 @@ for (const arg of process.argv.slice(2)) {
     const heldPlain = hf && solve(hf);
     const heldText = hf ? `  held→floor par: ${heldPlain ? heldPlain.moves.length : 'unsolvable'}` : '';
     if (backstops(level, sol.steps)) splitUses.add('backstop');
+    // Stones as floor: whether the stones matter at all (a stone that only gets in the way lowers par when gone).
+    const unstoned = level.stones?.length ? solve(build(rows.map((l) => l.replace(/B/g, '#')), switches, on, level.startShape ?? 2)) : undefined;
+    const stoneText_ = unstoned === undefined ? '' : `  stones→floor par: ${unstoned ? unstoned.moves.length : 'unsolvable'}`;
     // Split cubes on belts: the par without a cube ever holding the other's push.
     const nb = level.tiles.includes(Tile.Splitter) && level.tiles.includes(Tile.Conveyor) ? noBackstopPar(level) : undefined;
     const backstopText = nb === undefined ? '' : `  backstop→off par: ${nb ?? 'unsolvable'}`;
@@ -93,13 +98,13 @@ for (const arg of process.argv.slice(2)) {
     console.log(
       `par ${sol.moves.length}  states ${sol.explored}  dead ends ${dead}/${ex.nodes.size}  ` +
         `uses [${[...u.uses, ...pads].join(', ')}]  pushes ${u.pushes}  presses [${pressed.join(' ')}]  ` +
-        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${backstopText}${swapText}`,
+        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${backstopText}${stoneText_}${swapText}`,
     );
     const seen = touched(level, sol.steps);
     console.log(rows.map((r, y) => [...r].map((c, x) => ('.-'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));
     // Special pieces the solution never touches read as clutter (toy-17's stray cube switch). Raised walls
     // are left out: one the solution never bumps can still be doing its job.
-    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
+    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*B]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
     const lights = lightReport(level, sol.steps);
     if (lights) console.log(`lights: ${lightText(lights)}`);
     if (unused.length) console.log(`UNUSED specials (the solution never touches them; keep only deliberate decoys): ${unused.join(' ')}`);

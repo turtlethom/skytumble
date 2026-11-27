@@ -491,6 +491,14 @@ class Game {
   private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number): Promise<void> {
     if (result.joined) return this.world.joinCubes(result.state);
     if (result.bumped) return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
+    if (result.nudged) {
+      await this.world.nudge(from.block, result.nudged, dir);
+      if (scene !== this.scene) return;
+      this.world.pressSwitches(result.pressed);
+      if (result.sank) this.world.sinkStones(result.sank);
+      await (result.toggled ? this.world.setBridges(result.state.bridges) : null);
+      return;
+    }
     // Stencil gates the block will rest on sink before it gets there.
     this.world.openGates([result.rolled, result.state.block]);
     // The roll carries each half's color to where it lands; the coats switch over as it lands.
@@ -517,6 +525,7 @@ class Game {
     if (scene !== this.scene) return;
     if (result.locked) this.world.fizzle(result.state.block);
     this.world.pressSwitches(result.pressed);
+    if (result.sank) this.world.sinkStones(result.sank);
     if (result.reshaped) {
       const before = result.motions.length ? result.motions[result.motions.length - 1].to : result.rolled;
       await this.world.reshape(before, result.state.block);

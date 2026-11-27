@@ -96,6 +96,8 @@ export function miniMap(level: Level): string {
       }
     }
   }
+  // Pushable stones: a grey block, smaller than its tile.
+  for (const c of level.stones ?? []) parts.push(`<rect x="${c.x * CELL + 1.5}" y="${c.y * CELL + 1.5}" width="${CELL - 3}" height="${CELL - 3}" rx="1" fill="#8d877d" stroke="#5e5850" stroke-width="1.2"/>`);
   const s = level.start;
   parts.push(
     `<rect x="${s.x * CELL + 3}" y="${s.y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="1.5" fill="#f0c987" stroke="#8a6436" stroke-width="1.5"/>`,

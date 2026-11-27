@@ -8,7 +8,7 @@ import { Level, Move, PAINT_NAMES, Tile } from '../game/types';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones';
 
 export interface Mechanic {
   id: MechanicId;
@@ -249,6 +249,15 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['S##*,,,,,G'], [], 0, 2, [], parseLamps('2')),
     moves: moves('RRRRRR'),
   },
+  {
+    id: 'stones',
+    name: 'Pushing stones',
+    text: 'A stone moves only for a standing block. Stand right beside it and roll toward it: it slides one tile and you stay where you are. Lying, or standing two tiles off, you just bump it. A stone pushed onto a switch presses it; pushed over an edge, it falls and is gone for good.',
+    basic: false,
+    // Nudged onto the switch, which lays the bridges; standing two tiles off only bumps it. Round by the bridges.
+    level: parseLevel(['SBo###G', '###0...', '###0...']),
+    moves: moves('RRDRRRURR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -288,5 +297,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   // The Chasm.
   if (tiles.includes(Tile.HoldSwitch)) found.add('hold');
   if (tiles.includes(Tile.Dark) || tiles.includes(Tile.Lamp)) found.add('lights');
+  // Tide Lab.
+  if (level.stones?.length) found.add('stones');
   return [...found];
 }

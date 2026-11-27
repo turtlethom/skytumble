@@ -11,6 +11,18 @@ import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idl
 const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switches, on: [], shape: 2 });
 
 describe('design tools', () => {
+  it('follow stones: idle ones warned, nudges marked, their states told apart', () => {
+    // The stone at the far end can't be reached standing beside it: lint says so.
+    const stuck = toLevel(draft(['S#G.B']));
+    expect(idleSpecials(stuck).some((w) => w.includes('stone at 4,0 is never nudged'))).toBe(true);
+    expect(idleSpecials(findLevel('tidelab-02')!.level).filter((w) => w.includes('stone'))).toEqual([]);
+    const level = findLevel('tidelab-03')!.level;
+    expect(directions(level).join(' ')).toContain('↑◼●');
+    // The explorer keys states by the stones too: a lost stone is a dead end in Wrong Foot.
+    const ex = explore(findLevel('tidelab-02')!.level);
+    expect(ex.nodes.size - ex.canWin.size).toBeGreaterThan(0);
+  });
+
   it('keep SOLUTIONS.md up to date (npm run -s directions -- --write)', () => {
     expect(solutions).toBe(solutionsMarkdown());
   });

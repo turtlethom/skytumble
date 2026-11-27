@@ -55,6 +55,8 @@ export function touched(level: Level, moves: Move[]): Set<string> {
     if (r.split) mark({ ...r.split, o: 'S' });
     // Bumping a wall or a hedge is using it, though the block never rests there.
     if (r.bumped) seen.add(`${r.bumped.x},${textRow(level, layer, r.bumped.y)}`);
+    // A nudged stone uses the tile it left and the one it slid onto (a switch it presses there).
+    if (r.nudged) for (const c of [r.nudged.from, r.nudged.to]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     for (const m of r.motions) {
       // Flights pass over everything: only take-off and landing touch tiles. A flip changes layer.
       if (m.kind === 'fly' || m.kind === 'flip') {
@@ -156,6 +158,13 @@ export function paintText(s: { block: Block; paint?: [Paint, Paint]; other?: unk
 }
 
 /** Short text for a step's motions: `push-left→(9,4) fly-left→(3,4)`. */
+/** A move's stone events for traces: `NUDGE(3,1→3,2)`, `NUDGE(3,1→LOST)`, `SANK(5,2)`. */
+export function stoneText(r: { nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }; sank?: { x: number; y: number }[] }): string {
+  const n = r.nudged ? `NUDGE(${r.nudged.from.x},${r.nudged.from.y}→${r.nudged.lost ? 'LOST' : `${r.nudged.to.x},${r.nudged.to.y}`})` : '';
+  const sank = (r.sank ?? []).map((c) => `SANK(${c.x},${c.y})`).join(' ');
+  return [n, sank].filter(Boolean).join(' ');
+}
+
 export function describeMotions(motions: { kind: string; dir: Dir; to: Block }[]): string {
   return motions.map((m) => `${m.kind}-${m.dir}→(${m.to.x},${m.to.y})`).join(' ');
 }

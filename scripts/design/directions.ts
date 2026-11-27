@@ -3,7 +3,7 @@
 //   npm run -s directions -- --write        (rewrite SOLUTIONS.md with every handmade level)
 // Arrows are the keys at the starting view: the camera always starts at the same angle, where ↑ rolls
 // north (toward the top of the board). Turning the view with Q/E changes which key rolls which way.
-// Moves come in numbered groups of five; after a move, ✈ marks a flight, ● a switch press, ⇄ a flip
+// Moves come in numbered groups of five; after a move, ✈ marks a flight, ◼ a stone nudged, ● a switch press, ⇄ a flip
 // to the other floor, and ✔ the win.
 import { writeFileSync } from 'node:fs';
 import { HANDMADE } from '../../src/levels';

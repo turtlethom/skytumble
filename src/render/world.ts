@@ -277,6 +277,12 @@ export class World {
   /** After a split: the idle cube, in a dimmed copy of the block's material. */
   private twinMat = new THREE.MeshStandardMaterial({ color: NEUTRAL.block.color, roughness: 0.55 });
   private twin!: THREE.Mesh;
+  /** Pushable stones, a pool of meshes on the ground's frame; `showStones` places them from a state. */
+  private stoneMeshes: THREE.Mesh[] = [];
+  private stoneMat = new THREE.MeshStandardMaterial({ color: STONE_COLOR, roughness: 0.92, flatShading: true });
+  private stoneGeom = makeStoneGeometry();
+  /** Bumped by every sync, so a stone still falling from before an undo stops moving its mesh. */
+  private stoneEpoch = 0;
   /** A small arrow bobbing over the cube the arrows move, while the block is split. */
   private activeMarker!: THREE.Mesh;
   /** A bright square on the floor around the cube the arrows move. */
@@ -1609,6 +1615,7 @@ export class World {
     this.placeBlock(state.block);
     this.block.visible = true;
     this.showPair(state);
+    this.showStones(state);
     this.setGates(state, false);
     this.setHolds(state, false);
     this.goalMarker?.scale.setScalar(1);
@@ -1847,6 +1854,7 @@ export class World {
       if (knocked && hedge) fell = this.fellHedge(hedge, dx, dy, bridged);
       else if (hedge) void this.shake(hedge.bush, dx, dy);
       else if (wall) void this.shake(wall.pillar, dx, dy);
+      else if (this.layer === 0) this.shakeStone(hit, dx, dy);
     });
     frame.attach(this.block);
     frame.remove(pivot);
@@ -1927,6 +1935,92 @@ export class World {
     if (state.otherPaint) this.twinCoat.material = paintMaterial(state.otherPaint, true);
     this.blockMat.emissive.set(this.split ? this.blockMat.color : 0x000000);
     this.blockMat.emissiveIntensity = this.split ? 0.18 : 0;
+  }
+
+  /** Place the stones still on the board; the rest of the pool hides. */
+  private showStones(state: State): void {
+    this.stoneEpoch++;
+    const cells = state.stones ?? [];
+    const width = this.level?.width ?? 1;
+    while (this.stoneMeshes.length < cells.length) {
+      const m = new THREE.Mesh(this.stoneGeom, this.stoneMat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.frames[0].add(m);
+      this.stoneMeshes.push(m);
+    }
+    this.stoneMeshes.forEach((m, i) => {
+      const c = cells[i];
+      m.visible = c !== undefined;
+      if (c === undefined) return;
+      m.position.set(c % width, STONE_Y, Math.floor(c / width));
+      m.rotation.set(0, 0, 0);
+    });
+  }
+
+  private stoneMesh(at: { x: number; y: number }): THREE.Mesh | undefined {
+    return this.stoneMeshes.find((m) => m.visible && Math.round(m.position.x) === at.x && Math.round(m.position.z) === at.y);
+  }
+
+  /** A stone that stopped a roll rocks a little away from the block. */
+  private shakeStone(at: { x: number; y: number }, dx: number, dy: number): void {
+    const m = this.stoneMesh(at);
+    if (!m) return;
+    const epoch = this.stoneEpoch;
+    void this.tween(BUMP_SHAKE_MS, (t) => {
+      if (epoch !== this.stoneEpoch) return;
+      const s = BUMP_SHAKE * Math.sin(t * Math.PI);
+      m.position.set(at.x + dx * s, STONE_Y, at.y + dy * s);
+    });
+  }
+
+  /**
+   * A nudge: the block leans into the stone and settles back, and the stone grinds one tile on from
+   * the moment they touch. Over the edge, it tips off and falls without holding up the next move.
+   */
+  async nudge(from: Block, n: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }, dir: Dir): Promise<void> {
+    const m = this.stoneMesh(n.from);
+    const { pivot, axis, angle } = this.tipPivot(from, dir);
+    const { dx, dy } = DIR_DELTA[dir];
+    const lean = Math.sign(angle) * NUDGE_LEAN;
+    const frame = this.frames[this.layer];
+    const epoch = this.stoneEpoch;
+    frame.add(pivot);
+    pivot.attach(this.block);
+    const slideStone = (t: number) => {
+      if (!m || epoch !== this.stoneEpoch) return;
+      const e = Math.min(Math.max((t - NUDGE_TOUCH) / (1 - NUDGE_TOUCH), 0), 1);
+      const k = 1 - (1 - e) ** 3;
+      m.position.set(n.from.x + dx * k, STONE_Y, n.from.y + dy * k);
+    };
+    await this.tween(NUDGE_MS, (t) => {
+      pivot.rotation[axis] = lean * Math.sin(Math.PI * Math.min(t / (2 * NUDGE_TOUCH + 0.2), 1));
+      slideStone(t);
+    });
+    frame.attach(this.block);
+    frame.remove(pivot);
+    this.placeBlock(from);
+    if (m && n.lost) this.dropStone(m, dx, dy);
+  }
+
+  /** Stones whose bridge went in drop through the gap, without holding up the next move. */
+  sinkStones(cells: { x: number; y: number }[]): void {
+    for (const c of cells) {
+      const m = this.stoneMesh(c);
+      if (m) this.dropStone(m, 0, 0);
+    }
+  }
+
+  private dropStone(m: THREE.Mesh, dx: number, dy: number): void {
+    const epoch = this.stoneEpoch;
+    const start = m.position.clone();
+    const spin = m.rotation.clone();
+    void this.tween(STONE_FALL_MS, (t) => {
+      if (epoch !== this.stoneEpoch) return;
+      m.position.set(start.x + dx * t * 0.6, start.y - 12 * t * t, start.z + dy * t * 0.6);
+      m.rotation.set(spin.x + dy * t * 2.4, spin.y, spin.z - dx * t * 2.4);
+      if (t === 1) m.visible = false;
+    });
   }
 
   /** A swap: the marker hops to the other cube, and the glow and dimming change places. */
@@ -2613,11 +2707,20 @@ export class World {
   private intro(): Promise<void> {
     const views = [...this.tiles.entries()];
     const final = this.block.position.clone();
+    const width = this.level?.width ?? 1;
+    const stones = this.stoneMeshes.filter((m) => m.visible);
     const tileAnim = this.tween(700, (t) => {
       for (const [i, view] of views) {
         const delay = ((i * 7919) % 97) / 97 * 0.4;
         const local = Math.min(Math.max((t - delay) / 0.6, 0), 1);
         view.obj.position.y = view.baseY - 6 * (1 - easeOut(local));
+      }
+      // A stone rises with the tile under it (the same delay as that tile's key).
+      for (const m of stones) {
+        const i = this.cellKey(0, Math.round(m.position.x), Math.round(m.position.z), width, this.level?.height ?? 1);
+        const delay = ((i * 7919) % 97) / 97 * 0.4;
+        const local = Math.min(Math.max((t - delay) / 0.6, 0), 1);
+        m.position.y = STONE_Y - 6 * (1 - easeOut(local));
       }
     });
     const blockAnim = this.tween(950, (t) => {
@@ -3204,6 +3307,24 @@ function makeLandingMark(color: number = COLORS.mark): THREE.Object3D {
     }
   }
   return g;
+}
+
+/**
+ * A pushable stone (stand-in look for the lab): a chamfered stone block square to the grid, a little
+ * narrower than a tile and lower than the player's block (the user's calls, 2026-11-27: square, not a round
+ * boulder; aligned with the tiles, not skewed; a bit bigger).
+ */
+const STONE_COLOR = 0x8d877d;
+const STONE_SIZE = 0.9;
+const STONE_HEIGHT = 0.7;
+const STONE_Y = STONE_HEIGHT / 2;
+const NUDGE_MS = 300;
+const NUDGE_TOUCH = 0.3;
+const NUDGE_LEAN = 0.2;
+const STONE_FALL_MS = 800;
+
+function makeStoneGeometry(): THREE.BufferGeometry {
+  return new RoundedBoxGeometry(STONE_SIZE, STONE_HEIGHT, STONE_SIZE, 1, 0.07);
 }
 
 /** Centre of the block's mesh for a grid position. */

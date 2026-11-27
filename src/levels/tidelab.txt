@@ -1,0 +1,28 @@
+title: Tide Lab (prototypes)
+
+=== tidelab-01
+par: 11
+name: First Push
+idea: A stone sits in the mouth of the neck to the goal. Only a standing block pushes: stand on the tile beside it and roll toward it, and it slides one tile while you stay put. Push it off the side and it's gone for good; the neck is open.
+.###.....
+S##B#####G
+
+=== tidelab-02
+par: 13
+name: Wrong Foot
+idea: The goal is up a one-tile door, and a stone sits in front of it. Lying beside a stone you only bump it, and pushed from below it jams in the door. Push it from the side, off the edge, then change your footing to stand right under the door.
+....G
+....#
+.###B
+.####
+S####
+
+=== tidelab-03
+par: 13
+name: Paperweight
+idea: The heavy switch at the top of the narrow spur lays the bridge to the goal, but a stone fills the spur. A stone presses any switch it's pushed onto: push it up once, change your footing, and push it again.
+...x......
+...#......
+.##B##....
+.######00G
+S##.......

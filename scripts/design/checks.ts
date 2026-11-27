@@ -557,9 +557,15 @@ export function idleSpecials(l: Level): string[] {
       }
       // The cube left on the splitter is the idle one.
       if (result.split && result.state.other) acted.add(`${result.state.other.x},${result.state.other.y}`);
+      // A stone counts by where it started: stones are alike, so any nudge from its first cell is that stone's.
+      if (result.nudged) acted.add(`stone ${result.nudged.from.x},${result.nudged.from.y}`);
     }
   }
   const out: string[] = [];
+  // A stone the block can never stand beside and nudge is a rock in the way, or scenery.
+  for (const c of l.stones ?? []) {
+    if (!acted.has(`stone ${c.x},${c.y}`)) out.push(`WARN: the stone at ${c.x},${c.y} is never nudged from any position the block can reach: a standing block has to get beside it`);
+  }
   l.tiles.forEach((t, i) => {
     const [x, y] = [i % l.width, Math.floor(i / l.width)];
     if (t === Tile.Splitter && !acted.has(`${x},${y}`)) out.push(`WARN: the splitter at ${x},${y} never splits from any position the block can reach`);

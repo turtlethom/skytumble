@@ -56,6 +56,13 @@ export interface StepResult {
   painted?: { x: number; y: number }[];
   /** Wash tiles the block came to rest on, which stripped its paint there. */
   washed?: { x: number; y: number }[];
+  /**
+   * The standing block nudged a stone from `from` to `to` (it stayed where it was); `lost` if the stone
+   * went over the edge or into a gap and is gone.
+   */
+  nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean };
+  /** Stones that fell when a bridge under them went in, and are gone. */
+  sank?: { x: number; y: number }[];
 }
 
 export interface Held {
@@ -71,7 +78,26 @@ export function initialState(level: Level): State {
   const block = withLength({ x: level.start.x, y: level.start.y, o: 'S' }, level.startShape ?? 2);
   // A cube is one color all over: its bottom color.
   const start = level.startPaint && block.n === 1 ? ([level.startPaint[0], level.startPaint[0]] as [Paint, Paint]) : level.startPaint;
-  return { block, bridges: level.bridgesOn, layer: 0, ...painted(start) };
+  const stones = level.stones?.length ? { stones: level.stones.map((c) => c.y * level.width + c.x).sort((a, b) => a - b) } : {};
+  return { block, bridges: level.bridgesOn, layer: 0, ...painted(start), ...stones };
+}
+
+/** Whether a stone stands on this cell. */
+export function stoneAt(level: Level, state: State, x: number, y: number): boolean {
+  return !!state.stones && inGrid(level, x, y) && state.stones.includes(y * level.width + x);
+}
+
+/** The stones still standing where the floor holds them, and those a retracted bridge dropped. */
+function settleStones(level: Level, stones: number[] | undefined, bridges: number, hedges: number): { stones?: number[]; sank: { x: number; y: number }[] } {
+  if (!stones) return { sank: [] };
+  const sank: { x: number; y: number }[] = [];
+  const kept = stones.filter((i) => {
+    const [x, y] = [i % level.width, Math.floor(i / level.width)];
+    if (isSolid(level, x, y, bridges, hedges)) return true;
+    sank.push({ x, y });
+    return false;
+  });
+  return { stones: kept, sank };
 }
 
 /** The paint field for a state: absent while unpainted, so unpainted states compare as before. */
@@ -269,6 +295,7 @@ function inTube(level: Level, b: Block): boolean {
  */
 function standsUp(level: Level, x: number, y: number, state: State): boolean {
   if (state.other && state.other.x === x && state.other.y === y) return true;
+  if (stoneAt(level, state, x, y)) return true;
   const t = tileAt(level, x, y);
   if (isWall(t)) return wallUp(t, groupAt(level, x, y), state.bridges, level.bridgesOn);
   return t === Tile.Hedge && !hedgeFell(groupAt(level, x, y), state.hedges ?? 0);
@@ -493,7 +520,7 @@ export function holdMask(level: Level): number {
  * rests on one of its held switches: the block (any cell) or the idle cube. Returns `bridges` with
  * those groups set from what rests where; other groups are left as they are.
  */
-export function applyHolds(level: Level, layer: number, block: Block, other: { x: number; y: number } | undefined, bridges: number): number {
+export function applyHolds(level: Level, layer: number, block: Block, other: { x: number; y: number } | undefined, bridges: number, stones: number[] = []): number {
   const mask = holdMask(level);
   if (!mask) return bridges;
   const view = layerView(level, layer);
@@ -503,6 +530,7 @@ export function applyHolds(level: Level, layer: number, block: Block, other: { x
   };
   for (const [x, y] of blockCells(block)) rest(x, y);
   if (other) rest(other.x, other.y);
+  for (const i of stones) rest(i % level.width, Math.floor(i / level.width));
   return (bridges & ~mask) | ((level.bridgesOn ^ held) & mask);
 }
 
@@ -545,6 +573,7 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
     const colors: [Paint, Paint] = moverFirst ? [mine, theirs] : [theirs, mine];
     return { state: { ...whole, block: joined, ...painted(colors) }, outcome: 'ok', rolled: joined, motions: [], toggled: 0, pressed: [], joined: { ...other } };
   }
+  if (hit && stoneAt(view, state, hit.x, hit.y)) return nudge(level, view, state, dir, hit);
   if (hit) {
     const { x, y } = hit;
     const { dx, dy } = DIR_DELTA[dir];
@@ -575,7 +604,7 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
   const hedges = state.hedges ? { hedges: state.hedges } : {};
   const idle = other ? { other, ...(state.otherPaint ? { otherPaint: state.otherPaint } : {}) } : {};
   const fell = (bridges: number, extra: Partial<StepResult> = {}): StepResult => ({
-    state: { block, bridges, layer, ...hedges, ...idle, ...painted(paint) },
+    state: { block, bridges, layer, ...hedges, ...idle, ...painted(paint), ...(state.stones ? { stones: state.stones } : {}) },
     outcome: 'fall',
     rolled,
     motions,
@@ -692,7 +721,8 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
     }
   }
 
-  // A switch can retract the bridge the block is resting on, or the one under the idle cube.
+  // A switch can retract the bridge the block is resting on, or the one under the idle cube or a stone.
+  let { stones, sank } = settleStones(view, state.stones, bridges, state.hedges ?? 0);
   if (!supported(view, block, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed };
   if (other && !isSolid(view, other.x, other.y, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, dropped: { ...other } };
 
@@ -721,9 +751,12 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
 
   // Held switches follow whatever rests on them now, after any split; leaving one can retract the
   // bridge under the block or the idle cube.
-  const holding = applyHolds(level, layer, block, waiting, bridges);
+  const holding = applyHolds(level, layer, block, waiting, bridges, stones);
   if (holding !== bridges) {
     bridges = holding;
+    const after = settleStones(view, stones, bridges, state.hedges ?? 0);
+    stones = after.stones;
+    sank = [...sank, ...after.sank];
     if (!supported(view, block, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed };
     if (waiting && !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, dropped: { ...waiting } };
   }
@@ -736,7 +769,7 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
     tileAt(view, block.x, block.y) === Tile.Goal &&
     blockLength(block) === goalShape(block.x, block.y);
   return {
-    state: { block, bridges, layer, ...hedges, ...pair, ...painted(paint) },
+    state: { block, bridges, layer, ...hedges, ...pair, ...painted(paint), ...(stones ? { stones } : {}) },
     outcome: won ? 'win' : 'ok',
     rolled,
     motions,
@@ -748,7 +781,61 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
     ...(split ? { split } : {}),
     ...(coated.length ? { painted: coated } : {}),
     ...(washed.length ? { washed } : {}),
+    ...(sank.length ? { sank } : {}),
   };
+}
+
+/**
+ * A nudge (the stone lab, 2026-11-27): a standing block beside a stone, rolling toward it, tips against
+ * it and back. The stone slides one tile and the block stays where it stood; it costs a move. Anything
+ * else rolling onto a stone bumps: a lying block, or a standing one whose far half would land on it. The
+ * stone won't go onto the goal or into anything standing (a raised wall, another stone, the idle cube);
+ * into a gap or off the board it falls and is lost. Where it stops it presses a soft or heavy switch.
+ */
+function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: number; y: number }): StepResult {
+  const { dx, dy } = DIR_DELTA[dir];
+  const b = state.block;
+  const [tx, ty] = [at.x + dx, at.y + dy];
+  const bump: StepResult = { state, outcome: 'bump', rolled: b, motions: [], toggled: 0, pressed: [], bumped: { x: at.x, y: at.y } };
+  if (b.o !== 'S' || b.x + dx !== at.x || b.y + dy !== at.y) return bump;
+  if (standsUp(view, tx, ty, state) || tileAt(view, tx, ty) === Tile.Goal) return bump;
+  const hedges = state.hedges ?? 0;
+  const lost = !isSolid(view, tx, ty, state.bridges, hedges);
+  const w = view.width;
+  const moved = (state.stones ?? []).filter((i) => i !== at.y * w + at.x);
+  if (!lost) moved.push(ty * w + tx);
+  moved.sort((p, q) => p - q);
+  let bridges = state.bridges;
+  const pressed: { x: number; y: number }[] = [];
+  const t = tileAt(view, tx, ty);
+  if (!lost && (t === Tile.SoftSwitch || t === Tile.HeavySwitch)) {
+    bridges ^= 1 << groupAt(view, tx, ty);
+    pressed.push({ x: tx, y: ty });
+  }
+  let { stones, sank } = settleStones(view, moved, bridges, hedges);
+  const layer = state.layer ?? 0;
+  const holding = applyHolds(level, layer, b, state.other, bridges, stones);
+  if (holding !== bridges) {
+    bridges = holding;
+    const after = settleStones(view, stones, bridges, hedges);
+    stones = after.stones;
+    sank = [...sank, ...after.sank];
+  }
+  const next: State = { ...state, bridges, stones: stones ?? [] };
+  const result: StepResult = {
+    state: next,
+    outcome: 'ok',
+    rolled: b,
+    motions: [],
+    toggled: state.bridges ^ bridges,
+    pressed,
+    nudged: { from: { x: at.x, y: at.y }, to: { x: tx, y: ty }, lost },
+    ...(sank.length ? { sank } : {}),
+  };
+  // The stone's press can pull the bridge from under the block or the idle cube.
+  if (!supported(view, b, bridges, hedges)) return { ...result, outcome: 'fall' };
+  if (state.other && !isSolid(view, state.other.x, state.other.y, bridges, hedges)) return { ...result, outcome: 'fall', dropped: { ...state.other } };
+  return result;
 }
 
 /** Swap which cube the arrows move. A free action: it never counts as a move. Unchanged if whole. */
