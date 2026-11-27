@@ -3402,6 +3402,12 @@ export class World {
     this.twinMat.roughness = theme.block.roughness ?? 0.55;
     this.blockEdgeMat.color.set(theme.block.edge);
     this.blockMat.roughness = theme.block.roughness ?? 0.55;
+    // Wood grain over the block where the world asks for it (world 8's teak); the twin cube keeps it plain.
+    const grain = theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain);
+    if (this.blockMat.map !== grain) {
+      this.blockMat.map = grain;
+      this.blockMat.needsUpdate = true;
+    }
     // White shows on space; a pale sky needs a dark outline.
     for (const m of this.peekOutline.userData.mats as THREE.MeshBasicMaterial[]) m.color.set(theme.sky === 'stars' ? 0xffffff : 0x2b2f8f);
     if (theme.finish.plastic && !this.plasticEnv) this.plasticEnv = plasticEnvironment(this.renderer);
@@ -4107,7 +4113,7 @@ const dustedMaps = new Map<WallStone, THREE.CanvasTexture>();
 
 function stoneMap(stone: WallStone): THREE.CanvasTexture {
   let map = stoneMaps.get(stone);
-  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : brickCanvas(stone), true)));
+  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : stone.style === 'timber' ? timberCanvas(stone) : brickCanvas(stone), true)));
   return map;
 }
 
@@ -4115,7 +4121,7 @@ function stoneMap(stone: WallStone): THREE.CanvasTexture {
 function dustedMap(stone: WallStone): THREE.CanvasTexture {
   let map = dustedMaps.get(stone);
   if (map) return map;
-  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : brickCanvas(stone);
+  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : stone.style === 'timber' ? timberCanvas(stone) : brickCanvas(stone);
   const ctx = base.getContext('2d')!;
   const size = base.width;
   let s = 7919;
@@ -4147,6 +4153,78 @@ function canvasMap(canvas: HTMLCanvasElement, repeat: boolean): THREE.CanvasText
   if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 4;
   return map;
+}
+
+/**
+ * A pier's timber (world 8): upright planks of uneven width with dark gaps between, long grain and a few
+ * knots, sun-bleached toward the top, and two rows of iron bolts. Repeats seamlessly.
+ */
+function timberCanvas(stone: WallStone): HTMLCanvasElement {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = 6151;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  ctx.fillStyle = stone.mortar;
+  ctx.fillRect(0, 0, size, size);
+  const widths: number[] = [];
+  for (let sum = 0; sum < size; ) sum += widths[widths.push(46 + rnd() * 26) - 1];
+  const total = widths.reduce((a, b) => a + b, 0);
+  const [dark, light] = stone.flecks ?? ['#3c2f22', '#a8957a'];
+  let x = 0;
+  for (const raw of widths) {
+    const w = (raw * size) / total;
+    const shade = stone.shades[Math.floor(rnd() * stone.shades.length)];
+    const [px, pw] = [x + 2, w - 4];
+    const face = ctx.createLinearGradient(px, 0, px + pw, 0);
+    face.addColorStop(0, lighten(shade, -0.12));
+    face.addColorStop(0.25, shade);
+    face.addColorStop(0.8, lighten(shade, 0.06));
+    face.addColorStop(1, lighten(shade, -0.16));
+    ctx.fillStyle = face;
+    ctx.fillRect(px, 0, pw, size);
+    // Long grain, wavering a little down the plank.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, 0, pw, size);
+    ctx.clip();
+    for (let i = 0; i < 9; i++) {
+      ctx.globalAlpha = 0.22 + rnd() * 0.25;
+      ctx.strokeStyle = rnd() < 0.7 ? dark : light;
+      ctx.lineWidth = 0.8 + rnd() * 1.2;
+      const gx = px + rnd() * pw;
+      const sway = 1.5 + rnd() * 3;
+      const phase = rnd() * Math.PI * 2;
+      ctx.beginPath();
+      for (let y = 0; y <= size; y += 8) ctx.lineTo(gx + Math.sin(phase + (y / size) * Math.PI * 4) * sway, y);
+      ctx.stroke();
+    }
+    // A knot or two.
+    for (let k = rnd() < 0.6 ? 1 : 0; k > 0; k--) {
+      const [kx, ky] = [px + pw * (0.3 + rnd() * 0.4), 30 + rnd() * (size - 60)];
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = dark;
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 3 + rnd() * 2, 6 + rnd() * 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    // Bolts, in two rows across every plank.
+    for (const by of [52, 180]) {
+      ctx.fillStyle = '#2b2622';
+      ctx.beginPath();
+      ctx.arc(px + pw / 2, by, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.beginPath();
+      ctx.arc(px + pw / 2 - 0.8, by - 0.8, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    x += w;
+  }
+  return canvas;
 }
 
 /** Stone bricks in a running bond, repeating seamlessly. */
@@ -4419,7 +4497,9 @@ function detailMaterials(id: string, shades: number[], style: Theme['floor']['st
               ? canvasTexture(shades, seed)
               : style === 'flagstone'
                 ? flagstoneTexture(shades, seed)
-                : detailTexture(shades, seed);
+                : style === 'sand'
+                  ? sandTexture(shades, seed)
+                  : detailTexture(shades, seed);
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 1 });
     mat.userData.keptBetweenLevels = true;
     return mat;
@@ -4600,6 +4680,89 @@ function meadowTexture(shades: number[], seed: number): THREE.CanvasTexture {
  * Weathered flagstone (The Hollow Deep): one worn slab per tile, its edges chipped darker, soft blotches
  * of weathering, a few long cracks and pits, all in the floor's own greys. Seeded per variant.
  */
+const grainMaps = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Wood grain for the block, multiplied over its color: white, with long wavering lines and a knot in the
+ * grain's shade relative to the wood, so the block keeps its own color between them.
+ */
+function blockGrainMap(wood: number, grain: number): THREE.CanvasTexture {
+  const key = `${wood}-${grain}`;
+  const cached = grainMaps.get(key);
+  if (cached) return cached;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = 3301;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const ratio = (shift: number) => Math.min(255, Math.round((((grain >> shift) & 255) / Math.max(1, (wood >> shift) & 255)) * 255));
+  const line = `rgb(${ratio(16)}, ${ratio(8)}, ${ratio(0)})`;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 26; i++) {
+    ctx.globalAlpha = 0.35 + rnd() * 0.45;
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 1 + rnd() * 2.5;
+    const x0 = rnd() * size;
+    const sway = 2 + rnd() * 5;
+    const phase = rnd() * Math.PI * 2;
+    ctx.beginPath();
+    for (let y = 0; y <= size; y += 6) ctx.lineTo(x0 + Math.sin(phase + (y / size) * Math.PI * 2 * (1 + Math.floor(rnd() * 2))) * sway, y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.18;
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 8; i++) ctx.fillRect(rnd() * size, 0, 2 + rnd() * 6, size);
+  ctx.globalAlpha = 1;
+  const map = canvasMap(canvas, true);
+  grainMaps.set(key, map);
+  return map;
+}
+
+/**
+ * Golden sand (world 8): grains in the floor's shades over soft drifts of lighter and deeper sand.
+ * Seeded per variant.
+ */
+function sandTexture(shades: number[], seed: number): THREE.CanvasTexture {
+  const size = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = seed * 7919 + 29;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const [dark, mid, base, lit] = shades.map(cssColor);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  // Soft drifts of lighter and deeper sand. Each fades to its own color at no opacity: 'transparent' is
+  // black at no opacity, which rings every blotch in a dark halo (pockmarks).
+  for (let i = 0; i < 10; i++) {
+    const [x, y, r] = [rnd() * size, rnd() * size, 20 + rnd() * 40];
+    const hex = shades[i % 3 ? 3 : 1];
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, cssColor(hex));
+    g.addColorStop(1, `rgba(${hex >> 16}, ${(hex >> 8) & 255}, ${hex & 255}, 0)`);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Grains: a fine speckle, mostly darker, some bright.
+  // No ripples: lines on a tile read as wood grain beside the piers and the teak block. Grain does it alone.
+  for (let i = 0; i < 2600; i++) {
+    ctx.globalAlpha = 0.22 + rnd() * 0.3;
+    ctx.fillStyle = rnd() < 0.55 ? dark : rnd() < 0.5 ? mid : lit;
+    const r = 0.6 + rnd() * 1.1;
+    ctx.beginPath();
+    ctx.arc(rnd() * size, rnd() * size, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
 function flagstoneTexture(shades: number[], seed: number): THREE.CanvasTexture {
   const size = 192;
   const canvas = document.createElement('canvas');

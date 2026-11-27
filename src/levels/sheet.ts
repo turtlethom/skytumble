@@ -1,4 +1,4 @@
-import { parseLamps, parseLevel } from '../game/ascii';
+import { parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { Level } from '../game/types';
 
 /**
@@ -131,5 +131,36 @@ export function hollowSheet(): Level {
     2,
     [],
     parseLamps('4 held/1 6/3'),
+  );
+}
+
+/**
+ * Coral Cay's tiles (world 8, `?sheet=lagoon`): currents with a bend, a whirlpool round a sand islet with its eddy,
+ * two springs (one current pours off the board's edge), sluice gates raised (orange) and lowered (blue),
+ * stones, then the pieces that share its levels: soft, heavy and held switches, timber walls raised and
+ * sunk, low stone, bridges, a pad, a splitter, and the late ingredients (shape switches, a belt, a tube).
+ * Not a puzzle: the two cubes a split makes can't be merged after a shape switch reshapes one (validation
+ * keeps splitters and shape switches apart; *Idea backlog*, merging reshaped cubes).
+ */
+export function lagoonSheet(): Level {
+  return parseLevel(
+    [
+      '#o#o#x#O###B#B#R##',
+      '##################',
+      'Y_____######Y_____',
+      '#####_##___#######',
+      '#####_##_#_#######',
+      '########___#######',
+      '##################',
+      '#H#i#J##KKK##0011#',
+      '##################',
+      'S##]##c#n#t##>#=#G',
+    ],
+    [0, 1, 0, 2],
+    2,
+    2,
+    [],
+    [],
+    parseFlows('> >H > >i v > > > > > v > > v v ^ v ^ o <'),
   );
 }

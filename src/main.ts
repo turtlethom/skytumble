@@ -9,7 +9,7 @@ import { isLesson, lessonDone, lessonPrompt } from './levels/lessons';
 import { HandmadeLevel } from './levels/format';
 import { MECHANICS, Mechanic, mechanicsIn } from './levels/mechanics';
 import { MENU_LEVEL } from './levels/menuScene';
-import { hollowSheet, splatterSheet, tileSheet, toySampleFloor, wallSampleFloor, starWallSampleFloor } from './levels/sheet';
+import { hollowSheet, lagoonSheet, splatterSheet, tileSheet, toySampleFloor, wallSampleFloor, starWallSampleFloor } from './levels/sheet';
 import { NEUTRAL, THEMES, Theme, themeForLevel } from './render/themes';
 import { World } from './render/world';
 import { ChapterArrival } from './ui/arrival';
@@ -210,7 +210,7 @@ class Game {
     if (params.has('sheet')) {
       // Splatter Studio has tiles of its own: paint, gates, water and the splitter.
       const id = this.themeOverride?.id;
-      const sheet = id === 'splatter' ? splatterSheet(params.has('painted')) : id === 'hollow' ? hollowSheet() : tileSheet(Number(params.get('bridges') ?? 15));
+      const sheet = id === 'splatter' ? splatterSheet(params.has('painted')) : id === 'hollow' ? hollowSheet() : id === 'lagoon' ? lagoonSheet() : tileSheet(Number(params.get('bridges') ?? 15));
       // The Hollow Deep's sheet shows its lights lit, unless `&dark`.
       if (id === 'hollow' && !params.has('dark')) this.forceLit = true;
       void this.start(sheet, 0);

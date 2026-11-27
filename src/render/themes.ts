@@ -4,14 +4,15 @@
  */
 export interface Theme {
   /** Also set as `data-theme` on the page body, where the sky gradient and text colors are styled. */
-  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow';
+  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon';
   /** What surrounds the level. */
-  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow';
+  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon';
   hemi: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
-  block: { color: number; edge: number; roughness?: number };
+  /** `grain`: wood grain in this color over the block (world 8's teak). */
+  block: { color: number; edge: number; roughness?: number; grain?: number };
   /** Walkable ground. `detail` lists shades of one color, darkest first, painted over each tile: as soft blotches, as snow, as slate, or as holes in a pegboard, or as meadow grass. */
-  floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' };
+  floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' | 'sand' };
   /** Under the tiles: a block of soil, and rock spikes, a clump with dangling roots, icicles, jagged shards, dangling pegs, roots with glowing tips, or nothing more. */
   earth: { soil: number; hanging: number; style: 'rock' | 'roots' | 'icicles' | 'shards' | 'pegs' | 'glowroots' | 'plain' | 'drips' };
   fragile: { light: number; dark: number; weathered?: boolean };
@@ -38,7 +39,8 @@ export interface Theme {
 }
 
 export interface WallStone {
-  style: 'brick' | 'ashlar';
+  /** `timber`: upright planks bolted together, a pier's piles rather than stone. */
+  style: 'brick' | 'ashlar' | 'timber';
   shades: string[];
   mortar: string;
   deck: number;
@@ -241,6 +243,32 @@ const HOLLOW: Theme = {
   },
 };
 
+/**
+ * Coral Cay, world 8, the water world (grilling 2026-11-27, session 2): sunny lagoon islands floating high
+ * over a bright sea. Golden sand, darker than Frost's snow; a dark teak block; turquoise raised water in gray
+ * stone banks; every wall a weathered timber pier, so gray on the sand is only ever a pushable stone or the
+ * water's stonework (the user, 2026-11-27: "go with piers"). The tile sheet stage: no palms, waterfalls or
+ * sea life yet.
+ */
+const LAGOON: Theme = {
+  id: 'lagoon',
+  sky: 'lagoon',
+  hemi: { sky: 0xe4f6ff, ground: 0x9c8a62, intensity: 1.45 },
+  sun: { color: 0xfff0d4, intensity: 2.25 },
+  block: { color: 0x5a3820, edge: 0x2a190c, roughness: 0.7, grain: 0x3f2614 },
+  floor: { color: 0xdfb874, detail: [0xbf9150, 0xcfa564, 0xdfb874, 0xecca8c], style: 'sand' },
+  earth: { soil: 0xb98a58, hanging: 0xa27548, style: 'rock' },
+  fragile: { light: 0xcdb48c, dark: 0x9d8660, weathered: true },
+  finish: { switchBase: 0xe9dcc0 },
+  wall: {
+    style: 'timber',
+    shades: ['#8b7559', '#7f6a50', '#957f62', '#74614a', '#887058', '#7b684f'],
+    mortar: '#33281d',
+    deck: 0x6e5a44,
+    flecks: ['#4a3b2b', '#a8957a'],
+  },
+};
+
 /** Chapters with a world of their own; any other chapter uses NEUTRAL. */
 export const CHAPTER_THEMES: Record<string, Theme> = {
   tutorial: STUDIO,
@@ -269,7 +297,7 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
 };
 
 /** Every theme by id, so `?theme=forest` can preview one on any level or on the tile sheet. */
-export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW };
+export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW, lagoon: LAGOON };
 
 /** The theme for a handmade level, from the chapter in its id (`star-03` is in `star`). */
 export function themeForLevel(id: string): Theme {
