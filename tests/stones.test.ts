@@ -84,6 +84,20 @@ describe('pushable stones', () => {
     expect(step(gone, initialState(gone), 'right').state.stones).toEqual([]);
   });
 
+  it('a wall that comes up under a stone waits until it is nudged off, then stands', () => {
+    // The stone is nudged onto a lowered wall, which a press then raises under it (Coral Cay, 2026-11-27).
+    const level = parseLevel(['SBh###', 'o#####']);
+    const onWall = run(level, 'R').state;
+    expect(onWall.stones).toEqual([cell(level, 2, 0)]);
+    const raised: State = { ...onWall, bridges: onWall.bridges ^ 1, block: { x: 1, y: 0, o: 'S' } };
+    const off = step(level, raised, 'right');
+    expect(off.outcome).toBe('ok');
+    expect(off.state.stones).toEqual([cell(level, 3, 0)]);
+    // Now the wall stands: the block bumps it, and the stone can't go back onto it.
+    expect(step(level, off.state, 'right').outcome).toBe('bump');
+    expect(step(level, { ...off.state, block: { x: 4, y: 0, o: 'S' } }, 'left').outcome).toBe('bump');
+  });
+
   it('a stone stops a slide like a wall', () => {
     const level = parseLevel(['S~~~B']);
     const r = step(level, initialState(level), 'right');

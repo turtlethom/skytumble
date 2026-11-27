@@ -496,7 +496,9 @@ class Game {
       if (scene !== this.scene) return;
       this.world.pressSwitches(result.pressed);
       if (result.sank) this.world.sinkStones(result.sank);
-      await (result.toggled ? this.world.setBridges(result.state.bridges) : null);
+      // A stone landing on a switch moves its walls in the same move, as the block does.
+      this.world.setHolds(result.state);
+      await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
       return;
     }
     // Stencil gates the block will rest on sink before it gets there.

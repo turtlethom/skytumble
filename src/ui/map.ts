@@ -9,20 +9,21 @@ import { Progress } from './progress';
 
 /** The overview is laid out in a 160×90 box (16:9). Island centers by chapter id. */
 /** Map width at which islands draw at their natural size; they scale with the map around it. */
-// 1150 since the seventh world (was 1000): seven islands in the zigzag need them a little smaller.
-const NATURAL_WIDTH = 1150;
+// 1320 since the eighth world (1150 for seven, 1000 before): eight islands in the zigzag need them a little smaller.
+const NATURAL_WIDTH = 1320;
 const W = 160;
 const H = 90;
-// Seven worlds in a zigzag, about 21.7 apart so the seventh fits inside the 160-wide box (neighbors in a
-// row stay 43 apart, a little more than an island's width).
+// Eight worlds in a zigzag, about 18.6 apart so the eighth fits inside the 160-wide box (neighbors in a
+// row stay 37 apart, with islands drawn smaller to match).
 const LAYOUT: Record<string, { x: number; y: number; theme: string }> = {
   glade: { x: 15, y: 30, theme: 'glade' },
-  frost: { x: 36.7, y: 66, theme: 'frost' },
-  wind: { x: 58.3, y: 30, theme: 'peaks' },
-  star: { x: 80, y: 66, theme: 'night' },
-  toy: { x: 101.7, y: 30, theme: 'toy' },
-  paint: { x: 123.3, y: 66, theme: 'splatter' },
-  hollow: { x: 145, y: 30, theme: 'hollow' },
+  frost: { x: 33.6, y: 66, theme: 'frost' },
+  wind: { x: 52.1, y: 30, theme: 'peaks' },
+  star: { x: 70.7, y: 66, theme: 'night' },
+  toy: { x: 89.3, y: 30, theme: 'toy' },
+  paint: { x: 107.9, y: 66, theme: 'splatter' },
+  hollow: { x: 126.4, y: 30, theme: 'hollow' },
+  cay: { x: 145, y: 66, theme: 'lagoon' },
   lab: { x: 20, y: 13, theme: 'lab' },
   windlab: { x: 60, y: 13, theme: 'lab' },
   gravlab: { x: 100, y: 13, theme: 'lab' },
@@ -337,7 +338,7 @@ export class SkyMap {
 
 /** What an island's badge says on the sky map. */
 /** Worlds whose mechanics have no one-trick guard (no signature), labeled by hand. */
-const WORLD_LABEL: Record<string, string> = { paint: 'Split & paint', hollow: 'Lights & holds' };
+const WORLD_LABEL: Record<string, string> = { paint: 'Split & paint', hollow: 'Lights & holds', cay: 'Stones & water' };
 
 export function signatureBadge(c: Chapter): string {
   return c.signature ? (SIGNATURE_LABEL[c.signature] ?? c.signature) : (WORLD_LABEL[c.id] ?? 'Basics');

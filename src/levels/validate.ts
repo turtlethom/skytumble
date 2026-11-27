@@ -312,10 +312,9 @@ export function stoneErrors(level: Level): string[] {
   if (stones.length > MAX_STONES) errors.push(`${stones.length} stones: at most ${MAX_STONES} per level`);
   if (level.ceiling) errors.push('stones stay on one floor');
   if (level.startShape) errors.push('stones only meet the normal block, until shapes with stones are settled');
-  // A wall no switch moves (low stone, a rock in a river) only ever stops a stone: nothing to settle.
-  const switched = new Set(level.tiles.flatMap((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.HoldSwitch || t === Tile.ExtraHeavy ? [level.groups[i]] : [])));
-  const still = (t: Tile, i: number) => (t === Tile.WallUp || t === Tile.WallDown) && !switched.has(level.groups[i]);
-  if (level.tiles.some((t, i) => !STONE_TILES.has(t) && !still(t, i))) errors.push('stones only mix with the basics (floor, switches, bridges), walls no switch moves, water, sluices, pads and splitters, until their other meetings are settled');
+  // Walls, moving or not (Coral Cay, 2026-11-27): a raised wall stops a stone like anything standing, and
+  // a wall that comes up under a resting stone waits until the stone is nudged off, as under the block.
+  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown)) errors.push('stones only mix with the basics (floor, switches, bridges), walls, water, sluices, pads and splitters, until their other meetings are settled');
   return errors;
 }
 

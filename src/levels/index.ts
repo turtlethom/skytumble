@@ -20,6 +20,7 @@ import splitlab from './splitlab.txt?raw';
 import paintlab from './paintlab.txt?raw';
 import chasmlab from './chasmlab.txt?raw';
 import tidelab from './tidelab.txt?raw';
+import cay from './cay.txt?raw';
 
 /** Every chapter: the Tutorial, then the campaign in play order, then the labs. Add a chapter by adding its .txt file here. */
 export const CHAPTERS: Chapter[] = [
@@ -33,6 +34,8 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('paint', paint),
   // The Hollow Deep: dark tiles, lights and held switches. Its island shows on the map before its levels exist.
   parseChapter('hollow', hollow),
+  // World 8: water currents, pushable stones and walls (2026-11-27).
+  parseChapter('cay', cay),
   // The rule prototypes from the ice lab playtest.
   parseChapter('lab', lab),
   // Launch-pad prototypes for the Windy Peaks lab playtest.

@@ -1852,10 +1852,12 @@ export class World {
     if (!this.level) return false;
     const up = isSluice(w.tile) ? sluiceUp(w.tile, w.group, state.bridges, this.level.bridgesOn) : wallUp(w.tile, w.group, state.bridges, this.level.bridgesOn);
     if (!up) return false;
-    // A wall that comes up under the block, or under the idle cube after a split, waits until it moves off.
+    // A wall that comes up under the block, under the idle cube after a split, or under a stone (stones on
+    // one floor, Coral Cay 2026-11-27) waits until it moves off.
     const on = (state.layer ?? 0) === w.layer && blockCells(state.block).some(([x, y]) => x === w.x && y === w.y);
     const idle = state.other?.x === w.x && state.other?.y === w.y;
-    return !on && !idle;
+    const stone = w.layer === 0 && !!state.stones?.includes(w.y * this.level.width + w.x);
+    return !on && !idle && !stone;
   }
 
   /** Raise and lower walls to match this state. Call it after every move: one may have been waiting for the block to leave. */

@@ -1574,6 +1574,21 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 61-61  ←✔
 ```
 
+## `cay-01` Pier Pressure
+
+```
+ 1- 5  → → ↑◼● → →
+ 6- 7  → →✔
+```
+
+## `cay-02` Ebb and Flow
+
+```
+ 1- 5  → ↓ ↓≈ → →
+ 6-10  →● ← ↓ ↓ ←
+11-14  ← ← ↓≈ ↓✔
+```
+
 ## `lab-01` Glide
 
 ```
