@@ -2168,3 +2168,24 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
  6-10  ↑ → ↑◼● → ↓
 11-13  → → →✔
 ```
+
+## `tidelab-04` Out of the Way
+
+```
+ 1- 5  → → → ↑ ←
+ 6-10  ↓ → → ↑ →◼
+11-15  ↓ ← ← ↑ →
+16-20  → ↓◼ ← ↓ →
+21-22  → →✔
+```
+
+## `tidelab-05` Keepsake
+
+```
+ 1- 5  → ↓ → ↑ ←
+ 6-10  ↑ →◼ ↓ ← ↓
+11-15  → ↑ ↑ → ↑◼
+16-20  ← ↑ → ↑◼● ←
+21-25  ↓ → ↓ → ↑
+26-27  → →✔
+```
