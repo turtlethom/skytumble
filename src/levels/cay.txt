@@ -32,3 +32,16 @@ idea: The heavy switch that lowers the goal's pier stands alone on a rock where 
 #####BH#G..
 S#####.....
 Y_________x
+
+=== cay-04
+par: 19
+name: Seesaw
+flow: > > > > > > > > >h >
+idea: The switch is a tile past the pier beside you, but the pier is up. One color works both the pier and the gate in the river, always opposite: now the gate is down and the pier up. Ride round to the far shore (nothing stops you beside the goal yet) and press it from the other side. The pier comes down for your walk back, and the gate rises to stop you beside the goal on the second ride.
+........G...
+........#...
+........#...
+Y__________#
+.##......###
+.####SH#o###
+..###.......

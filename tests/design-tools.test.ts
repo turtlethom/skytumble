@@ -65,6 +65,11 @@ describe('design tools', () => {
     expect(wallColors(findLevel('starlab-01')!.level)).toEqual([expect.objectContaining({ group: 0, rings: 1, moves: true })]);
   });
 
+  it('write a design block with its flow line, so make and search can work on water levels', () => {
+    const river: Draft = { ...draft(['S##', 'Y__', '..G']), flows: [{ dir: 3 }, { dir: 3, sluice: { color: 0, up: false } }] };
+    expect(block('river', river)).toContain('!flow > >h');
+  });
+
   it('check sluice gates with the walls, by their color', () => {
     // Sluice Gate: both gates orange; fixed down the first never holds, fixed up the second never opens.
     expect(wallColors(findLevel('tidelab-11')!.level)).toEqual([expect.objectContaining({ group: 0, sluices: 2, moves: true })]);

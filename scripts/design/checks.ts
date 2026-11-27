@@ -1,7 +1,7 @@
 // Checks and transforms shared by the design tools: does each switch-wall color have to move, strip what
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
-import { Flow, Lamp, formatLevel, parseLevel } from '../../src/game/ascii';
+import { Flow, Lamp, formatFlows, formatLevel, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, Tile } from '../../src/game/types';
@@ -756,6 +756,7 @@ export function block(name: string, d: Draft): string {
     d.shape !== 2 ? `!shape ${d.shape === 1 ? 'cube' : 'tall'}` : '',
     ...paintOpts(d.paint, d.gates),
     d.lamps?.length ? `!lamps ${d.lamps.map((l) => `${l.timer || 'held'}${l.color ? `/${l.color}` : ''}`).join(' ')}` : '',
+    d.flows?.length ? `!flow ${formatFlows(toLevel(d))}` : '',
   ];
   return [`@${name}`, ...opts.filter(Boolean), ...d.rows].join('\n');
 }

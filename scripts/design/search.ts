@@ -36,7 +36,10 @@ const seeds = seedArg.includes('-')
   ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(seedArg.split('-').map(Number))
   : seedArg.split(',').map(Number);
 const want = wantArg.split(',').filter(Boolean);
-const { rows: template, switches, on, shape, paint, gates, lamps } = parseBlock(readFileSync(file, 'utf8').trim().split('\n'));
+const templateLines = readFileSync(file, 'utf8').trim().split('\n');
+const { rows: template, switches, on, shape, paint, gates, lamps, flows } = parseBlock(templateLines);
+// Coral Cay's currents: the template's flow line, carried through (the search never lays water, so it still fits).
+const flowLine = templateLines.find((l) => l.startsWith('!flow '));
 const clutter = Number(process.env.CLUTTER ?? 0.5);
 const pressBonus = Number(process.env.PRESSES ?? 10);
 const wallPenalty = Number(process.env.WALLS ?? 40);
@@ -67,7 +70,7 @@ const render = (choice: string[]) => {
 function score(rows: string[], floor = -Infinity): number {
   let level;
   try {
-    level = build(rows, switches, on, shape, paint, gates, lamps);
+    level = build(rows, switches, on, shape, paint, gates, lamps, flows);
   } catch {
     return -1e9;
   }
@@ -117,17 +120,17 @@ function neededPlanks(rows: string[], par: number): number {
   for (const [x, y] of slots) {
     if (rows[y][x] !== 'f') continue;
     const swapped = rows.map((r, j) => (j === y ? r.slice(0, x) + '#' + r.slice(x + 1) : r));
-    const sol = solve(build(swapped, switches, on, shape, paint, gates, lamps));
+    const sol = solve(build(swapped, switches, on, shape, paint, gates, lamps, flows));
     if (sol && sol.moves.length < par) n++;
   }
   return n;
 }
 
 const skeleton = render(slots.map((_, i) => (slotPalette[i] === palette ? '#' : '~')));
-if (!solve(build(skeleton, switches, on, shape, paint, gates, lamps))) {
+if (!solve(build(skeleton, switches, on, shape, paint, gates, lamps, flows))) {
   // On stderr, so a redirected results file stays empty rather than holding a non-design.
   console.error('The template is unsolvable even with every ? as floor, so no fill can work. Diagnosis:');
-  console.error(diagnose(skeleton, build(skeleton, switches, on, shape, paint, gates, lamps)).join('\n'));
+  console.error(diagnose(skeleton, build(skeleton, switches, on, shape, paint, gates, lamps, flows)).join('\n'));
   process.exit(1);
 }
 
@@ -181,6 +184,7 @@ const opts = [
   shape !== 2 ? `!shape ${shape === 1 ? 'cube' : 'tall'}` : '',
   ...paintOpts(paint, gates),
   // The Chasm's light switches, so analyze reads them back as they were searched (held, not the default timer).
+  flowLine ?? '',
   lamps?.length ? `!lamps ${lamps.map((l) => `${l.timer || 'held'}${l.color ? `/${l.color}` : ''}`).join(' ')}` : '',
 ];
 console.log([`@score ${results[0].s.toFixed(1)} seed ${seedArg}`, ...opts.filter(Boolean), ...results[0].rows].join('\n'));
