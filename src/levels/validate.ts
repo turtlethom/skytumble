@@ -275,6 +275,9 @@ export function waterErrors(level: Level): string[] {
     });
     if (fed) return;
     const up = at(x - deltas[f][0], y - deltas[f][1]);
+    // A whirlpool keeps its water going round: a tile beside an eddy is fed by it (at a ring's corner,
+    // from the side).
+    if (deltas.some(([dx, dy]) => { const j = at(x + dx, y + dy); return j >= 0 && level.tiles[j] === Tile.Water && level.groups[j] === 4; })) return;
     if (up < 0 || level.tiles[up] !== Tile.Spring || level.groups[up] !== f) errors.push(`the current starting at ${x},${y} pours out of nothing: put a spring (Y) just upstream of it`);
   });
   const reported = new Set<number>();

@@ -150,6 +150,10 @@ describe('water validation', () => {
     expect(waterErrors(lv(['S__', '._o'], '> v ^')).filter((e) => e.includes('loops'))).toEqual([]);
   });
 
+  it('lets a whirlpool run on its eddy, with no spring', () => {
+    expect(waterErrors(lv(['S___', '._._', '.___'], '> > v ^ o ^ < <')).filter((e) => e.includes('pours out of nothing'))).toEqual([]);
+  });
+
   it('asks every current to pour out of a spring', () => {
     expect(waterErrors(lv(['S__#'], '> >')).some((e) => e.includes('pours out of nothing'))).toBe(true);
     const fed = lv(['SY__#'], '> >');
