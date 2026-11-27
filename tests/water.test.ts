@@ -139,6 +139,22 @@ describe('sluice posts', () => {
     const along = lv(['SY..', '.#..', '.#..', '._..', '.#..', '.#G.'], 'vh');
     expect(step(along, { ...initialState(along), block: { x: 1, y: 1, o: 'Y' } }, 'down').outcome).not.toBe('bump');
   });
+
+  it('stop a flight landing across a gate, raised or lowered (frozen 2026-11-27)', () => {
+    // Standing on the pad at (3,0), the fling would land lying on (7,0)-(8,0), across the lowered gate
+    // at (7,0): the gate counts as a raised wall, so the block stands up short on (6,0).
+    const level = lv(['S##R..#_#', '......._.'], 'vh v');
+    const r = run(level, 'RR');
+    expect(r.state.block).toEqual({ x: 6, y: 0, o: 'S' });
+    expect(r.last.outcome).toBe('ok');
+  });
+
+  it('stop a stone nudged into a gate from the side, not along its flow (frozen 2026-11-27)', () => {
+    const side = lv(['..Y', 'SB_', '.._'], 'vh v');
+    expect(step(side, initialState(side), 'right').outcome).toBe('bump');
+    const along = lv(['SB_#'], '>h');
+    expect(step(along, initialState(along), 'right').nudged).toMatchObject({ to: { x: 3, y: 0 } });
+  });
 });
 
 describe('stones in water', () => {

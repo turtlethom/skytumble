@@ -8,7 +8,7 @@ import { Level, Move, PAINT_NAMES, Tile } from '../game/types';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices';
 
 export interface Mechanic {
   id: MechanicId;
@@ -261,12 +261,22 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'water',
     name: 'Water currents',
-    text: 'Water pours out of a spring and carries whatever rests wholly on it downstream, until it\'s off the water. It can\'t hold you: carried into a wall or a stone, or off the edge, you\'re swept under. Half on sand and half on water, the sand holds you. A stone pushed in rides too, and lodges where something stops it: a lodged stone is floor.',
+    text: 'Water pours out of a spring and carries whatever rests wholly on it downstream, until it\'s off the water or on the calm eddy of a whirlpool. It can\'t hold you: carried into a wall or a stone, or off the edge, you\'re swept under. Half on sand and half on water, the sand holds you. A stone pushed in rides too, and lodges where something stops it: a lodged stone is floor.',
     basic: false,
     // Out of the spring: lying on the stream, carried until it's half on the bank, where it holds; then
     // stood up on the water and carried to the bank by the goal.
     level: parseLevel(['Y___###G', '####....', 'S###....'], [], 0, 2, [], [], parseFlows('>*')),
     moves: moves('RUULRR'),
+  },
+  {
+    id: 'sluices',
+    name: 'Sluice gates',
+    text: 'A sluice is a gate in the water, worked by switches of its color. Raised, it stops the ride and holds you against it, out in the water; lowered, the water carries you over it. Its posts are solid: you get onto and off a gate only along the flow.',
+    basic: false,
+    // Into the stream lying: carried up to the raised gate and held there. Back up, stand on the switch,
+    // which lowers it; back into the stream, and it carries you over the gate to the bank by the goal.
+    level: parseLevel(['S###o...', 'Y_____#G'], [], 0, 2, [], [], parseFlows('> > > >H >')),
+    moves: moves('RDURLDR'),
   },
 ];
 
@@ -310,5 +320,6 @@ export function mechanicsIn(level: Level): MechanicId[] {
   // Tide Lab.
   if (level.stones?.length) found.add('stones');
   if (tiles.some((t) => t === Tile.Water || t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('water');
+  if (tiles.some((t) => t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('sluices');
   return [...found];
 }

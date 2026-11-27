@@ -379,20 +379,24 @@ function standsUp(level: Level, x: number, y: number, state: State): boolean {
  * onto and off a sluice only along its flow, and never lies across one with a half beside it.
  */
 function postsStop(level: Level, from: Block, to: Block, dir: Dir): { x: number; y: number } | null {
-  for (const [x, y] of [...blockCells(from), ...blockCells(to)]) {
-    if (!isSluice(tileAt(level, x, y))) continue;
-    const flow = DIRS[groupAt(level, x, y) >> 2];
-    const along = (flow === 'left' || flow === 'right') === (dir === 'left' || dir === 'right');
-    if (!along) return { x, y };
-  }
-  const cells = blockCells(to);
-  for (const [x, y] of cells) {
-    if (!isSluice(tileAt(level, x, y))) continue;
-    const flow = DIRS[groupAt(level, x, y) >> 2];
-    const sideways = flow === 'left' || flow === 'right' ? [[x, y - 1], [x, y + 1]] : [[x - 1, y], [x + 1, y]];
-    if (cells.some(([cx, cy]) => sideways.some(([sx, sy]) => sx === cx && sy === cy))) return { x, y };
-  }
+  for (const [x, y] of [...blockCells(from), ...blockCells(to)]) if (acrossPosts(level, x, y, dir)) return { x, y };
+  for (const [x, y] of blockCells(to)) if (straddlesPosts(level, to, x, y)) return { x, y };
   return null;
+}
+
+/** Whether `dir` runs across the flow of the sluice at a cell, into or out of it through a post. */
+function acrossPosts(level: Level, x: number, y: number, dir: Dir): boolean {
+  if (!isSluice(tileAt(level, x, y))) return false;
+  const flow = DIRS[groupAt(level, x, y) >> 2];
+  return (flow === 'left' || flow === 'right') !== (dir === 'left' || dir === 'right');
+}
+
+/** Whether a block resting with a part on the sluice at a cell would lie across it, a half beside a post. */
+function straddlesPosts(level: Level, b: Block, x: number, y: number): boolean {
+  if (!isSluice(tileAt(level, x, y))) return false;
+  const flow = DIRS[groupAt(level, x, y) >> 2];
+  const sideways = flow === 'left' || flow === 'right' ? [[x, y - 1], [x, y + 1]] : [[x - 1, y], [x + 1, y]];
+  return blockCells(b).some(([cx, cy]) => sideways.some(([sx, sy]) => sx === cx && sy === cy));
 }
 
 function obstacle(level: Level, state: State, from: Block, to: Block, dir: Dir, toPaint?: [Paint, Paint]): { x: number; y: number; hedge: boolean } | null {
@@ -568,6 +572,9 @@ export function flight(b: Block, dir: Dir): Block {
  * With paint (Pad Lab, 2026-11-22): the idle cube and a gate that holds the landing part's color count
  * as raised walls, and the colors turn with the flight's tip like one roll (a standing fling stopped
  * short never tips, so it keeps its colors). `paint` is the block's paint as it takes off.
+ *
+ * With water (frozen with the water rules, 2026-11-27, the user's pick): a landing that would lie across a
+ * sluice, a half beside one of its posts, counts the sluice as a raised wall, raised or lowered.
  */
 export function landing(
   level: Level,
@@ -579,7 +586,8 @@ export function landing(
   const to = flight(b, dir);
   const flown = rollPaint(b, paint, dir);
   const { dx, dy } = DIR_DELTA[dir];
-  const holds = (blk: Block, p: [Paint, Paint] | undefined, x: number, y: number) => standsUp(level, x, y, state) || gateHolds(level, blk, p, x, y);
+  const holds = (blk: Block, p: [Paint, Paint] | undefined, x: number, y: number) =>
+    standsUp(level, x, y, state) || gateHolds(level, blk, p, x, y) || straddlesPosts(level, blk, x, y);
   // Nearest first, along the flight.
   const cells = blockCells(to).sort(([ax, ay], [bx, by]) => (ax - bx) * dx + (ay - by) * dy);
   const wall = cells.find(([x, y]) => holds(to, flown, x, y));
@@ -989,6 +997,9 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
   const bump: StepResult = { state, outcome: 'bump', rolled: b, motions: [], toggled: 0, pressed: [], bumped: { x: at.x, y: at.y } };
   if (b.o !== 'S' || b.x + dx !== at.x || b.y + dy !== at.y) return bump;
   if (standsUp(view, tx, ty, state) || tileAt(view, tx, ty) === Tile.Goal) return bump;
+  // A sluice's posts stop a stone as they stop the block (frozen with the water rules, 2026-11-27, the
+  // user's pick): a nudge into one across its flow bumps.
+  if (acrossPosts(view, tx, ty, dir)) return bump;
   const hedges = state.hedges ?? 0;
   const w = view.width;
   const others = (state.stones ?? []).filter((i) => i !== at.y * w + at.x);

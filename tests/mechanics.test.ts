@@ -208,10 +208,24 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
+    expect(mechanicsIn(findLevel('tidelab-11')!.level)).toContain('sluices');
+    expect(mechanicsIn(findLevel('tidelab-06')!.level)).not.toContain('sluices');
+  });
+
+  it('show a ride held at a raised sluice, then carried over it once a press lowers it', () => {
+    const results = run(entry('sluices'));
+    // Into the stream: carried a tile, then held against the raised gate, out on the water.
+    expect(results[1].motions.map((m) => m.kind)).toEqual(['ride']);
+    expect(results[1].state.block).toEqual({ x: 2, y: 1, o: 'X' });
+    expect(results[1].outcome).toBe('ok');
+    expect(results[3].pressed).toEqual([{ x: 4, y: 0 }]);
+    // Lowered, the water carries the block over the gate until it's half on the bank, and it wins.
+    expect(results[5].state.block).toEqual({ x: 5, y: 1, o: 'X' });
+    expect(results[6].outcome).toBe('win');
   });
 
   it('show the block carried until it holds half on the bank, then carried to the bank', () => {
