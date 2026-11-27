@@ -116,9 +116,10 @@ body[data-theme='hollow'] .toast {
   color: #0b1b1c;
 }
 
-/* World 8, the water world: a sunny sky over a bright turquoise lagoon far below, with sand panels and
-   a sea-turquoise accent. The tile sheet stage: crests and arrival come later. */
+/* Coral Cay, world 8: a sunny sky over a bright turquoise lagoon far below, with sand panels and a
+   sea-turquoise accent. Its crest is a palm on a spit of sand (2026-11-27). */
 body[data-theme='lagoon'] {
+  --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 22.5C10.6 17 11.4 13 12.6 9.2l1.4.4c-.8 3.8-1.2 7.8-1.1 12.9zM13.2 9C10 6.2 5.5 6.4 2.5 9.8 6 8.6 9.5 8.6 13.2 9zM13.2 9C11 4.8 7.4 3.4 4.2 4.4 7.6 5.2 10.4 6.8 13.2 9zM13.2 9c3.2-2.8 7.4-2.4 9.8 1.4-3.4-1.6-6.4-1.8-9.8-1.4zM13.2 9c1.8-4.4 5.4-5.8 8.4-4.4-3.4.4-6.2 2-8.4 4.4zM13.2 9c-.6-3.4.4-6.4 2.4-7.6-.8 2.6-1.4 5-2.4 7.6z'/%3E%3Ccircle cx='12.3' cy='10.3' r='1.15'/%3E%3Ccircle cx='14.3' cy='10.5' r='1'/%3E%3Cpath d='M4.5 22.8c2.5-2 12.5-2 15 0z'/%3E%3C/svg%3E");
   --accent: #1f9aa8;
   --accent-ink: #ffffff;
   --glass: rgba(255, 251, 240, 0.86);
@@ -1049,6 +1050,55 @@ body[data-theme='hollow'] .dialog h2::after {
     linear-gradient(transparent 7px, #6b5a48 7px, #6b5a48 10px, transparent 10px) 40% 0 / 20% 100% no-repeat,
     linear-gradient(var(--cliff), var(--cliff-dark));
   clip-path: polygon(0 0, 100% 0, 86% 44%, 72% 66%, 60% 100%, 54% 70%, 52% 30%, 48% 30%, 46% 60%, 40% 72%, 30% 58%, 14% 44%);
+}
+/* Coral Cay (2026-11-27): the arrival falls from sunny sky into the lagoon, palms and shells drifting
+   down while white waves roll across the sea below the name, with a double wave under it; palms and
+   shells at the panel corners, a wave under each title. */
+.arrival[data-theme='lagoon'] {
+  color: #11606b;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.9), 0 6px 20px rgba(31, 154, 168, 0.3);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath fill='none' stroke='%231f9aa8' stroke-width='3' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M5 10c12-5 24-5 36 0s24 5 36 0 24-5 36 0 24 5 36 0 24-5 36 0'/%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M30 18c10-3.5 20-3.5 30 0s20 3.5 30 0 20-3.5 30 0 20 3.5 30 0'/%3E%3C/svg%3E") center 57% / min(56vw, 600px) clamp(18px, 2.8vw, 30px) no-repeat,
+    linear-gradient(180deg, #3fa6ea 0%, #7cc6f0 20%, #c4e9f5 38%, #eef9f6 48%, #a6e3dc 58%, #52c3c6 74%, #1f9bab 100%);
+}
+.arrival[data-theme='lagoon']::before {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-8 12 12)'%3E%3Cpath fill='%232f8f6a' d='M9.6 22.5C10.6 17 11.4 13 12.6 9.2l1.4.4c-.8 3.8-1.2 7.8-1.1 12.9zM13.2 9C10 6.2 5.5 6.4 2.5 9.8 6 8.6 9.5 8.6 13.2 9zM13.2 9C11 4.8 7.4 3.4 4.2 4.4 7.6 5.2 10.4 6.8 13.2 9zM13.2 9c3.2-2.8 7.4-2.4 9.8 1.4-3.4-1.6-6.4-1.8-9.8-1.4zM13.2 9c1.8-4.4 5.4-5.8 8.4-4.4-3.4.4-6.2 2-8.4 4.4zM13.2 9c-.6-3.4.4-6.4 2.4-7.6-.8 2.6-1.4 5-2.4 7.6z'/%3E%3Ccircle fill='%232f8f6a' cx='12.3' cy='10.3' r='1.15'/%3E%3Ccircle fill='%232f8f6a' cx='14.3' cy='10.5' r='1'/%3E%3Cpath fill='%23e8c98f' d='M4.5 22.8c2.5-2 12.5-2 15 0z'/%3E%3C/g%3E%3C/svg%3E") 12% 20% / 15vmin 15vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(10 12 12)'%3E%3Cpath fill='%233a9c74' d='M9.6 22.5C10.6 17 11.4 13 12.6 9.2l1.4.4c-.8 3.8-1.2 7.8-1.1 12.9zM13.2 9C10 6.2 5.5 6.4 2.5 9.8 6 8.6 9.5 8.6 13.2 9zM13.2 9C11 4.8 7.4 3.4 4.2 4.4 7.6 5.2 10.4 6.8 13.2 9zM13.2 9c3.2-2.8 7.4-2.4 9.8 1.4-3.4-1.6-6.4-1.8-9.8-1.4zM13.2 9c1.8-4.4 5.4-5.8 8.4-4.4-3.4.4-6.2 2-8.4 4.4zM13.2 9c-.6-3.4.4-6.4 2.4-7.6-.8 2.6-1.4 5-2.4 7.6z'/%3E%3Ccircle fill='%233a9c74' cx='12.3' cy='10.3' r='1.15'/%3E%3Ccircle fill='%233a9c74' cx='14.3' cy='10.5' r='1'/%3E%3Cpath fill='%23e8c98f' d='M4.5 22.8c2.5-2 12.5-2 15 0z'/%3E%3C/g%3E%3C/svg%3E") 88% 16% / 11vmin 11vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-18 12 12)'%3E%3Cpath fill='%23f2a07e' d='M12 19.5 3 9.6C4.8 4.6 8.3 2.6 12 2.6s7.2 2 9 7z'/%3E%3Cpath fill='%23f2a07e' d='M9.4 19.2h5.2l1.3 2.6H8.1z'/%3E%3Cpath fill='none' stroke='%23fff3e6' stroke-width='1.1' stroke-linecap='round' d='M12 18.6V4M12 18.6 7.6 5.4M12 18.6 16.4 5.4M12 18.6 4.6 9.2M12 18.6l7.4-9.4'/%3E%3C/g%3E%3C/svg%3E") 84% 62% / 8vmin 8vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(22 12 12)'%3E%3Cpath fill='%23f6c98a' d='M12 19.5 3 9.6C4.8 4.6 8.3 2.6 12 2.6s7.2 2 9 7z'/%3E%3Cpath fill='%23f6c98a' d='M9.4 19.2h5.2l1.3 2.6H8.1z'/%3E%3Cpath fill='none' stroke='%23fff6e8' stroke-width='1.1' stroke-linecap='round' d='M12 18.6V4M12 18.6 7.6 5.4M12 18.6 16.4 5.4M12 18.6 4.6 9.2M12 18.6l7.4-9.4'/%3E%3C/g%3E%3C/svg%3E") 16% 66% / 6.5vmin 6.5vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(8 12 12)'%3E%3Cpath fill='%23f2a07e' d='M12 19.5 3 9.6C4.8 4.6 8.3 2.6 12 2.6s7.2 2 9 7z'/%3E%3Cpath fill='%23f2a07e' d='M9.4 19.2h5.2l1.3 2.6H8.1z'/%3E%3Cpath fill='none' stroke='%23fff3e6' stroke-width='1.1' stroke-linecap='round' d='M12 18.6V4M12 18.6 7.6 5.4M12 18.6 16.4 5.4M12 18.6 4.6 9.2M12 18.6l7.4-9.4'/%3E%3C/g%3E%3C/svg%3E") 52% 12% / 4.5vmin 4.5vmin no-repeat;
+}
+.arrival.drift[data-theme='lagoon']::before {
+  animation: arrival-fall-slow 3s ease-out both;
+}
+.arrival[data-theme='lagoon']::after {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' d='M1.5 17c2.2-5.5 7.4-8.6 11.6-6.6 2.6 1.3 2.6 4.6.2 5.4-1.7.6-2.8-.9-1.9-2.1M13.6 16.6c2.4 1 5 .8 8.9-.8'/%3E%3C/svg%3E") 22% 86% / 10vmin 10vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' d='M1.5 17c2.2-5.5 7.4-8.6 11.6-6.6 2.6 1.3 2.6 4.6.2 5.4-1.7.6-2.8-.9-1.9-2.1M13.6 16.6c2.4 1 5 .8 8.9-.8'/%3E%3C/svg%3E") 64% 80% / 8vmin 8vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' d='M1.5 17c2.2-5.5 7.4-8.6 11.6-6.6 2.6 1.3 2.6 4.6.2 5.4-1.7.6-2.8-.9-1.9-2.1M13.6 16.6c2.4 1 5 .8 8.9-.8'/%3E%3C/svg%3E") 90% 92% / 7vmin 7vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' d='M1.5 17c2.2-5.5 7.4-8.6 11.6-6.6 2.6 1.3 2.6 4.6.2 5.4-1.7.6-2.8-.9-1.9-2.1M13.6 16.6c2.4 1 5 .8 8.9-.8'/%3E%3C/svg%3E") 6% 76% / 6vmin 6vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' d='M1.5 17c2.2-5.5 7.4-8.6 11.6-6.6 2.6 1.3 2.6 4.6.2 5.4-1.7.6-2.8-.9-1.9-2.1M13.6 16.6c2.4 1 5 .8 8.9-.8'/%3E%3C/svg%3E") 44% 94% / 6vmin 6vmin no-repeat;
+}
+.arrival.drift[data-theme='lagoon']::after {
+  animation: arrival-wind 2.8s ease-out both;
+}
+body[data-theme='lagoon'] .dialog {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-6 12 12)'%3E%3Cpath fill='%232f8f6a' d='M9.6 22.5C10.6 17 11.4 13 12.6 9.2l1.4.4c-.8 3.8-1.2 7.8-1.1 12.9zM13.2 9C10 6.2 5.5 6.4 2.5 9.8 6 8.6 9.5 8.6 13.2 9zM13.2 9C11 4.8 7.4 3.4 4.2 4.4 7.6 5.2 10.4 6.8 13.2 9zM13.2 9c3.2-2.8 7.4-2.4 9.8 1.4-3.4-1.6-6.4-1.8-9.8-1.4zM13.2 9c1.8-4.4 5.4-5.8 8.4-4.4-3.4.4-6.2 2-8.4 4.4zM13.2 9c-.6-3.4.4-6.4 2.4-7.6-.8 2.6-1.4 5-2.4 7.6z'/%3E%3Ccircle fill='%232f8f6a' cx='12.3' cy='10.3' r='1.15'/%3E%3Ccircle fill='%232f8f6a' cx='14.3' cy='10.5' r='1'/%3E%3Cpath fill='%23d8b878' d='M4.5 22.8c2.5-2 12.5-2 15 0z'/%3E%3C/g%3E%3C/svg%3E") left 9px top 8px / 22px 22px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-15 12 12)'%3E%3Cpath fill='%23f2a07e' d='M12 19.5 3 9.6C4.8 4.6 8.3 2.6 12 2.6s7.2 2 9 7z'/%3E%3Cpath fill='%23f2a07e' d='M9.4 19.2h5.2l1.3 2.6H8.1z'/%3E%3Cpath fill='none' stroke='%23fff3e6' stroke-width='1.1' stroke-linecap='round' d='M12 18.6V4M12 18.6 7.6 5.4M12 18.6 16.4 5.4M12 18.6 4.6 9.2M12 18.6l7.4-9.4'/%3E%3C/g%3E%3C/svg%3E") left 33px top 13px / 13px 13px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(12 12 12)'%3E%3Cpath fill='%23f6c98a' d='M12 19.5 3 9.6C4.8 4.6 8.3 2.6 12 2.6s7.2 2 9 7z'/%3E%3Cpath fill='%23f6c98a' d='M9.4 19.2h5.2l1.3 2.6H8.1z'/%3E%3Cpath fill='none' stroke='%23fff6e8' stroke-width='1.1' stroke-linecap='round' d='M12 18.6V4M12 18.6 7.6 5.4M12 18.6 16.4 5.4M12 18.6 4.6 9.2M12 18.6l7.4-9.4'/%3E%3C/g%3E%3C/svg%3E") right 9px bottom 8px / 20px 20px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%231f9aa8' stroke-width='2' stroke-linecap='round' d='M1.5 17c2.2-5.5 7.4-8.6 11.6-6.6 2.6 1.3 2.6 4.6.2 5.4-1.7.6-2.8-.9-1.9-2.1M13.6 16.6c2.4 1 5 .8 8.9-.8'/%3E%3C/svg%3E") right 31px bottom 7px / 16px 16px no-repeat,
+    var(--panel);
+}
+body[data-theme='lagoon'] .dialog h2::after {
+  content: '';
+  display: block;
+  width: min(70%, 220px);
+  height: 10px;
+  margin: 2px auto 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath fill='none' stroke='%231f9aa8' stroke-width='3' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M5 10c12-5 24-5 36 0s24 5 36 0 24-5 36 0 24 5 36 0 24-5 36 0'/%3E%3Cpath fill='none' stroke='%237fd0d6' stroke-width='2.2' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M30 18c10-3.5 20-3.5 30 0s20 3.5 30 0 20-3.5 30 0 20 3.5 30 0'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  opacity: 0.85;
 }
 .arrival[data-theme='studio'] {
   color: #e6e9f2;
