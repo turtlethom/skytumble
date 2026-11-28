@@ -1626,6 +1626,17 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 21-23  ↓≈ ←≈✈ →✔
 ```
 
+## `cay-07` Twin Drains
+
+```
+ 1- 5  → → ↑ ← ↓
+ 6-10  → ↑ → ↑◼ ←
+11-15  ↓ ← ↑ ←● →
+16-20  ↓ → → ↑ ↑≈
+21-25  →≈ ↑ → → →≈
+26-27  → →✔
+```
+
 ## `lab-01` Glide
 
 ```
