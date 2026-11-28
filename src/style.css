@@ -1729,6 +1729,20 @@ body.at-menu .bottom {
   }
 }
 
+/* The Hollow Deep's lights bob over their plinths, as they do in play. */
+.bd-bob {
+  animation: bd-bob 3.2s ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+@keyframes bd-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-7px);
+  }
+}
+
 /* Splatter Studio's cat swishes its tail. */
 .bd-sway {
   transform-box: fill-box;
@@ -1758,6 +1772,7 @@ body.at-menu .bottom {
 body.asleep .bd-drift,
 body.asleep .bd-wings,
 body.asleep .bd-sway,
+body.asleep .bd-bob,
 body.asleep .sm-float {
   animation-play-state: paused;
 }
@@ -1767,7 +1782,8 @@ body.asleep .sm-float {
     display: none;
   }
   .sm-float,
-  .bd-sway {
+  .bd-sway,
+  .bd-bob {
     animation: none;
   }
 }

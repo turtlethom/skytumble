@@ -4,6 +4,7 @@
 // depth's pace (parallax); `bd-drift` elements carry the one slow ambient touch. Drawn in a 1600×900 box,
 // cropped to fill the screen, and every layer runs 400 past each side so parallax never shows an edge.
 // The rule (DESIGN.md, *World picker revamp*): a playable world isn't finished without its backdrop.
+// A backdrop is a teaser: it paints only what the world's levels show (the Hollow's lights are its board lights).
 
 /** A world whose backdrop is still to be painted; the test lets these pass. Every world has one now. */
 export const BACKDROP_PENDING = new Set<string>();
@@ -881,6 +882,38 @@ function stairs(x: number, y: number, flights: number, dir: number, rand: () => 
   return out;
 }
 
+/**
+ * One of the Hollow's lights as play draws it (render/world.ts): a will-o'-wisp in its light's color
+ * floating over a carved stone plinth with a colored rim, in a soft halo, bobbing. Base at (x, y).
+ */
+function hollowLight(x: number, y: number, k: number, color: string, delay: number): string {
+  const s = (n: number) => r1(n * k);
+  return `<rect x="${r1(x - 22 * k)}" y="${r1(y - 6 * k)}" width="${s(44)}" height="${s(6)}" fill="#4a4856"/>` +
+    `<rect x="${r1(x - 12 * k)}" y="${r1(y - 26 * k)}" width="${s(24)}" height="${s(20)}" fill="#5a5866"/><rect x="${r1(x + 2 * k)}" y="${r1(y - 26 * k)}" width="${s(10)}" height="${s(20)}" fill="#46444f"/>` +
+    `<rect x="${r1(x - 14 * k)}" y="${r1(y - 30 * k)}" width="${s(28)}" height="${s(4)}" rx="${s(1.5)}" fill="${color}"/>` +
+    `<ellipse cx="${x}" cy="${r1(y - 4 * k)}" rx="${s(46)}" ry="${s(8)}" fill="${color}" opacity="0.18"/>` +
+    `<g class="bd-bob" style="--delay:${delay}s"><circle cx="${x}" cy="${r1(y - 50 * k)}" r="${s(34)}" fill="url(#bd-hollow-halo-${color.slice(1)})"/>` +
+    `<circle cx="${x}" cy="${r1(y - 50 * k)}" r="${s(8)}" fill="${color}"/><circle cx="${r1(x - 2.5 * k)}" cy="${r1(y - 52.5 * k)}" r="${s(3)}" fill="#ffffff" opacity="0.7"/></g>`;
+}
+
+/** Dark tiles a light shows: floating slabs by a light, brightest beside it and fading into the dark. */
+function litTiles(x: number, y: number, n: number, dir: number, k: number, color: string): string {
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    const tx = x + dir * i * 50 * k;
+    const o = r1(0.85 - i * (0.75 / n));
+    out += `<g opacity="${o}"><rect x="${r1(tx - 22 * k)}" y="${y}" width="${s1(44 * k)}" height="${s1(10 * k)}" rx="${s1(2 * k)}" fill="#3e4a52"/>` +
+      `<rect x="${r1(tx - 22 * k)}" y="${y}" width="${s1(44 * k)}" height="${s1(4 * k)}" rx="${s1(2 * k)}" fill="${color}" opacity="0.55"/>` +
+      `<rect x="${r1(tx - 22 * k)}" y="${r1(y + 10 * k)}" width="${s1(44 * k)}" height="${s1(12 * k)}" fill="#151b1d"/></g>`;
+  }
+  return out;
+}
+
+const s1 = (n: number) => r1(n);
+
+/** The lights' colors, as play draws them (GROUP_COLORS in render/world.ts): orange, purple, blue. */
+const HOLLOW_LIGHTS = ['#f4a940', '#b57edc', '#4fc3f7'];
+
 function hollowBackdrop(): string {
   const rand = seeded(17);
   const farPts = [380, 350, 372, 342, 366, 352, 378, 346, 360, 340, 370];
@@ -923,6 +956,7 @@ function hollowBackdrop(): string {
       <radialGradient id="bd-hollow-wisp" cx="0.5" cy="0.5" r="0.5">
         <stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#d8fff4" stop-opacity="0.85"/><stop offset="1" stop-color="#9fd2c8" stop-opacity="0"/>
       </radialGradient>
+      ${HOLLOW_LIGHTS.map((c) => `<radialGradient id="bd-hollow-halo-${c.slice(1)}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c}" stop-opacity="0.6"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('')}
       <radialGradient id="bd-hollow-dusk" cx="0.5" cy="0.1" r="0.6">
         <stop offset="0" stop-color="#4f8a83" stop-opacity="0.5"/><stop offset="1" stop-color="#4f8a83" stop-opacity="0"/>
       </radialGradient>
@@ -932,6 +966,8 @@ function hollowBackdrop(): string {
     <g class="bd-layer" data-depth="0.08">
       <path fill="url(#bd-hollow-far)" d="${ridge(farPts, -400, 2000, 900)}"/>
       ${ledges}
+      <rect x="520" y="548" width="90" height="5" fill="#4d5f5a"/><rect x="1010" y="560" width="80" height="5" fill="#4d5f5a"/>
+      ${hollowLight(565, 548, 0.55, HOLLOW_LIGHTS[1], -1.2)}${hollowLight(1050, 560, 0.55, HOLLOW_LIGHTS[2], -2.1)}
       <g fill="#9fd2c8" opacity="0.08">${mist}</g>
     </g>
     <g class="bd-layer" data-depth="0.24">
@@ -939,7 +975,10 @@ function hollowBackdrop(): string {
       <path fill="url(#bd-hollow-rock)" d="${cliffFace(2000, 1350, 150, rand, -1)}"/>
       <g fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="3">${strata}</g>
       ${stairs(110, 250, 3, 1, rand)}${stairs(1480, 230, 3, -1, rand)}
-      <g fill="#5e726d"><rect x="190" y="420" width="90" height="8"/><rect x="1300" y="470" width="80" height="8"/></g>
+      <g fill="#5e726d"><rect x="40" y="532" width="150" height="9"/><rect x="1380" y="552" width="150" height="9"/></g>
+      <g fill="#1a2120"><rect x="40" y="541" width="150" height="12"/><rect x="1380" y="561" width="150" height="12"/></g>
+      ${litTiles(240, 528, 4, 1, 1, HOLLOW_LIGHTS[0])}${litTiles(1330, 548, 3, -1, 1, HOLLOW_LIGHTS[1])}
+      ${hollowLight(130, 532, 1, HOLLOW_LIGHTS[0], 0)}${hollowLight(1460, 552, 1, HOLLOW_LIGHTS[1], -0.8)}
       ${wisps}
     </g>
     <g class="bd-layer" data-depth="0.5">
