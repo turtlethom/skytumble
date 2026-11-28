@@ -1606,6 +1606,16 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 16-19  ↑≈ ←≈ ↑ ↑✔
 ```
 
+## `cay-05` Roundabout
+
+```
+ 1- 5  ← ↑ → → →≈
+ 6-10  ← ↓ ↓● → ↑
+11-15  ← ← ↑ →◼ ↓
+16-20  ↓● ↑ → → ↑≈
+21-22  → →✔
+```
+
 ## `lab-01` Glide
 
 ```
