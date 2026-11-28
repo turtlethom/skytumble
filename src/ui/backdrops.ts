@@ -6,7 +6,7 @@
 // The rule (DESIGN.md, *World picker revamp*): a playable world isn't finished without its backdrop.
 
 /** A world whose backdrop is still to be painted, in the revamp's later steps; the test lets these pass. */
-export const BACKDROP_PENDING = new Set(['frost', 'wind', 'star', 'toy', 'paint', 'hollow']);
+export const BACKDROP_PENDING = new Set(['toy', 'paint', 'hollow']);
 
 /** A small seeded random source, so a backdrop is drawn the same every time. */
 function seeded(seed: number): () => number {
@@ -206,8 +206,343 @@ function cayBackdrop(): string {
   </svg>`;
 }
 
+// ---------------------------------------------------------------------------
+// Frost Isle: dawn over snowy summits sinking into rose-lilac haze, the long ridge with reindeer on its
+// crest, and the old mine's rusted lattice towers hung with slack cable (render/frost.ts, ridge.ts).
+
+/** A snowy summit: lilac rock with a jagged snow cap. */
+function summit(x: number, base: number, w: number, h: number, rock: string, shade: string, snow: string, lean = 0): string {
+  const top = [x + lean * w, base - h];
+  const l = [x - w / 2, base];
+  const r = [x + w / 2, base];
+  const cap = 0.36;
+  const at = (p: number[], t: number) => [top[0] + (p[0] - top[0]) * t, top[1] + (p[1] - top[1]) * t];
+  const cl = at(l, cap);
+  const cr = at(r, cap);
+  const mid = at([x + lean * w * 0.4, base], cap * 0.75);
+  const jag = `L${r1(cr[0])} ${r1(cr[1])}L${r1(cr[0] - w * 0.06)} ${r1(cr[1] - h * 0.04)}L${r1(mid[0] + w * 0.05)} ${r1(mid[1] + h * 0.05)}L${r1(mid[0])} ${r1(mid[1] - h * 0.02)}L${r1(cl[0] + w * 0.07)} ${r1(cl[1] + h * 0.05)}L${r1(cl[0])} ${r1(cl[1])}Z`;
+  return `<path fill="${rock}" d="M${r1(l[0])} ${base}L${r1(top[0])} ${r1(top[1])}L${r1(r[0])} ${base}Z"/>` +
+    `<path fill="${shade}" d="M${r1(top[0])} ${r1(top[1])}L${r1(r[0])} ${base}L${r1(x + lean * w * 0.4)} ${base}Z"/>` +
+    `<path fill="${snow}" d="M${r1(top[0])} ${r1(top[1])}${jag}"/>`;
+}
+
+/** A reindeer walking along +x, feet at (x, y). */
+function reindeer(x: number, y: number, k: number, color: string, step = 0): string {
+  const s = (n: number) => r1(n * k);
+  const legs = [-7, -4, 5, 8].map((lx, i) => {
+    const swing = (i % 2 ? 1 : -1) * step * 1.5;
+    return `M${r1(x + lx * k)} ${r1(y - 9 * k)}L${r1(x + (lx + swing) * k)} ${r1(y)}`;
+  });
+  return `<g fill="${color}" stroke="${color}" stroke-linecap="round">
+    <ellipse cx="${r1(x)}" cy="${r1(y - 11 * k)}" rx="${s(10)}" ry="${s(4.2)}" stroke="none"/>
+    <path fill="none" stroke-width="${s(1.8)}" d="${legs.join('')}M${r1(x + 8 * k)} ${r1(y - 13 * k)}L${r1(x + 12 * k)} ${r1(y - 19 * k)}"/>
+    <ellipse cx="${r1(x + 14 * k)}" cy="${r1(y - 19.5 * k)}" rx="${s(3.4)}" ry="${s(2)}" stroke="none" transform="rotate(20 ${r1(x + 14 * k)} ${r1(y - 19.5 * k)})"/>
+    <path fill="none" stroke-width="${s(1.1)}" d="M${r1(x + 12.5 * k)} ${r1(y - 21 * k)}l${s(-3)} ${s(-6)}l${s(-3)} ${s(-1)}M${r1(x + 11 * k)} ${r1(y - 24 * k)}l${s(2)} ${s(-3)}M${r1(x + 13.5 * k)} ${r1(y - 21 * k)}l${s(1)} ${s(-6)}l${s(3)} ${s(-2)}"/>
+  </g>`;
+}
+
+/** A leaning rusted lattice tower of the old mine, base at (x, y), with a crossarm and two pulley wheels. */
+function latticeTower(x: number, y: number, h: number, lean: number, rust: string): string {
+  const w = h * 0.22;
+  const tx = x + lean * h;
+  const ty = y - h;
+  const tw = w * 0.32;
+  const lerp = (t: number, side: number) => [x + side * w * (1 - t) + side * tw * t + (tx - x) * t, y + (ty - y) * t];
+  let d = '';
+  const L = (a: number[], b: number[]) => `M${r1(a[0])} ${r1(a[1])}L${r1(b[0])} ${r1(b[1])}`;
+  d += L(lerp(0, -1), lerp(1, -1)) + L(lerp(0, 1), lerp(1, 1));
+  for (let i = 0; i < 5; i++) {
+    const [a, b] = [i / 5, (i + 1) / 5];
+    d += L(lerp(a, -1), lerp(b, 1)) + L(lerp(a, 1), lerp(b, -1)) + L(lerp(b, -1), lerp(b, 1));
+  }
+  const arm = h * 0.3;
+  d += `M${r1(tx - arm)} ${r1(ty)}L${r1(tx + arm)} ${r1(ty)}`;
+  return `<g fill="none" stroke="${rust}" stroke-width="${r1(h * 0.022)}" stroke-linecap="round"><path d="${d}"/>` +
+    `<circle cx="${r1(tx - arm * 0.85)}" cy="${r1(ty + h * 0.03)}" r="${r1(h * 0.035)}"/><circle cx="${r1(tx + arm * 0.85)}" cy="${r1(ty + h * 0.03)}" r="${r1(h * 0.035)}"/></g>`;
+}
+
+function frostBackdrop(): string {
+  const rand = seeded(5);
+  const ridgePts = [585, 560, 548, 556, 540, 552, 566, 548, 560, 575, 562];
+  const crest = (x: number) => ridgeAt(ridgePts, -400, 2000, x);
+  // The far summits, back to front.
+  let far = '';
+  for (let i = 0; i < 14; i++) {
+    const x = -380 + i * 180 + rand() * 80;
+    far += summit(x, 640, 240 + rand() * 120, 170 + rand() * 120, '#c3b8d6', '#ad9fc6', '#fbf0f2', (rand() - 0.5) * 0.25);
+  }
+  let near = '';
+  for (let i = 0; i < 9; i++) {
+    const x = -360 + i * 300 + rand() * 120;
+    near += summit(x, 760, 300 + rand() * 120, 170 + rand() * 90, '#a59cc8', '#8e85b8', '#f8ecee', (rand() - 0.5) * 0.3);
+  }
+  // Towers along the crest, slack cable between them.
+  const towerXs = [250, 760, 1270];
+  const towers = towerXs.map((x, i) => latticeTower(x, crest(x) + 6, 120 - i * 8, (i - 1) * 0.04, '#7b4a32')).join('');
+  const tops = towerXs.map((x, i) => [x + ((i - 1) * 0.04) * (120 - i * 8), crest(x) + 6 - (120 - i * 8)]);
+  let cable = `M${-400} ${r1(tops[0][1] + 40)}Q${r1((tops[0][0] - 400) / 2)} ${r1(tops[0][1] + 60)} ${r1(tops[0][0])} ${r1(tops[0][1])}`;
+  for (let i = 1; i < tops.length; i++) {
+    const [a, b] = [tops[i - 1], tops[i]];
+    cable += `Q${r1((a[0] + b[0]) / 2)} ${r1(Math.max(a[1], b[1]) + 55)} ${r1(b[0])} ${r1(b[1])}`;
+  }
+  cable += `Q${r1((tops[2][0] + 2000) / 2)} ${r1(tops[2][1] + 60)} 2000 ${r1(tops[2][1] + 30)}`;
+  const herd = [430, 470, 500, 1010, 1050].map((x, i) => reindeer(x, crest(x) + 2, 1.15, '#4f3f52', i % 2 ? 1 : -1)).join('');
+  // Snowflakes drift down: the ambient touch.
+  let flakes = '';
+  for (let i = 0; i < 16; i++) {
+    const x = rand() * 1600;
+    flakes += `<circle class="bd-drift bd-snow" cx="0" cy="0" r="${r1(2 + rand() * 2.5)}" fill="#fffafa" opacity="0.85" style="--x:${r1(x)}px;--y:-20px;--delay:${r1(-rand() * 30)}s;--dur:${r1(22 + rand() * 16)}s"/>`;
+  }
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-frost-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7fb0e8"/><stop offset="0.2" stop-color="#b6c7e6"/><stop offset="0.42" stop-color="#f3d2c2"/><stop offset="0.66" stop-color="#eccfd8"/><stop offset="1" stop-color="#e3cde3"/>
+      </linearGradient>
+      <radialGradient id="bd-frost-sun" cx="0.22" cy="0.44" r="0.32">
+        <stop offset="0" stop-color="#fff4e2" stop-opacity="0.95"/><stop offset="1" stop-color="#fff4e2" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="bd-frost-haze" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e3cde3" stop-opacity="0"/><stop offset="1" stop-color="#e3cde3" stop-opacity="0.95"/>
+      </linearGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#bd-frost-sky)"/>
+    <rect width="1600" height="900" fill="url(#bd-frost-sun)"/>
+    <g class="bd-layer" data-depth="0.1">
+      ${far}
+      <rect x="-400" y="520" width="2400" height="130" fill="url(#bd-frost-haze)"/>
+      <rect x="-400" y="640" width="2400" height="300" fill="#e3cde3"/>
+      <g fill="#fff0ea" opacity="0.9"><ellipse cx="120" cy="650" rx="260" ry="26"/><ellipse cx="700" cy="660" rx="320" ry="30"/><ellipse cx="1380" cy="648" rx="300" ry="24"/></g>
+    </g>
+    <g class="bd-layer" data-depth="0.3">
+      <path fill="#8e88bc" d="${ridge(ridgePts.map((y) => y + 40), -400, 2000, 900)}"/>
+      <path fill="#f2e3e6" d="${ridge(ridgePts, -400, 2000, 900)}"/>
+      <path fill="#d9c9da" d="${ridge(ridgePts.map((y, i) => y + 26 + (i % 3) * 6), -400, 2000, 900)}"/>
+      <path fill="none" stroke="#5c3a2a" stroke-width="1.6" d="${cable}"/>
+      ${towers}
+      ${herd}
+    </g>
+    <g class="bd-layer" data-depth="0.6">
+      ${near}
+      <path fill="#f6e4e6" d="${ridge([830, 810, 826, 806, 820, 812, 828], -400, 2000, 900)}"/>
+    </g>
+    ${flakes}
+  </svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// Windy Peaks: grey wind-carved arches and a family of pillars rising out of bright pale haze, heather
+// and nests on them, cloud streamers on the wind (render/peaks.ts, aerie.ts).
+
+/**
+ * A wind-carved arch: legs `leg` wide from x0 and x1 down to `floor`, its crown's top at `top` and `t`
+ * thick, the crown pushed toward one side by `lean`, the far leg in shade.
+ */
+function arch(x0: number, x1: number, top: number, floor: number, leg: number, t: number, lean: number, light: string, dark: string): string {
+  const span = x1 - x0;
+  const cx = x0 + span * (0.5 + lean * 0.2);
+  const h = floor - top;
+  const d = `M${x0} ${floor}L${r1(x0 + leg * 0.15)} ${r1(top + h * 0.3)}C${r1(x0 + leg * 0.2)} ${r1(top + h * 0.02)} ${r1(cx - span * 0.25)} ${top} ${r1(cx)} ${top}` +
+    `C${r1(cx + span * 0.25)} ${top} ${r1(x1 - leg * 0.1)} ${r1(top + h * 0.06)} ${r1(x1 - leg * 0.05)} ${r1(top + h * 0.34)}L${x1} ${floor}` +
+    `L${r1(x1 - leg)} ${floor}L${r1(x1 - leg * 1.05)} ${r1(top + h * 0.42)}C${r1(x1 - leg * 1.1)} ${r1(top + t + h * 0.08)} ${r1(cx + span * 0.12)} ${r1(top + t)} ${r1(cx)} ${r1(top + t)}` +
+    `C${r1(cx - span * 0.14)} ${r1(top + t)} ${r1(x0 + leg * 1.1)} ${r1(top + t + h * 0.06)} ${r1(x0 + leg * 1.05)} ${r1(top + h * 0.4)}L${r1(x0 + leg)} ${floor}Z`;
+  const shade = `M${r1(x1 - leg * 1.05)} ${r1(top + h * 0.42)}L${r1(x1 - leg * 0.05)} ${r1(top + h * 0.34)}L${x1} ${floor}L${r1(x1 - leg)} ${floor}Z`;
+  return `<path fill="${light}" d="${d}"/><path fill="${dark}" d="${shade}"/>`;
+}
+
+/** A spire of wind-worn rock: ragged and pointed, rising from far below. */
+function spire(x: number, top: number, floor: number, w: number, lean: number, rand: () => number, light: string, dark: string): string {
+  const tx = x + lean;
+  const j = () => (rand() - 0.5) * w * 0.25;
+  const pts = [
+    [x - w / 2, floor],
+    [x - w * 0.42 + lean * 0.4 + j(), top + (floor - top) * 0.45],
+    [tx - w * 0.3 + j(), top + w * 0.9],
+    [tx - w * 0.12, top + w * 0.5],
+    [tx, top],
+    [tx + w * 0.16, top + w * 0.65],
+    [tx + w * 0.3 + j(), top + w * 1.1],
+    [x + w * 0.4 + lean * 0.4 + j(), top + (floor - top) * 0.5],
+    [x + w / 2, floor],
+  ];
+  const path = (p: number[][]) => `M${p.map(([px, py]) => `${r1(px)} ${r1(py)}`).join('L')}Z`;
+  return `<path fill="${light}" d="${path(pts)}"/><path fill="${dark}" d="${path([[tx, top], ...pts.slice(5), [x + w * 0.08, floor]])}"/>`;
+}
+
+/** A pillar leaning a little, narrowing upward and closing over at its top. */
+function stack(x: number, top: number, floor: number, w: number, lean: number, light: string, dark: string): string {
+  const tx = x + lean;
+  const tw = w * 0.72;
+  return `<path fill="${light}" d="M${r1(x - w / 2)} ${floor}L${r1(tx - tw / 2)} ${r1(top + tw * 0.4)}Q${r1(tx)} ${r1(top - tw * 0.25)} ${r1(tx + tw / 2)} ${r1(top + tw * 0.4)}L${r1(x + w / 2)} ${floor}Z"/>` +
+    `<path fill="${dark}" d="M${r1(x + w * 0.12)} ${floor}L${r1(tx + tw * 0.08)} ${r1(top + tw * 0.3)}Q${r1(tx + tw * 0.35)} ${r1(top + tw * 0.15)} ${r1(tx + tw / 2)} ${r1(top + tw * 0.4)}L${r1(x + w / 2)} ${floor}Z"/>`;
+}
+
+/** Heather in tufts along a ledge. */
+function heather(x: number, y: number, w: number, rand: () => number): string {
+  const colors = ['#d98cc0', '#c979b4', '#e6a6cf', '#b868a8'];
+  let out = '';
+  for (let i = 0; i < Math.max(3, Math.round(w / 14)); i++) {
+    out += `<ellipse fill="${colors[Math.floor(rand() * 4)]}" cx="${r1(x - w / 2 + rand() * w)}" cy="${r1(y - rand() * 5)}" rx="${r1(6 + rand() * 6)}" ry="${r1(3.5 + rand() * 2)}"/>`;
+  }
+  return out;
+}
+
+/** A nest of weathered sticks with eggs in it. */
+function nest(x: number, y: number, k: number): string {
+  return `<ellipse fill="#64513f" cx="${r1(x)}" cy="${r1(y)}" rx="${r1(20 * k)}" ry="${r1(8 * k)}"/>` +
+    `<ellipse fill="#e6e3d8" cx="${r1(x - 5 * k)}" cy="${r1(y - 5 * k)}" rx="${r1(4 * k)}" ry="${r1(5 * k)}"/><ellipse fill="#e6e3d8" cx="${r1(x + 4 * k)}" cy="${r1(y - 5 * k)}" rx="${r1(4 * k)}" ry="${r1(5 * k)}"/>` +
+    `<path fill="none" stroke="#8f7c63" stroke-width="${r1(2.2 * k)}" stroke-linecap="round" d="M${r1(x - 22 * k)} ${r1(y - 2 * k)}L${r1(x + 16 * k)} ${r1(y + 3 * k)}M${r1(x - 14 * k)} ${r1(y + 4 * k)}L${r1(x + 22 * k)} ${r1(y - 3 * k)}M${r1(x - 18 * k)} ${r1(y - 4 * k)}L${r1(x + 6 * k)} ${r1(y - 6 * k)}"/>`;
+}
+
+function peaksBackdrop(): string {
+  const rand = seeded(3);
+  let spires = '';
+  for (let i = 0; i < 24; i++) {
+    const x = -380 + i * 100 + rand() * 50;
+    spires += spire(x, 420 + rand() * 180, 780, 44 + rand() * 40, (rand() - 0.5) * 24, rand, '#c6cbd2', '#b2b8c0');
+  }
+  let nearSpires = '';
+  for (let i = 0; i < 12; i++) {
+    const x = -380 + i * 210 + rand() * 90;
+    nearSpires += spire(x, 560 + rand() * 120, 900, 60 + rand() * 40, (rand() - 0.5) * 20, rand, '#b7bcc4', '#a1a7b0');
+  }
+  // Cloud streamers pulled long by the wind.
+  const streamers = (y0: number, n: number, opacity: number) => {
+    let out = '';
+    for (let i = 0; i < n; i++) out += `<ellipse cx="${r1(-300 + rand() * 2200)}" cy="${r1(y0 + rand() * 60)}" rx="${r1(140 + rand() * 180)}" ry="${r1(7 + rand() * 7)}" fill="#ffffff" opacity="${opacity}"/>`;
+    return out;
+  };
+  // Gusts streak across: the ambient touch.
+  let gusts = '';
+  for (let i = 0; i < 5; i++) {
+    gusts += `<path class="bd-drift bd-gust" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.8" d="M0 0q60 -14 120 -2q40 8 70 -6" style="--x:-260px;--y:${r1(140 + rand() * 520)}px;--delay:${r1(-rand() * 24)}s;--dur:${r1(9 + rand() * 7)}s"/>`;
+  }
+  const light = '#a9adb3';
+  const dark = '#6a6f77';
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-peaks-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#6ea7e0"/><stop offset="0.2" stop-color="#a4c6e3"/><stop offset="0.45" stop-color="#d6e2e9"/><stop offset="0.75" stop-color="#e2e7ea"/><stop offset="1" stop-color="#e9ecee"/>
+      </linearGradient>
+      <linearGradient id="bd-peaks-haze" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e2e7ea" stop-opacity="0"/><stop offset="1" stop-color="#e2e7ea"/>
+      </linearGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#bd-peaks-sky)"/>
+    <g class="bd-layer" data-depth="0.08">
+      ${streamers(240, 6, 0.55)}
+    </g>
+    <g class="bd-layer" data-depth="0.14">
+      ${spires}
+      <rect x="-400" y="540" width="2400" height="240" fill="url(#bd-peaks-haze)"/>
+      <rect x="-400" y="776" width="2400" height="200" fill="#e2e7ea"/>
+      ${streamers(580, 8, 0.8)}
+    </g>
+    <g class="bd-layer" data-depth="0.3">
+      ${nearSpires}
+      <rect x="-400" y="700" width="2400" height="200" fill="url(#bd-peaks-haze)"/>
+    </g>
+    <g class="bd-layer" data-depth="0.45">
+      ${arch(-10, 400, 430, 980, 92, 58, -0.6, light, dark)}
+      ${heather(150, 434, 120, rand)}${nest(300, 452, 1.15)}
+      ${stack(1240, 470, 980, 80, -6, light, dark)}${stack(1340, 390, 980, 96, 4, light, dark)}${stack(1440, 520, 980, 70, 8, light, dark)}
+      ${heather(1342, 392, 56, rand)}${nest(1443, 518, 1)}
+      <rect x="-400" y="780" width="2400" height="140" fill="url(#bd-peaks-haze)"/>
+      ${streamers(830, 6, 0.9)}
+    </g>
+    ${gusts}
+  </svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// Starfall: the home world's curved horizon below with its city lights, the picture-book moon above,
+// a satellite on its orbit, shooting stars (render/starfall.ts).
+
+function starfallBackdrop(): string {
+  const rand = seeded(21);
+  let stars = '';
+  for (let i = 0; i < 150; i++) {
+    const big = rand() < 0.12;
+    stars += `<circle cx="${r1(-400 + rand() * 2400)}" cy="${r1(rand() * 640)}" r="${r1(big ? 1.8 + rand() * 1.2 : 0.7 + rand() * 0.9)}" opacity="${r1(0.4 + rand() * 0.6)}"/>`;
+  }
+  // The home world: a huge sphere whose top shows as the horizon, land and sea, cloud, and towns' lights.
+  const R = 1500;
+  const cx = 800;
+  const cy = 600 + R;
+  const onWorld = (x: number, y: number) => Math.hypot(x - cx, y - cy) < R - 6;
+  let land = '';
+  for (let i = 0; i < 7; i++) {
+    const x = -300 + i * 340 + rand() * 120;
+    const y = 650 + rand() * 160;
+    const w = 160 + rand() * 180;
+    land += `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(w)}" ry="${r1(w * 0.18)}" transform="rotate(${r1((rand() - 0.5) * 8)} ${r1(x)} ${r1(y)})"/>`;
+  }
+  let lights = '';
+  for (let c = 0; c < 22; c++) {
+    const x = -300 + rand() * 2200;
+    const y = 620 + rand() * 240;
+    for (let i = 0; i < 6; i++) {
+      const [px, py] = [x + (rand() - 0.5) * 40, y + (rand() - 0.5) * 8];
+      if (onWorld(px, py)) lights += `<circle cx="${r1(px)}" cy="${r1(py)}" r="${r1(1.2 + rand() * 1.3)}"/>`;
+    }
+  }
+  let clouds = '';
+  for (let i = 0; i < 9; i++) clouds += `<ellipse cx="${r1(-300 + rand() * 2200)}" cy="${r1(630 + rand() * 160)}" rx="${r1(90 + rand() * 140)}" ry="${r1(5 + rand() * 6)}"/>`;
+  // The moon: muted silver, soft darker seas, round craters with a lit rim.
+  const mx = 420;
+  const my = 150;
+  const mr = 104;
+  let craters = '';
+  for (const [dx, dy, r] of [[-40, -30, 18], [30, 40, 14], [55, -20, 10], [-20, 55, 9], [-65, 20, 8], [10, -65, 7]]) {
+    craters += `<circle cx="${mx + dx}" cy="${my + dy}" r="${r}" fill="#b4b8cf"/><path fill="none" stroke="#f1f2f8" stroke-width="2" d="M${mx + dx - r * 0.8} ${my + dy + r * 0.5}A${r} ${r} 0 0 0 ${mx + dx + r * 0.5} ${my + dy + r * 0.85}"/>`;
+  }
+  const satellite = (x: number, y: number) =>
+    `<g transform="translate(${x} ${y}) rotate(-18)"><rect x="-26" y="-4" width="20" height="8" fill="#4f7fe8"/><rect x="6" y="-4" width="20" height="8" fill="#4f7fe8"/><rect x="-6" y="-1" width="12" height="2" fill="#c9cee0"/><rect x="-5" y="-5" width="10" height="10" fill="#e9c46a"/><path d="M0 -5l-3 -6h6z" fill="#eef0f7"/></g>`;
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-star-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0b1035"/><stop offset="0.45" stop-color="#1a2157"/><stop offset="0.8" stop-color="#2c2f76"/><stop offset="1" stop-color="#232b6b"/>
+      </linearGradient>
+      <radialGradient id="bd-star-shine" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0.6" stop-color="#c9d2ee" stop-opacity="0.35"/><stop offset="1" stop-color="#c9d2ee" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="bd-star-world" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2a4f8c"/><stop offset="0.12" stop-color="#1b3466"/><stop offset="1" stop-color="#101d40"/>
+      </linearGradient>
+      <clipPath id="bd-star-clip"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath>
+    </defs>
+    <rect width="1600" height="900" fill="url(#bd-star-sky)"/>
+    <g class="bd-layer" data-depth="0.04" fill="#eef0ff">${stars}</g>
+    <g class="bd-layer" data-depth="0.12">
+      <circle cx="${mx}" cy="${my}" r="${mr * 1.7}" fill="url(#bd-star-shine)"/>
+      <circle cx="${mx}" cy="${my}" r="${mr}" fill="#d9dceb"/>
+      <g fill="#c2c6da"><ellipse cx="${mx - 30}" cy="${my + 10}" rx="46" ry="32"/><ellipse cx="${mx + 40}" cy="${my - 40}" rx="30" ry="22"/></g>
+      ${craters}
+    </g>
+    <g class="bd-layer" data-depth="0.22">${satellite(1250, 210)}</g>
+    <g class="bd-layer" data-depth="0.4">
+      <circle cx="${cx}" cy="${cy}" r="${R + 26}" fill="none" stroke="#7fb6ff" stroke-opacity="0.18" stroke-width="40"/>
+      <circle cx="${cx}" cy="${cy}" r="${R + 6}" fill="none" stroke="#7fb6ff" stroke-opacity="0.5" stroke-width="10"/>
+      <circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#bd-star-world)"/>
+      <g clip-path="url(#bd-star-clip)">
+        <g fill="#24474a">${land}</g>
+        <g fill="#ffffff" opacity="0.16">${clouds}</g>
+        <g fill="#ffd28a">${lights}</g>
+      </g>
+    </g>
+    <g class="bd-drift bd-shoot" style="--x:200px;--y:80px;--delay:-3s;--dur:11s">
+      <path d="M0 0L-120 -40" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
+    </g>
+  </svg>`;
+}
+
 /** Backdrops by chapter id. */
 export const BACKDROPS: Record<string, () => string> = {
   glade: gladeBackdrop,
+  frost: frostBackdrop,
+  wind: peaksBackdrop,
+  star: starfallBackdrop,
   cay: cayBackdrop,
 };

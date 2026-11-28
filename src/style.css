@@ -1634,6 +1634,65 @@ body.at-menu .bottom {
   }
 }
 
+/* Frost Isle's snowflakes fall slowly, drifting a little. */
+.bd-drift.bd-snow {
+  animation-name: bd-fall;
+}
+
+@keyframes bd-fall {
+  from {
+    transform: translate(var(--x), var(--y));
+  }
+  to {
+    transform: translate(calc(var(--x) + 70px), 940px);
+  }
+}
+
+/* Windy Peaks' gusts streak across and fade. */
+.bd-drift.bd-gust {
+  animation-name: bd-gust;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes bd-gust {
+  0% {
+    transform: translate(var(--x), var(--y));
+    opacity: 0;
+  }
+  20%,
+  70% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(calc(var(--x) + 2100px), calc(var(--y) - 30px));
+    opacity: 0;
+  }
+}
+
+/* Starfall's shooting star: a quick streak now and then, unseen the rest of the time. */
+.bd-drift.bd-shoot {
+  animation-name: bd-shoot;
+  animation-timing-function: ease-in;
+}
+
+@keyframes bd-shoot {
+  0% {
+    transform: translate(var(--x), var(--y));
+    opacity: 0;
+  }
+  2% {
+    opacity: 1;
+  }
+  8% {
+    transform: translate(calc(var(--x) + 720px), calc(var(--y) + 240px));
+    opacity: 0;
+  }
+  100% {
+    transform: translate(calc(var(--x) + 720px), calc(var(--y) + 240px));
+    opacity: 0;
+  }
+}
+
 .bd-wings {
   animation: bd-flap 0.5s ease-in-out infinite alternate;
 }
