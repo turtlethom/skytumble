@@ -285,6 +285,12 @@ export class World {
   private stoneGeom = makeStoneGeometry();
   /** Bumped by every sync, so a stone still falling from before an undo stops moving its mesh. */
   private stoneEpoch = 0;
+  /**
+   * A stone still riding a current from an earlier nudge (the user, 2026-11-28: the block waiting for it
+   * to settle was "quite pronounced" in Maelstrom). It rides on while the block rolls; `settleStones`
+   * brings it to where it ends at once, before a move that could meet it.
+   */
+  private stoneFlight: { hurry: boolean; tweens: Tween[]; done: Promise<void> } | null = null;
   /** A small arrow bobbing over the cube the arrows move, while the block is split. */
   private activeMarker!: THREE.Mesh;
   /** A bright square on the floor around the cube the arrows move. */
@@ -2219,11 +2225,37 @@ export class World {
     });
   }
 
+  /** A tween of the stone in flight: run to its end at once once the flight is hurried. */
+  private stoneTween(flight: { hurry: boolean; tweens: Tween[] }, duration: number, update: (t: number) => void): Promise<void> {
+    return new Promise((resolve) => {
+      const tw: Tween = { start: flight.hurry ? -Infinity : performance.now(), duration, update, resolve };
+      this.tweens.push(tw);
+      flight.tweens.push(tw);
+    });
+  }
+
+  /** When the stone in flight gets where it ends, at its own pace. */
+  stoneArrival(): Promise<void> {
+    return this.stoneFlight?.done ?? Promise.resolve();
+  }
+
+  /** A stone still riding from an earlier nudge goes straight to where it ends. */
+  async settleStones(): Promise<void> {
+    const flight = this.stoneFlight;
+    if (!flight) return;
+    flight.hurry = true;
+    for (const tw of flight.tweens) tw.start = -Infinity;
+    await flight.done;
+  }
+
   /**
    * A nudge: the block leans into the stone and settles back, and the stone grinds one tile on from
    * the moment they touch. Over the edge, it tips off and falls without holding up the next move.
+   * Into a current, the stone rides on without holding up the next move either: the promise settles
+   * once the block is back in place, and `arrived` runs when the stone gets where it ends (not after
+   * an undo or a reload). Returns whether the stone is still riding.
    */
-  async nudge(from: Block, n: NonNullable<StepResult['nudged']>, dir: Dir): Promise<void> {
+  async nudge(from: Block, n: NonNullable<StepResult['nudged']>, dir: Dir, arrived?: () => void): Promise<boolean> {
     const m = this.stoneMesh(n.from);
     const { pivot, axis, angle } = this.tipPivot(from, dir);
     const { dx, dy } = DIR_DELTA[dir];
@@ -2248,29 +2280,40 @@ export class World {
     // Into a current: it rides tile by tile, then lodges flush in the water or goes over the edge.
     const path = n.ride ?? [];
     if (m && path.length > 1 && epoch === this.stoneEpoch) {
+      const flight = { hurry: false, tweens: [] as Tween[], done: Promise.resolve() };
       const segs = path.length - 1;
-      await this.tween(RIDE_MS_PER_TILE * segs, (t) => {
-        if (epoch !== this.stoneEpoch) return;
-        const at = Math.min(t * segs, segs - 1e-6);
-        const i = Math.floor(at);
-        const k = at - i;
-        m.position.set(path[i].x + (path[i + 1].x - path[i].x) * k, STONE_Y + Math.sin(at * Math.PI * 2) * 0.04, path[i].y + (path[i + 1].y - path[i].y) * k);
-        m.rotation.set(Math.sin(at * 4.1) * 0.08, 0, Math.sin(at * 3.3) * 0.08);
-      });
+      flight.done = (async () => {
+        await this.stoneTween(flight, RIDE_MS_PER_TILE * segs, (t) => {
+          if (epoch !== this.stoneEpoch) return;
+          const at = Math.min(t * segs, segs - 1e-6);
+          const i = Math.floor(at);
+          const k = at - i;
+          m.position.set(path[i].x + (path[i + 1].x - path[i].x) * k, STONE_Y + Math.sin(at * Math.PI * 2) * 0.04, path[i].y + (path[i + 1].y - path[i].y) * k);
+          m.rotation.set(Math.sin(at * 4.1) * 0.08, 0, Math.sin(at * 3.3) * 0.08);
+        });
+        if (epoch === this.stoneEpoch && !n.lost) {
+          m.position.set(n.to.x, STONE_Y, n.to.y);
+          m.rotation.set(0, 0, 0);
+        }
+        if (epoch === this.stoneEpoch) {
+          if (n.lodged) {
+            m.userData.lodged = true;
+            await this.stoneTween(flight, LODGE_MS, (t) => {
+              if (epoch === this.stoneEpoch) m.position.y = STONE_Y + (LODGED_Y - STONE_Y) * easeOut(t);
+            });
+          } else if (n.lost) {
+            const last = DIR_DELTA[dirBetween(path[path.length - 2], path[path.length - 1])];
+            this.dropStone(m, last.dx, last.dy);
+          }
+        }
+        if (this.stoneFlight === flight) this.stoneFlight = null;
+        if (epoch === this.stoneEpoch) arrived?.();
+      })();
+      this.stoneFlight = flight;
+      return true;
     }
-    if (m && n.lodged && epoch === this.stoneEpoch) {
-      m.userData.lodged = true;
-      m.position.set(n.to.x, STONE_Y, n.to.y);
-      m.rotation.set(0, 0, 0);
-      await this.tween(LODGE_MS, (t) => {
-        if (epoch === this.stoneEpoch) m.position.y = STONE_Y + (LODGED_Y - STONE_Y) * easeOut(t);
-      });
-      return;
-    }
-    if (m && n.lost) {
-      const last = path.length > 1 ? DIR_DELTA[dirBetween(path[path.length - 2], path[path.length - 1])] : { dx, dy };
-      this.dropStone(m, last.dx, last.dy);
-    }
+    if (m && n.lost) this.dropStone(m, dx, dy);
+    return false;
   }
 
   /** Stones whose bridge went in drop through the gap, without holding up the next move. */

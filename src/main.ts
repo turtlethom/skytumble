@@ -493,16 +493,28 @@ class Game {
 
   /** Show one move: the roll, whatever carries the block after it, and the switches it presses. */
   private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number): Promise<void> {
+    // A stone still riding from an earlier nudge rides on through plain rolls (the user, 2026-11-28),
+    // but gets where it ends before anything that could meet it: a slide, a flight, a ride, a bump or
+    // another nudge.
+    if (result.motions.length || result.nudged || result.bumped || result.joined || result.split) await this.world.settleStones();
+    if (scene !== this.scene) return;
     if (result.joined) return this.world.joinCubes(result.state);
     if (result.bumped) return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
     if (result.nudged) {
-      await this.world.nudge(from.block, result.nudged, dir);
+      const effects = async () => {
+        if (scene !== this.scene) return;
+        this.world.pressSwitches(result.pressed);
+        if (result.sank) this.world.sinkStones(result.sank);
+        // A stone landing on a switch moves its walls in the same move, as the block does.
+        this.world.setHolds(result.state);
+        await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+      };
+      // A ride that ends on a switch moves walls the next roll may meet, so that one still waits.
+      const quiet = !result.pressed.length && !result.sank?.length && result.state.bridges === from.bridges;
+      const riding = await this.world.nudge(from.block, result.nudged, dir, quiet ? () => void effects() : undefined);
       if (scene !== this.scene) return;
-      this.world.pressSwitches(result.pressed);
-      if (result.sank) this.world.sinkStones(result.sank);
-      // A stone landing on a switch moves its walls in the same move, as the block does.
-      this.world.setHolds(result.state);
-      await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+      if (riding && !quiet) await this.world.stoneArrival();
+      if (!riding || !quiet) await effects();
       return;
     }
     // Stencil gates the block will rest on sink before it gets there.
