@@ -1,61 +1,43 @@
-// The campaign's sky map and the Labs, in two steps (the user's call, 2026-11-22): an overview of
-// floating islands, one per world, joined by a dashed suggested path; opening one shows only that
-// world, as a grid of level cards. Every level is open (soft order); the path and the "up next"
-// marker only suggest an order.
+// The campaign's world picker and the Labs, in two steps (the user's call, 2026-11-22): first the worlds,
+// then one world's levels as a grid of cards. The worlds are a scrolling strip (the world picker revamp,
+// 2026-11-28; DESIGN.md *World picker revamp*): the selected world big in the center on its own painted
+// backdrop, its neighbors peeking in at the edges, a crest journey bar below for the whole picture and
+// for jumping. The Labs keep it plain: a compact grid of cards. Every level is open (soft order); "up
+// next" only suggests an order.
 import { Chapter, HandmadeLevel } from '../levels/format';
 import { miniMap } from '../render/minimap';
+import { CHAPTER_THEMES } from '../render/themes';
+import { BACKDROPS } from './backdrops';
 import { esc } from './html';
 import { Progress } from './progress';
 
-/** The overview is laid out in a 160×90 box (16:9). Island centers by chapter id. */
-/** Map width at which islands draw at their natural size; they scale with the map around it. */
-// 1320 since the eighth world (1150 for seven, 1000 before): eight islands in the zigzag need them a little smaller.
-const NATURAL_WIDTH = 1320;
-const W = 160;
-const H = 90;
-// Eight worlds in a zigzag, about 18.6 apart so the eighth fits inside the 160-wide box (neighbors in a
-// row stay 37 apart, with islands drawn smaller to match).
-const LAYOUT: Record<string, { x: number; y: number; theme: string }> = {
-  glade: { x: 15, y: 30, theme: 'glade' },
-  frost: { x: 33.6, y: 66, theme: 'frost' },
-  wind: { x: 52.1, y: 30, theme: 'peaks' },
-  star: { x: 70.7, y: 66, theme: 'night' },
-  toy: { x: 89.3, y: 30, theme: 'toy' },
-  paint: { x: 107.9, y: 66, theme: 'splatter' },
-  hollow: { x: 126.4, y: 30, theme: 'hollow' },
-  cay: { x: 145, y: 66, theme: 'lagoon' },
-  lab: { x: 20, y: 13, theme: 'lab' },
-  windlab: { x: 60, y: 13, theme: 'lab' },
-  gravlab: { x: 100, y: 13, theme: 'lab' },
-  shapelab: { x: 140, y: 13, theme: 'lab' },
-  gladelab: { x: 20, y: 36, theme: 'lab' },
-  frostlab: { x: 60, y: 36, theme: 'lab' },
-  peakslab: { x: 100, y: 36, theme: 'lab' },
-  starlab: { x: 140, y: 36, theme: 'lab' },
-  toylab: { x: 20, y: 59, theme: 'lab' },
-  splitlab: { x: 60, y: 59, theme: 'lab' },
-  paintlab: { x: 100, y: 59, theme: 'lab' },
-  chasmlab: { x: 140, y: 59, theme: 'lab' },
-  // A fourth row of labs (2026-11-27), the rows above closed up to make room.
-  tidelab: { x: 20, y: 82, theme: 'lab' },
+/** Each world's island colors on the picker (classes in style.css); labs and unknown chapters look like labs. */
+const ISLAND: Record<string, string> = {
+  glade: 'glade',
+  frost: 'frost',
+  wind: 'peaks',
+  star: 'night',
+  toy: 'toy',
+  paint: 'splatter',
+  hollow: 'hollow',
+  cay: 'lagoon',
 };
+
+/** A misted teaser island after the newest world, while the next one is being built. */
+const TEASER = true;
 
 const SIGNATURE_LABEL: Record<string, string> = { walls: 'Hedges', ice: 'Ice & belts', pads: 'Launch pads', gravity: 'Gravity', shapes: 'Shapes' };
 
 /** Level cards per row in a world's grid. */
 export const CARD_COLUMNS = 5;
 
-/** Overview keys: any arrow steps between islands. World keys: arrows move through the grid. */
+/** Keys that step through worlds, levels and lab cards. */
 const STEP: Record<string, number> = { ArrowLeft: -1, KeyA: -1, KeyH: -1, ArrowRight: 1, KeyD: 1, KeyL: 1 };
 const ROW: Record<string, number> = { ArrowUp: -1, KeyW: -1, KeyK: -1, ArrowDown: 1, KeyS: 1, KeyJ: 1 };
 
-function layoutOf(c: Chapter, i: number) {
-  // Chapters without a hand-placed island line up along the bottom until they get one.
-  return LAYOUT[c.id] ?? { x: 20 + ((i * 36) % 130), y: 74, theme: 'meadow' };
-}
-
 const solved = (p: Progress, h: HandmadeLevel) => p.best[`level:${h.id}`] !== undefined;
 const title = (c: Chapter) => c.title.replace(/\s*\(.*\)$/, '');
+const islandClass = (c: Chapter) => ISLAND[c.id] ?? 'lab';
 
 /** The first unsolved level in these chapters; null once all are solved. */
 export function firstUnsolved(chapters: Chapter[], p: Progress): HandmadeLevel | null {
@@ -74,56 +56,97 @@ export function gridStep(index: number, count: number, dx: number, dy: number, c
   return to;
 }
 
+/** Where a step along the strip lands: it stops at both ends (a journey, not a carousel). */
+export function stripStep(index: number, delta: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, index + delta));
+}
+
+/**
+ * Where a drag lets go settles: the strip carries on for a moment at the speed it was flung
+ * (in worlds per millisecond), then lands on the nearest world, never past the ends.
+ */
+export function flingTarget(pos: number, velocity: number, count: number): number {
+  const carry = Math.max(-3, Math.min(3, velocity * 260));
+  return stripStep(Math.round(pos + carry), 0, count);
+}
+
+/** Wheel travel (px) for one world. */
+const WHEEL_STEP = 60;
+/** The least time between two wheel steps, so a trackpad flick carries a few worlds, not all of them. */
+const WHEEL_GAP_MS = 90;
+/** The strip's easing: how long (ms) it takes to cover about two thirds of the way to its target. */
+const EASE_MS = 95;
+
 export class SkyMap {
   private progress!: Progress;
   private current: string | null = null;
   private next: HandmadeLevel | null = null;
-  /** The world being shown, or null for the overview of islands. */
+  /** The world being shown, or null for the worlds. */
   private world: number | null = null;
-  /** The island picked on the overview. */
+  /** The world picked among the worlds (the teaser's index is chapters.length). */
   private island = 0;
   /** The level picked in the world being shown, by its index in that world. */
   private picked = 0;
   private backLabel = 'Back';
 
+  // The strip's motion: `pos` eases toward `target`, both in worlds (fractional while moving).
+  private pos = 0;
+  private target = 0;
+  private frame = 0;
+  private lastTick = 0;
+  private wheelTravel = 0;
+  private wheelAt = 0;
+  private drag: { x: number; pos: number; moved: boolean; samples: { t: number; pos: number }[] } | null = null;
+  /** A drag just ended: the click that follows it isn't a click. */
+  private dragged = false;
+  private reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   constructor(
     private root: HTMLElement,
     private chapters: Chapter[],
-    /** The small label beside an island's name, if it has one. */
+    /** The small mechanic line under a world's name, if it has one. */
     private badgeFor: (c: Chapter) => string | null,
-    /** Join the islands with the dashed path. */
-    private trail: boolean,
+    /** How the worlds are shown: the campaign's strip, or the Labs' plain cards. */
+    private overview: 'strip' | 'cards',
     private onPlay: (id: string) => void,
     /** The player left this screen. */
     private onClose: () => void,
-    /** The overview's heading. */
+    /** The worlds' heading. */
     private heading: string,
   ) {
+    root.classList.add(overview);
+    root.addEventListener('pointerdown', () => (this.dragged = false), { capture: true });
     root.addEventListener('click', (e) => {
+      if (this.dragged) {
+        this.dragged = false;
+        return;
+      }
       const el = e.target as HTMLElement;
       const level = el.closest<HTMLElement>('[data-level]');
       const island = el.closest<HTMLElement>('[data-island]');
+      const pip = el.closest<HTMLElement>('[data-pip]');
+      const step = el.closest<HTMLElement>('[data-step]');
       if (level) this.onPlay(level.dataset.level!);
-      else if (island) this.openWorld(Number(island.dataset.island));
-      else if (el.closest('[data-play]')) this.activate();
+      else if (pip) this.goTo(Number(pip.dataset.pip));
+      else if (step) this.goTo(stripStep(this.island, Number(step.dataset.step), this.stops()));
+      else if (island) {
+        const i = Number(island.dataset.island);
+        // On the strip a side world comes to the center first; the centered one opens.
+        if (this.overview === 'strip' && i !== this.island) this.goTo(i);
+        else this.openWorld(i);
+      } else if (el.closest('[data-play]')) this.activate();
       else if (el.closest('[data-worlds]')) this.showOverview();
       else if (el.closest('[data-close]')) this.onClose();
     });
-    // Islands are sized in px for legible text; scale them with the map so they neither crowd
-    // a small window nor float lost in a big one.
-    const canvas = root.querySelector<HTMLElement>('.sm-canvas')!;
-    new ResizeObserver(() => {
-      const s = Math.min(1.35, Math.max(0.7, canvas.clientWidth / NATURAL_WIDTH));
-      canvas.style.setProperty('--s', s.toFixed(3));
-    }).observe(canvas);
-    // Hovering picks; clicking opens or plays.
+    // Hovering picks a level, or a lab card; the strip moves only when asked.
     root.addEventListener('mouseover', (e) => {
       const el = e.target as HTMLElement;
       const level = el.closest<HTMLElement>('[data-level]');
       const island = el.closest<HTMLElement>('[data-island]');
       if (level && this.world !== null) this.pickLevel(this.chapters[this.world].levels.findIndex((h) => h.id === level.dataset.level));
-      else if (island && this.world === null) this.pickIsland(Number(island.dataset.island));
+      else if (island && this.world === null && this.overview === 'cards') this.goTo(Number(island.dataset.island));
     });
+    if (overview === 'strip') this.listenStrip();
   }
 
   show(progress: Progress, current: string | null, backLabel: string): void {
@@ -132,8 +155,9 @@ export class SkyMap {
     this.backLabel = backLabel;
     this.next = firstUnsolved(this.chapters, progress);
     this.root.classList.remove('hidden');
-    // Opened from a level, it shows that level's world; from the menus, the overview, on the
-    // world that's up next.
+    this.fillBackdrops();
+    // Opened from a level, it shows that level's world; from the menus, the worlds, on the last one
+    // played (or the one that's up next, before any).
     const here = this.chapters.findIndex((c) => c.levels.some((h) => h.id === current));
     if (here >= 0) {
       const levels = this.chapters[here].levels;
@@ -142,17 +166,20 @@ export class SkyMap {
       const focus = solved(progress, level) ? (levels.find((h) => !solved(progress, h)) ?? level) : level;
       this.openWorld(here, levels.indexOf(focus));
     } else {
+      const last = this.chapters.findIndex((c) => c.levels.some((h) => h.id === progress.last));
       const up = this.chapters.findIndex((c) => c.levels.includes(this.next!));
-      this.island = up >= 0 ? up : 0;
+      this.island = last >= 0 ? last : up >= 0 ? up : 0;
       this.showOverview();
     }
   }
 
   hide(): void {
     this.root.classList.add('hidden');
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
   }
 
-  /** Esc: from a world back to the overview. Returns false on the overview, so the screen closes. */
+  /** Esc: from a world back to the worlds. Returns false on the worlds, so the screen closes. */
   escape(): boolean {
     if (this.world === null) return false;
     this.showOverview();
@@ -161,13 +188,7 @@ export class SkyMap {
 
   /** Handle a key while the map is open. Returns true if the map used it. */
   key(e: KeyboardEvent): boolean {
-    if (this.world === null) {
-      const d = STEP[e.code] ?? ROW[e.code];
-      if (d) this.pickIsland(this.stepIsland(this.island, d));
-      else if (e.code === 'Enter' || e.code === 'Space') this.openWorld(this.island);
-      else return false;
-      return true;
-    }
+    if (this.world === null) return this.overview === 'strip' ? this.stripKey(e) : this.cardsKey(e);
     const count = this.chapters[this.world].levels.length;
     if (e.code in STEP) this.pickLevel(gridStep(this.picked, count, STEP[e.code], 0));
     else if (e.code in ROW) this.pickLevel(gridStep(this.picked, count, 0, ROW[e.code]));
@@ -179,27 +200,67 @@ export class SkyMap {
 
   // -------------------------------------------------------------------------
 
+  private stripKey(e: KeyboardEvent): boolean {
+    const d = STEP[e.code] ?? ROW[e.code];
+    const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+    if (d) this.goTo(stripStep(this.island, d, this.stops()));
+    else if (digit) {
+      const i = Number(digit[2]) - 1;
+      if (i < this.chapters.length) this.goTo(i);
+    } else if (e.code === 'Home') this.goTo(0);
+    else if (e.code === 'End') this.goTo(Math.max(0, this.chapters.map((c) => c.levels.length > 0).lastIndexOf(true)));
+    else if (e.code === 'Enter' || e.code === 'Space') this.openWorld(this.island);
+    else return false;
+    return true;
+  }
+
+  private cardsKey(e: KeyboardEvent): boolean {
+    const n = this.chapters.length;
+    const columns = this.labColumns();
+    if (e.code in STEP) this.goTo(gridStep(this.island, n, STEP[e.code], 0, columns));
+    else if (e.code in ROW) this.goTo(gridStep(this.island, n, 0, ROW[e.code], columns));
+    else if (e.code === 'Enter' || e.code === 'Space') this.openWorld(this.island);
+    else return false;
+    return true;
+  }
+
+  /** Lab cards per row, as laid out (the grid narrows on small screens). */
+  private labColumns(): number {
+    const grid = this.root.querySelector<HTMLElement>('.sm-labs');
+    const cols = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+    return cols || CARD_COLUMNS;
+  }
+
+  /** The places the strip can stop: every world, and the teaser after them. */
+  private stops(): number {
+    return this.chapters.length + (TEASER && this.overview === 'strip' ? 1 : 0);
+  }
+
   private activate(): void {
     if (this.world === null) this.openWorld(this.island);
     else this.onPlay(this.chapters[this.world].levels[this.picked].id);
-  }
-
-  /** The next island with levels, `delta` along (worlds shown before their levels exist are skipped). */
-  private stepIsland(from: number, delta: number): number {
-    let at = from;
-    do at = (at + delta + this.chapters.length) % this.chapters.length;
-    while (!this.chapters[at].levels.length && at !== from);
-    return at;
   }
 
   private showOverview(): void {
     if (this.world !== null) this.island = this.world;
     this.world = null;
     this.root.classList.remove('in-world');
-    this.root.querySelector('.sm-canvas')!.innerHTML = this.paths() + this.chapters.map((c, i) => this.islandHtml(c, i)).join('');
+    const canvas = this.root.querySelector<HTMLElement>('.sm-canvas')!;
+    if (this.overview === 'strip') {
+      const islands = this.chapters.map((c, i) => this.islandHtml(c, i)).join('') + (TEASER ? this.teaserHtml() : '');
+      canvas.innerHTML = `
+        <div class="sm-strip">${islands}</div>
+        <button class="sm-arrow prev" data-step="-1" aria-label="Previous world">‹</button>
+        <button class="sm-arrow next" data-step="1" aria-label="Next world">›</button>
+        <nav class="sm-journey" aria-label="Worlds">${this.chapters.map((c, i) => this.pipHtml(c, i)).join('')}${TEASER ? this.teaserPip() : ''}</nav>`;
+      this.pos = this.target = this.island;
+    } else {
+      canvas.innerHTML = `<div class="sm-labs">${this.chapters.map((c, i) => this.labCard(c, i)).join('')}</div>`;
+    }
     this.root.querySelector('.sm-grid')!.innerHTML = '';
     this.setHead(this.heading, false);
-    this.pickIsland(this.island);
+    this.goTo(this.island);
+    this.place();
   }
 
   private openWorld(index: number, focus?: number): void {
@@ -207,9 +268,12 @@ export class SkyMap {
     if (!c?.levels.length) return;
     this.world = index;
     this.island = index;
+    // The world's backdrop stays behind its levels, dimmed (style.css).
+    this.pos = this.target = index;
+    this.placeBackdrops();
     this.root.classList.add('in-world');
     const grid = this.root.querySelector<HTMLElement>('.sm-grid')!;
-    grid.className = `sm-grid ${layoutOf(c, index).theme}`;
+    grid.className = `sm-grid ${islandClass(c)}`;
     grid.style.setProperty('--rows', String(Math.ceil(c.levels.length / CARD_COLUMNS)));
     grid.innerHTML = c.levels.map((h, n) => this.card(h, n)).join('');
     const p = this.progress;
@@ -222,19 +286,30 @@ export class SkyMap {
   private setHead(text: string, inWorld: boolean, note = ''): void {
     this.root.querySelector('.sm-head h2')!.innerHTML = `${esc(text)}${note ? ` <small>${esc(note)}</small>` : ''}`;
     this.root.querySelector('[data-worlds]')!.classList.toggle('hidden', !inWorld);
-    // Esc goes back one step: to the overview from a world, out of the map from the overview.
+    // Esc goes back one step: to the worlds from a world, out of the map from the worlds.
     this.root.querySelector('[data-close-kbd]')!.classList.toggle('hidden', inWorld);
     this.root.querySelector('[data-back-label]')!.textContent = this.backLabel;
     this.root.querySelector('[data-keys]')!.innerHTML = inWorld
       ? '<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> level · <kbd>Enter</kbd> play · <kbd>Esc</kbd> all worlds'
-      : '<kbd>←</kbd><kbd>→</kbd> world · <kbd>Enter</kbd> open';
+      : this.overview === 'strip'
+        ? '<kbd>←</kbd><kbd>→</kbd> world · <kbd>1</kbd>–<kbd>9</kbd> jump · <kbd>Enter</kbd> open'
+        : '<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> lab · <kbd>Enter</kbd> open';
   }
 
-  private pickIsland(index: number): void {
-    if (index < 0) return;
+  /** Pick a world (or a lab card): on the strip it slides there. */
+  private goTo(index: number): void {
+    if (index < 0 || index >= this.stops()) return;
     this.island = index;
     this.root.querySelectorAll<HTMLElement>('[data-island]').forEach((n) => n.classList.toggle('selected', Number(n.dataset.island) === index));
-    this.root.querySelector('.sm-caption')!.innerHTML = this.worldCaption(this.chapters[index]);
+    this.root.querySelectorAll<HTMLElement>('[data-pip]').forEach((n) => n.classList.toggle('on', Number(n.dataset.pip) === index));
+    const c = this.chapters[index];
+    this.root.querySelector('.sm-caption')!.innerHTML = c ? this.worldCaption(c, index) : this.teaserCaption();
+    if (this.overview === 'strip') {
+      this.target = index;
+      this.root.querySelector('.sm-arrow.prev')?.toggleAttribute('disabled', index === 0);
+      this.root.querySelector('.sm-arrow.next')?.toggleAttribute('disabled', index === this.stops() - 1);
+      this.animate();
+    } else this.root.querySelector<HTMLElement>(`[data-island="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   }
 
   private pickLevel(index: number): void {
@@ -249,40 +324,220 @@ export class SkyMap {
     this.root.querySelector('.sm-caption')!.innerHTML = this.levelCaption(h);
   }
 
-  private paths(): string {
-    if (!this.trail) return '';
-    const pts = this.chapters.map((c, i) => layoutOf(c, i));
-    const curve = (a: { x: number; y: number }, b: { x: number; y: number }, bend: number) =>
-      `M${a.x} ${a.y} Q${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + bend} ${b.x} ${b.y}`;
-    const trail = pts.slice(1).map((b, i) => `<path class="sm-trail" d="${curve(pts[i], b, 22)}"/>`);
-    return `<svg class="sm-paths" viewBox="0 0 ${W} ${H}" aria-hidden="true">${trail.join('')}</svg>`;
+  // ---- The strip's motion ------------------------------------------------
+
+  private listenStrip(): void {
+    const stage = this.root.querySelector<HTMLElement>('.sm-stage')!;
+    const onStrip = () => this.world === null && !this.root.classList.contains('hidden');
+    stage.addEventListener(
+      'wheel',
+      (e) => {
+        if (!onStrip()) return;
+        e.preventDefault();
+        const scale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+        const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * scale;
+        const now = performance.now();
+        if (now - this.wheelAt > 250) this.wheelTravel = 0;
+        this.wheelTravel += d;
+        if (Math.abs(this.wheelTravel) >= WHEEL_STEP && now - this.wheelAt >= WHEEL_GAP_MS) {
+          this.wheelAt = now;
+          this.goTo(stripStep(this.island, Math.sign(this.wheelTravel), this.stops()));
+          this.wheelTravel = 0;
+        }
+      },
+      { passive: false },
+    );
+    stage.addEventListener('pointerdown', (e) => {
+      if (!onStrip() || e.button !== 0 || (e.target as HTMLElement).closest('.sm-journey, .sm-arrow')) return;
+      this.drag = { x: e.clientX, pos: this.pos, moved: false, samples: [{ t: performance.now(), pos: this.pos }] };
+      const move = (ev: PointerEvent) => {
+        const d = this.drag;
+        if (!d) return;
+        const dx = ev.clientX - d.x;
+        if (!d.moved && Math.abs(dx) < 6) return;
+        d.moved = true;
+        const n = this.stops();
+        this.pos = Math.max(-0.35, Math.min(n - 0.65, d.pos - dx / this.spacing()));
+        this.target = this.pos;
+        d.samples.push({ t: performance.now(), pos: this.pos });
+        if (d.samples.length > 6) d.samples.shift();
+        this.place();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        const d = this.drag;
+        this.drag = null;
+        if (!d?.moved) return;
+        // The click after a drag lands on whatever is under the pointer; let it pass unnoticed.
+        this.dragged = true;
+        const [a, b] = [d.samples[0], d.samples[d.samples.length - 1]];
+        const v = b.t > a.t ? (b.pos - a.pos) / (b.t - a.t) : 0;
+        this.goTo(flingTarget(this.pos, v, this.stops()));
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+    new ResizeObserver(() => this.place()).observe(stage);
   }
 
-  /** An island on the overview: the world's name, badge and progress, with a dot per level. */
-  private islandHtml(c: Chapter, i: number): string {
-    const { x, y, theme } = layoutOf(c, i);
+  /** Room between two worlds' centers on the strip, in px. */
+  private spacing(): number {
+    const strip = this.root.querySelector<HTMLElement>('.sm-strip');
+    const w = strip?.clientWidth ?? 1200;
+    return Math.max(300, w * 0.4);
+  }
+
+  private animate(): void {
+    if (this.reduceMotion) {
+      this.pos = this.target;
+      this.place();
+      return;
+    }
+    if (this.frame) return;
+    this.lastTick = performance.now();
+    const tick = (t: number) => {
+      const dt = Math.min(64, t - this.lastTick);
+      this.lastTick = t;
+      if (!this.drag) this.pos += (this.target - this.pos) * (1 - Math.exp(-dt / EASE_MS));
+      if (Math.abs(this.target - this.pos) < 0.002) this.pos = this.target;
+      this.place();
+      this.frame = this.pos === this.target || this.drag ? 0 : requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
+  }
+
+  /** Lay out the strip and its backdrops for the current position. */
+  private place(): void {
+    if (this.overview !== 'strip') return;
+    this.placeBackdrops();
+    if (this.world !== null) return;
+    const strip = this.root.querySelector<HTMLElement>('.sm-strip');
+    if (!strip) return;
+    const gap = this.spacing();
+    // Islands are sized in px for legible text; scale them with the room the strip has.
+    const s = Math.min(1.25, Math.max(0.68, Math.min(strip.clientWidth / 1100, strip.clientHeight / 430)));
+    strip.querySelectorAll<HTMLElement>('[data-island]').forEach((n) => {
+      const d = Number(n.dataset.island) - this.pos;
+      const near = Math.min(1, Math.abs(d));
+      const k = s * (1 - 0.36 * near);
+      n.style.transform = `translate(calc(-50% + ${(d * gap).toFixed(1)}px), -50%) scale(${k.toFixed(3)})`;
+      n.style.opacity = Math.abs(d) > 2.2 ? '0' : (1 - 0.22 * near).toFixed(2);
+      n.style.zIndex = String(10 - Math.round(Math.abs(d)));
+      n.classList.toggle('center', Math.abs(d) < 0.5);
+    });
+  }
+
+  /** Fill the backdrop layer: each world's painting, or its sky until it has one. */
+  private fillBackdrops(): void {
+    const layer = this.root.querySelector<HTMLElement>('.sm-backdrops');
+    if (!layer || layer.childElementCount) return;
+    const worlds = this.chapters.map((c, i) => {
+      const theme = CHAPTER_THEMES[c.id]?.id ?? '';
+      const paint = BACKDROPS[c.id];
+      return `<div class="sm-backdrop theme-of" data-theme="${theme}" data-backdrop="${i}">${paint ? paint() : ''}</div>`;
+    });
+    if (TEASER) worlds.push(`<div class="sm-backdrop teaser" data-backdrop="${this.chapters.length}"></div>`);
+    layer.innerHTML = worlds.join('');
+  }
+
+  /** Crossfade the backdrops of the two worlds the strip is between, sliding their layers at their depths. */
+  private placeBackdrops(): void {
+    const layer = this.root.querySelector<HTMLElement>('.sm-backdrops');
+    if (!layer) return;
+    const lo = Math.floor(this.pos);
+    const t = this.pos - lo;
+    layer.querySelectorAll<HTMLElement>('[data-backdrop]').forEach((n) => {
+      const i = Number(n.dataset.backdrop);
+      const shown = i === lo || (i === lo + 1 && t > 0);
+      n.style.visibility = shown ? 'visible' : 'hidden';
+      n.style.opacity = i === lo + 1 ? t.toFixed(3) : '1';
+      n.style.zIndex = i === lo + 1 ? '1' : '0';
+      if (!shown) return;
+      const d = i - this.pos;
+      n.querySelectorAll<SVGGElement>('.bd-layer').forEach((g) => {
+        g.style.transform = `translateX(${(d * Number(g.dataset.depth) * 520).toFixed(1)}px)`;
+      });
+    });
+  }
+
+  // ---- What's drawn --------------------------------------------------------
+
+  private counts(c: Chapter) {
     const p = this.progress;
     const done = c.levels.filter((h) => solved(p, h)).length;
     const stars = c.levels.reduce((n, h) => n + (p.best[`level:${h.id}`] ?? 0), 0);
+    return { done, stars, total: c.levels.length };
+  }
+
+  /** Where the player is: the level being played, or else the last one played. */
+  private isHere(c: Chapter): boolean {
+    const id = this.current ?? this.progress.last;
+    return c.levels.some((h) => h.id === id);
+  }
+
+  /** A world on the strip: its number, name, mechanic, progress bar, solved count and stars. */
+  private islandHtml(c: Chapter, i: number): string {
+    const { done, stars, total } = this.counts(c);
     const badge = this.badgeFor(c);
-    const here = c.levels.some((h) => h.id === this.current);
-    const dots = c.levels.map((h) => `<i class="${solved(p, h) ? 'solved' : ''}${h === this.next ? ' next' : ''}"></i>`).join('');
     return `
-      <section class="sm-island ${theme}${c.levels.length ? '' : ' empty'}${here ? ' here' : ''}" data-island="${i}"
-               style="left:${(x / W) * 100}%;top:${(y / H) * 100}%;--delay:${-i * 1.7}s">
-        <div class="sm-top">
-          <header>
+      <section class="sm-island ${islandClass(c)}${total ? '' : ' empty'}${this.isHere(c) ? ' here' : ''}" data-island="${i}" style="--delay:${-i * 1.7}s">
+        <div class="sm-float">
+          <div class="sm-top">
+            <p class="sm-num">World ${i + 1}</p>
             <h3>${esc(title(c))}</h3>
-            ${badge ? `<span class="sm-badge">${esc(badge)}</span>` : ''}
-          </header>
-          ${
-            c.levels.length
-              ? `<p class="sm-progress">${done}/${c.levels.length} solved · <span class="stars">★</span> ${stars}/${c.levels.length * 3}</p>
-                 <div class="sm-dots">${dots}</div>`
-              : '<p class="sm-progress">Coming soon</p>'
-          }
+            ${badge ? `<p class="sm-mech">${esc(badge)}</p>` : ''}
+            ${
+              total
+                ? `<div class="sm-bar"><i style="width:${((done / total) * 100).toFixed(1)}%"></i></div>
+                   <p class="sm-progress">${done}/${total} solved · <span class="stars">★</span> ${stars}/${total * 3}</p>`
+                : '<p class="sm-progress">Coming soon</p>'
+            }
+          </div>
         </div>
       </section>`;
+  }
+
+  private teaserHtml(): string {
+    const i = this.chapters.length;
+    return `
+      <section class="sm-island teaser" data-island="${i}" style="--delay:${-i * 1.7}s">
+        <div class="sm-float">
+          <div class="sm-top">
+            <p class="sm-num">World ${i + 1}</p>
+            <h3>Coming soon</h3>
+            <p class="sm-progress">A new world is being built</p>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  /** A world's crest on the journey bar, ringed in gold as its levels are solved. */
+  private pipHtml(c: Chapter, i: number): string {
+    const { done, total } = this.counts(c);
+    const theme = CHAPTER_THEMES[c.id]?.id ?? '';
+    const share = total ? (done / total) * 100 : 0;
+    const state = total && done === total ? ' done' : done ? ' started' : '';
+    return `<button class="sm-pip theme-of${state}" data-theme="${theme}" data-pip="${i}" style="--p:${share.toFixed(1)}%"
+      title="${esc(`World ${i + 1} · ${title(c)} · ${done}/${total} solved`)}"><i></i></button>`;
+  }
+
+  private teaserPip(): string {
+    const i = this.chapters.length;
+    return `<button class="sm-pip teaser" data-pip="${i}" title="World ${i + 1} · Coming soon"><i>?</i></button>`;
+  }
+
+  /** A lab on the Labs screen: a plain card with its name and progress. */
+  private labCard(c: Chapter, i: number): string {
+    const { done, stars, total } = this.counts(c);
+    return `
+      <button class="sm-labcard${this.isHere(c) ? ' here' : ''}${total && done === total ? ' done' : ''}" data-island="${i}">
+        <h3>${esc(title(c))}</h3>
+        <div class="sm-bar"><i style="width:${total ? ((done / total) * 100).toFixed(1) : 0}%"></i></div>
+        <p class="sm-progress">${done}/${total} solved · <span class="stars">★</span> ${stars}/${total * 3}</p>
+      </button>`;
   }
 
   /** A level card in a world's grid: its mini-map, number and name, par and your best. */
@@ -298,17 +553,11 @@ export class SkyMap {
       </button>`;
   }
 
-  private worldCaption(c: Chapter): string {
-    const p = this.progress;
-    const done = c.levels.filter((h) => solved(p, h)).length;
-    const up = c.levels.find((h) => !solved(p, h));
-    const badge = this.badgeFor(c);
-    const kicker = c.levels.some((h) => h.id === this.current) ? 'You are here' : this.next && c.levels.includes(this.next) ? 'Up next' : (badge ?? '');
-    const detail = !c.levels.length
-      ? 'Coming soon'
-      : up
-        ? `${done}/${c.levels.length} solved · next: <code>${esc(up.id)}</code> ${esc(up.name)}`
-        : `All ${c.levels.length} solved`;
+  private worldCaption(c: Chapter, i: number): string {
+    const { done, total } = this.counts(c);
+    const up = c.levels.find((h) => !solved(this.progress, h));
+    const kicker = this.isHere(c) ? 'You are here' : this.next && c.levels.includes(this.next) ? 'Up next' : this.overview === 'strip' ? `World ${i + 1}` : '';
+    const detail = !total ? 'Coming soon' : up ? `${done}/${total} solved · next: <code>${esc(up.id)}</code> ${esc(up.name)}` : `All ${total} solved`;
     return `
       <div class="sm-preview">${up || c.levels[0] ? miniMap((up ?? c.levels[0]).level) : ''}</div>
       <div class="sm-text">
@@ -316,7 +565,17 @@ export class SkyMap {
         <h3>${esc(title(c))}</h3>
         <p class="sm-meta">${detail}</p>
       </div>
-      ${c.levels.length ? '<button class="primary" data-play>Open <kbd>Enter</kbd></button>' : ''}`;
+      ${total ? '<button class="primary" data-play>Open <kbd>Enter</kbd></button>' : ''}`;
+  }
+
+  private teaserCaption(): string {
+    return `
+      <div class="sm-preview"></div>
+      <div class="sm-text">
+        <p class="sm-kicker">World ${this.chapters.length + 1}</p>
+        <h3>Coming soon</h3>
+        <p class="sm-meta">The next world is being built.</p>
+      </div>`;
   }
 
   private levelCaption(h: HandmadeLevel): string {
@@ -336,10 +595,10 @@ export class SkyMap {
   }
 }
 
-/** What an island's badge says on the sky map. */
 /** Worlds whose mechanics have no one-trick guard (no signature), labeled by hand. */
 const WORLD_LABEL: Record<string, string> = { paint: 'Split & paint', hollow: 'Lights & holds', cay: 'Stones & water' };
 
+/** The mechanic line under a world's name on the strip. */
 export function signatureBadge(c: Chapter): string {
   return c.signature ? (SIGNATURE_LABEL[c.signature] ?? c.signature) : (WORLD_LABEL[c.id] ?? 'Basics');
 }

@@ -148,6 +148,7 @@
 
     <!-- Campaign sky map, in two steps: the worlds, then one world's levels; filled in by ui/map.ts. -->
     <div id="map" class="sky-map hidden">
+      <div class="sm-backdrops" aria-hidden="true"></div>
       <header class="sm-head">
         <h2>Sky map</h2>
         <div class="sm-buttons">
@@ -159,12 +160,12 @@
       <div class="sm-caption card"></div>
       <p class="sm-foot">
         <span data-keys></span>
-        <span>Every world is open; the dashed path is just a suggestion.</span>
+        <span>Every world is open, in any order.</span>
         <a href="./levels.html">Level index</a>
       </p>
     </div>
 
-    <!-- The same screen as the sky map, for the mechanic prototypes. -->
+    <!-- The mechanic prototypes: plain lab cards, then a lab's levels as on the sky map. -->
     <div id="labs" class="sky-map hidden">
       <header class="sm-head">
         <h2>Labs</h2>

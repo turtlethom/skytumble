@@ -62,8 +62,8 @@ class Game {
   private world = new World($('stage'));
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   private progress = loadProgress();
-  private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, true, (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map');
-  private labs = new SkyMap($('labs'), LABS, () => null, false, (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Labs');
+  private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, 'strip', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map');
+  private labs = new SkyMap($('labs'), LABS, () => null, 'cards', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Labs');
   private mapPanel: Panel = {
     show: () => this.map.show(this.progress, this.playingId(), this.backLabel()),
     hide: () => this.map.hide(),
@@ -244,6 +244,10 @@ class Game {
     }
     if (mode.kind === 'hand') {
       const level = findLevel(mode.id)!.level;
+      if (this.progress.last !== mode.id) {
+        this.progress.last = mode.id;
+        saveProgress(this.progress);
+      }
       this.noteMechanics(level);
       void this.start(level, solve(level)!.moves.length);
       return;

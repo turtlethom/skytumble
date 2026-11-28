@@ -14,6 +14,8 @@ export interface Progress {
   best: Record<string, number>;
   /** Mechanics met in levels reached, which opens their How To Play entries. */
   seen: string[];
+  /** The last handmade level loaded: the world picker opens on its world. */
+  last?: string;
 }
 
 const KEY = 'skytumble.progress';

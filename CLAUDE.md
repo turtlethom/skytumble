@@ -136,8 +136,8 @@ Glass tubes: `=` east-west, `|` north-south, ice for the cube (it rolls in an op
 lands each way; traces print `TOPPLE` with what it bridged, or `wasted`. In `analyze`, a raised wall the solution never bumps still shows `*`: it can be doing its
 job, so don't strip it the way you would an unused tile. `sim` prints bumps and knocks, and doesn't
 stop at them. Chapters are registered in play order in
-`src/levels/index.ts` (which also splits them into the Tutorial, the campaign and the labs), and a new chapter needs an island position and
-theme in `LAYOUT` in `src/ui/map.ts`. A chapter with `signature: ice` enforces the one-trick guard: the optimal
+`src/levels/index.ts` (which also splits them into the Tutorial, the campaign and the labs), and a new chapter needs its island colors in `ISLAND` in `src/ui/map.ts` (classes in `style.css`) and its painted
+backdrop in `src/ui/backdrops.ts` (`npm test` fails without one). A chapter with `signature: ice` enforces the one-trick guard: the optimal
 solution must use ice in at least two distinct ways (`src/levels/validate.ts`).
 
 The process that produced the Frost chapter:
@@ -236,8 +236,9 @@ src/render/    Three.js world (tiles, animations, push cue), palette.ts (belt co
                scenery.ts (what a world's surroundings provide), forest.ts, frost.ts and peaks.ts (each world's
                scenery; the big clouds behind the game are `#sky` in the page), toybox.ts (Toybox's scenery), splatter.ts (Splatter Studio's room: walls, windows, paintings, easels, furniture, lamps), cat.ts (its cat), toys.ts
                (its toys and plastic reflections), starfall.ts (Starfall's scenery), stardust.ts (flip sparkles), aerie.ts (Windy Peaks' arches, nests and birds), ridge.ts (Frost Isle's ridge, reindeer and cable towers), grove.ts (First Glade's hills, trees and butterflies), lagoon.ts (Coral Cay's sea, islands with springs and falls, gulls, boats and sea life, settled clear of the board from all four camera turns via `Scenery.frame`), studio.ts (the Tutorial's dark studio)
-src/ui/        progress (localStorage), map (the sky map and Labs screen in two steps: an overview of islands, one per
-               chapter, then a world's grid of level cards; island layout per chapter),
+src/ui/        progress (localStorage), map (the world picker and Labs screen in two steps: a scrolling strip of worlds
+               with a crest journey bar, or the Labs' plain cards, then a world's grid of level cards),
+               backdrops (each world's painted picker backdrop, layered SVG silhouettes),
                menu (a keyboard-driven button list: main menu, Esc menu, Settings)
 src/main.ts    game controller: modes, the stack of open screens, HUD, splash, key focus sink (for Vimium)
 scripts/       check-levels.ts; design/ (lib, explore, checks, analyze, sim, search, strip, plankify, lattice, make, lint, walls, regrow, solutions, play, verify)

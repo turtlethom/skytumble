@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { gridStep } from '../src/ui/map';
+import { CAMPAIGN } from '../src/levels';
+import { BACKDROPS, BACKDROP_PENDING } from '../src/ui/backdrops';
+import { flingTarget, gridStep, stripStep } from '../src/ui/map';
 
 describe('a world\'s level grid (five cards a row)', () => {
   it('left and right step through the levels and wrap round', () => {
@@ -19,5 +21,43 @@ describe('a world\'s level grid (five cards a row)', () => {
     expect(gridStep(8, 12, 0, 1)).toBe(11);
     expect(gridStep(6, 12, 0, 1)).toBe(11);
     expect(gridStep(11, 12, 0, 1)).toBe(11);
+  });
+});
+
+describe('the world picker strip (the revamp, 2026-11-28)', () => {
+  it('steps one world at a time and stops at both ends', () => {
+    expect(stripStep(0, -1, 9)).toBe(0);
+    expect(stripStep(0, 1, 9)).toBe(1);
+    expect(stripStep(8, 1, 9)).toBe(8);
+  });
+
+  it('a gentle drag lands on the nearest world; a flick carries a few, never past the ends', () => {
+    expect(flingTarget(2.3, 0, 9)).toBe(2);
+    expect(flingTarget(2.6, 0, 9)).toBe(3);
+    expect(flingTarget(2, 0.008, 9)).toBe(4);
+    expect(flingTarget(2, -0.1, 9)).toBe(0);
+    expect(flingTarget(7.8, 0.1, 9)).toBe(8);
+  });
+});
+
+describe('every playable world has its painted backdrop', () => {
+  it('a campaign world with levels has a backdrop, unless it is still waiting for its step of the revamp', () => {
+    const missing = CAMPAIGN.filter((c) => c.levels.length && !BACKDROPS[c.id] && !BACKDROP_PENDING.has(c.id)).map((c) => c.id);
+    expect(missing).toEqual([]);
+  });
+
+  it('the waiting list only names worlds without one, so it shrinks as they are painted', () => {
+    for (const id of BACKDROP_PENDING) {
+      expect(CAMPAIGN.some((c) => c.id === id)).toBe(true);
+      expect(BACKDROPS[id]).toBeUndefined();
+    }
+  });
+
+  it('backdrops draw layers the strip can slide', () => {
+    for (const paint of Object.values(BACKDROPS)) {
+      const svg = paint();
+      expect(svg).toContain('<svg');
+      expect(svg.match(/class="bd-layer" data-depth="[\d.]+"/g)?.length).toBeGreaterThanOrEqual(3);
+    }
   });
 });
