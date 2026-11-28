@@ -1637,6 +1637,19 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 26-27  → →✔
 ```
 
+## `cay-08` Ballast
+
+```
+ 1- 5  ↑ ↑≈● ←≈ ↓ ←
+ 6-10  ← ← ↓ → ↓
+11-15  → ↓ ↓≈ →≈● →≈
+16-20  ↑ → → ↑ ↑
+21-25  ← ↑ → → →
+26-30  → ↓ → ↓ →
+31-35  ↓ ← ↑ → →
+36-37  → →✔
+```
+
 ## `lab-01` Glide
 
 ```
