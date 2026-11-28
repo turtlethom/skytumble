@@ -5,8 +5,8 @@
 // cropped to fill the screen, and every layer runs 400 past each side so parallax never shows an edge.
 // The rule (DESIGN.md, *World picker revamp*): a playable world isn't finished without its backdrop.
 
-/** A world whose backdrop is still to be painted, in the revamp's later steps; the test lets these pass. */
-export const BACKDROP_PENDING = new Set(['toy', 'paint', 'hollow']);
+/** A world whose backdrop is still to be painted; the test lets these pass. Every world has one now. */
+export const BACKDROP_PENDING = new Set<string>();
 
 /** A small seeded random source, so a backdrop is drawn the same every time. */
 function seeded(seed: number): () => number {
@@ -538,11 +538,427 @@ function starfallBackdrop(): string {
   </svg>`;
 }
 
+// ---------------------------------------------------------------------------
+// Toybox: a playroom's wallpaper dissolving into a lilac-and-peach sunset, a sea of toys below, brick
+// towers with tops on them, the train on its raised track (render/toybox.ts, toys.ts).
+
+/** A color part of the way toward another, for toys sinking into the haze. */
+function mix(a: string, b: string, t: number): string {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return `#${pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+const TOY = { red: '#d8443c', blue: '#2f7ed0', yellow: '#f4bd2c', green: '#3bab68', orange: '#ee8a32', purple: '#8d62c4', ivory: '#f0e6cf' };
+const TOY_COLORS = [TOY.red, TOY.blue, TOY.yellow, TOY.green, TOY.orange, TOY.purple];
+
+/** A building-set brick, bottom-left at (x, y): rounded, pegs on top, a shaded underside. */
+function toyBrick(x: number, y: number, w: number, h: number, color: string, shade: string): string {
+  const pegs = Math.max(1, Math.round(w / (h * 0.9)));
+  const pw = Math.min(h * 0.42, (w / pegs) * 0.55);
+  let out = '';
+  for (let i = 0; i < pegs; i++) {
+    const px = x + (w / pegs) * (i + 0.5);
+    out += `<rect x="${r1(px - pw / 2)}" y="${r1(y - h - pw * 0.45)}" width="${r1(pw)}" height="${r1(pw * 0.6)}" rx="${r1(pw * 0.15)}"/>`;
+  }
+  return `<g fill="${color}">${out}<rect x="${r1(x)}" y="${r1(y - h)}" width="${r1(w)}" height="${r1(h)}" rx="${r1(h * 0.14)}"/></g>` +
+    `<rect fill="${shade}" x="${r1(x)}" y="${r1(y - h * 0.28)}" width="${r1(w)}" height="${r1(h * 0.28)}" rx="${r1(h * 0.1)}"/>`;
+}
+
+/** A tower of bricks stacked a little off true under a pointed roof, base centered at (x, y). */
+function toyTower(x: number, y: number, k: number, haze: number, rand: () => number): string {
+  let out = '';
+  let top = y;
+  const n = 4 + Math.floor(rand() * 3);
+  for (let i = 0; i < n; i++) {
+    const c = TOY_COLORS[Math.floor(rand() * TOY_COLORS.length)];
+    const w = (54 - i * 3) * k;
+    const off = (rand() - 0.5) * 8 * k;
+    out += toyBrick(x - w / 2 + off, top, w, 22 * k, mix(c, '#f3ccc0', haze), mix(mix(c, '#000000', 0.25), '#f3ccc0', haze));
+    top -= 24 * k;
+  }
+  const roof = mix(TOY.red, '#f3ccc0', haze);
+  out += `<path fill="${roof}" d="M${r1(x - 30 * k)} ${r1(top + 4 * k)}L${r1(x)} ${r1(top - 34 * k)}L${r1(x + 30 * k)} ${r1(top + 4 * k)}Z"/>`;
+  return out;
+}
+
+/** The stacking toy: a base, rings narrowing upward, a ball on top. */
+function ringStack(x: number, y: number, k: number, haze: number): string {
+  const rings = [TOY.red, TOY.orange, TOY.yellow, TOY.green, TOY.blue];
+  let out = `<rect fill="${mix(TOY.ivory, '#f3ccc0', haze)}" x="${r1(x - 40 * k)}" y="${r1(y - 12 * k)}" width="${r1(80 * k)}" height="${r1(12 * k)}" rx="${r1(5 * k)}"/>`;
+  let top = y - 12 * k;
+  rings.forEach((c, i) => {
+    const w = (70 - i * 10) * k;
+    out += `<rect fill="${mix(c, '#f3ccc0', haze)}" x="${r1(x - w / 2)}" y="${r1(top - 18 * k)}" width="${r1(w)}" height="${r1(18 * k)}" rx="${r1(9 * k)}"/>`;
+    top -= 18 * k;
+  });
+  return out + `<circle fill="${mix(TOY.purple, '#f3ccc0', haze)}" cx="${r1(x)}" cy="${r1(top - 10 * k)}" r="${r1(12 * k)}"/>`;
+}
+
+/** A spinning top resting on its point at (x, y): painted wedges around its rim, a handle above. */
+function spinTop(x: number, y: number, k: number, haze: number): string {
+  const h = (c: string) => mix(c, '#f3ccc0', haze);
+  const w = 34 * k;
+  const cy = y - 30 * k;
+  let wedges = '';
+  TOY_COLORS.forEach((c, i) => {
+    const x0 = x - w + (2 * w * i) / 6;
+    wedges += `<path fill="${h(c)}" d="M${r1(x0)} ${r1(cy)}L${r1(x0 + (2 * w) / 6)} ${r1(cy)}L${r1(x + (x0 + w / 6 - x) * 0.3)} ${r1(y - 4 * k)}Z"/>`;
+  });
+  return `<rect fill="${h(TOY.ivory)}" x="${r1(x - 3 * k)}" y="${r1(cy - 22 * k)}" width="${r1(6 * k)}" height="${r1(22 * k)}" rx="${r1(3 * k)}"/>` +
+    `<ellipse fill="${h(TOY.ivory)}" cx="${r1(x)}" cy="${r1(cy)}" rx="${r1(w)}" ry="${r1(7 * k)}"/>${wedges}` +
+    `<path fill="${h('#5a4a5e')}" d="M${r1(x - 4 * k)} ${r1(y - 5 * k)}L${r1(x)} ${r1(y)}L${r1(x + 4 * k)} ${r1(y - 5 * k)}Z"/>`;
+}
+
+/** The little train: an engine with a chimney and three cars on a raised track, facing +x. */
+function toyTrain(k: number, haze: number): string {
+  const h = (c: string) => mix(c, '#f3ccc0', haze);
+  const wheel = h('#2c2a33');
+  let out = '';
+  const cars = [TOY.yellow, TOY.green, TOY.blue];
+  cars.forEach((c, i) => {
+    const x = -(i + 1) * 62 * k;
+    out += `<rect fill="${h(c)}" x="${r1(x)}" y="${r1(-30 * k)}" width="${r1(54 * k)}" height="${r1(24 * k)}" rx="${r1(5 * k)}"/>`;
+    out += `<circle fill="${wheel}" cx="${r1(x + 12 * k)}" cy="${r1(-6 * k)}" r="${r1(6 * k)}"/><circle fill="${wheel}" cx="${r1(x + 42 * k)}" cy="${r1(-6 * k)}" r="${r1(6 * k)}"/>`;
+  });
+  out += `<rect fill="${h(TOY.red)}" x="0" y="${r1(-34 * k)}" width="${r1(60 * k)}" height="${r1(28 * k)}" rx="${r1(6 * k)}"/>`;
+  out += `<rect fill="${h(TOY.blue)}" x="${r1(4 * k)}" y="${r1(-56 * k)}" width="${r1(24 * k)}" height="${r1(24 * k)}" rx="${r1(4 * k)}"/>`;
+  out += `<rect fill="${h('#2c2a33')}" x="${r1(40 * k)}" y="${r1(-50 * k)}" width="${r1(9 * k)}" height="${r1(18 * k)}" rx="${r1(2 * k)}"/>`;
+  out += `<circle fill="${wheel}" cx="${r1(14 * k)}" cy="${r1(-6 * k)}" r="${r1(7 * k)}"/><circle fill="${wheel}" cx="${r1(46 * k)}" cy="${r1(-6 * k)}" r="${r1(7 * k)}"/>`;
+  return out;
+}
+
+function toyboxBackdrop(): string {
+  const rand = seeded(8);
+  const HAZE = '#f3ccc0';
+  // The far sea of toys: a soft heap with hazy towers and ring stacks poking out of it.
+  const heapPts = [640, 610, 628, 596, 618, 604, 632, 600, 622, 612, 636];
+  let farToys = '';
+  for (let i = 0; i < 16; i++) {
+    const x = -360 + i * 160 + rand() * 60;
+    const y = ridgeAt(heapPts, -400, 2000, x) + 14;
+    farToys += i % 3 === 1 ? ringStack(x, y, 0.55, 0.62) : toyTower(x, y, 0.5, 0.62, rand);
+  }
+  // Mid: towers with tops spinning on them, the track and its train.
+  const trackY = 590;
+  let posts = '';
+  for (let x = -400; x <= 2000; x += 90) posts += `<rect x="${x}" y="${trackY}" width="8" height="26" rx="3"/>`;
+  const midHeap = [760, 700, 730, 760, 780, 790, 780, 760, 726, 696, 750];
+  const tower = (x: number, k: number) => {
+    const y = ridgeAt(midHeap, -400, 2000, x) + 10;
+    const r = seeded(Math.round(x));
+    let t = toyTower(x, y, k, 0.32, r);
+    const n = 4 + Math.floor(seeded(Math.round(x))() * 3);
+    t += spinTop(x, y - n * 24 * k - 34 * k - 2, k * 1.1, 0.32);
+    return t;
+  };
+  // Near: big toys heaped in the bottom corners.
+  let nearL = '';
+  let nearR = '';
+  for (let i = 0; i < 7; i++) {
+    const c = TOY_COLORS[Math.floor(rand() * 6)];
+    const c2 = TOY_COLORS[Math.floor(rand() * 6)];
+    nearL += toyBrick(-120 + i * 52 + rand() * 20, 900 - (i % 3) * 50 + rand() * 20, 110, 46, mix(c, HAZE, 0.12), mix(mix(c, '#000000', 0.25), HAZE, 0.12));
+    nearR += toyBrick(1430 + i * 50 + rand() * 20, 900 - (i % 3) * 50 + rand() * 20, 110, 46, mix(c2, HAZE, 0.12), mix(mix(c2, '#000000', 0.25), HAZE, 0.12));
+  }
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-toy-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#a999dc"/><stop offset="0.22" stop-color="#c9aede"/><stop offset="0.46" stop-color="#eebfd0"/><stop offset="0.72" stop-color="#f9cfae"/><stop offset="1" stop-color="#fbdcb6"/>
+      </linearGradient>
+      <radialGradient id="bd-toy-sun" cx="0.5" cy="0.66" r="0.4">
+        <stop offset="0" stop-color="#fff1d8" stop-opacity="0.9"/><stop offset="1" stop-color="#fff1d8" stop-opacity="0"/>
+      </radialGradient>
+      <pattern id="bd-toy-paper" width="64" height="64" patternUnits="userSpaceOnUse">
+        <rect width="64" height="64" fill="#e6c4d4"/><rect x="28" width="8" height="64" fill="#dfb8cc"/>
+        <g fill="#c79cbd"><circle cx="10" cy="16" r="3.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="14" cy="12" r="2.4"/><circle cx="6" cy="20" r="2.4"/><circle cx="14" cy="20" r="2.4"/>
+        <circle cx="50" cy="48" r="3.4"/><circle cx="46" cy="44" r="2.4"/><circle cx="54" cy="44" r="2.4"/><circle cx="46" cy="52" r="2.4"/><circle cx="54" cy="52" r="2.4"/></g>
+      </pattern>
+      <linearGradient id="bd-toy-wallfade" x1="-400" y1="0" x2="2000" y2="0" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#fff"/><stop offset="0.26" stop-color="#fff"/><stop offset="0.36" stop-color="#000"/><stop offset="0.64" stop-color="#000"/><stop offset="0.74" stop-color="#fff"/><stop offset="1" stop-color="#fff"/>
+      </linearGradient>
+      <linearGradient id="bd-toy-wallfall" x1="0" y1="0" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="0.75" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <mask id="bd-toy-wallmask" maskUnits="userSpaceOnUse" x="-400" y="0" width="2400" height="900">
+        <rect x="-400" width="2400" height="900" fill="url(#bd-toy-wallfade)"/>
+      </mask>
+    </defs>
+    <rect width="1600" height="900" fill="url(#bd-toy-sky)"/>
+    <g class="bd-layer" data-depth="0.05">
+      <g mask="url(#bd-toy-wallmask)" opacity="0.85">
+        <rect x="-400" width="2400" height="900" fill="url(#bd-toy-paper)"/>
+        <rect x="-400" width="2400" height="900" fill="url(#bd-toy-sky)" opacity="0.35"/>
+      </g>
+      <rect width="1600" height="900" fill="url(#bd-toy-sun)"/>
+      <g fill="#fff1ea" opacity="0.7"><ellipse cx="300" cy="230" rx="200" ry="22"/><ellipse cx="1260" cy="180" rx="240" ry="20"/><ellipse cx="820" cy="120" rx="160" ry="14"/></g>
+    </g>
+    <g class="bd-layer" data-depth="0.14">
+      ${farToys}
+      <path fill="#c9a2b8" d="${ridge(heapPts, -400, 2000, 940)}"/>
+      <g fill="#fff1ea" opacity="0.6"><ellipse cx="200" cy="640" rx="300" ry="22"/><ellipse cx="900" cy="652" rx="360" ry="20"/><ellipse cx="1500" cy="636" rx="300" ry="22"/></g>
+    </g>
+    <g class="bd-layer" data-depth="0.3">
+      ${tower(170, 0.95)}${tower(1440, 1)}
+      <path fill="#b58da9" d="${ridge(midHeap, -400, 2000, 960)}"/>
+      <g fill="${mix('#8f8794', HAZE, 0.3)}">${posts}</g>
+      <rect x="-400" y="${trackY - 6}" width="2400" height="8" rx="3" fill="${mix('#6f6578', HAZE, 0.3)}"/>
+      <g class="bd-drift bd-train" style="--x:-500px;--y:${trackY - 6}px;--delay:-14s;--dur:46s">${toyTrain(1, 0.25)}</g>
+    </g>
+    <g class="bd-layer" data-depth="0.6">
+      ${nearL}${nearR}
+      ${ringStack(-30, 860, 1.6, 0.1)}${spinTop(1640, 840, 1.8, 0.1)}
+    </g>
+  </svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// Splatter Studio: the painter's room at dusk, warm plaster over a dark wainscot, tall windows on a
+// blue-to-amber sky, abstract paintings, pendant lamps, the sofa with the cat, easels and spilt paint
+// (render/splatter.ts, cat.ts).
+
+const MESS = ['#b8473e', '#3e64b0', '#d9b84a', '#7b52a0', '#d4803e', '#4e8f57'];
+
+/** A tall window: a dusk sky behind mullions, in a dark frame, top-left at (x, y). */
+function studioWindow(x: number, y: number, w: number, h: number): string {
+  return `<rect x="${x - 10}" y="${y - 10}" width="${w + 20}" height="${h + 20}" rx="6" fill="#2a1d15"/>` +
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#bd-paint-dusk)"/>` +
+    `<g fill="#ffe7c6" opacity="0.5"><ellipse cx="${x + w * 0.3}" cy="${y + h * 0.62}" rx="${w * 0.3}" ry="8"/><ellipse cx="${x + w * 0.72}" cy="${y + h * 0.45}" rx="${w * 0.22}" ry="6"/></g>` +
+    `<g fill="#2a1d15"><rect x="${x + w / 2 - 4}" y="${y}" width="8" height="${h}"/><rect x="${x}" y="${y + h * 0.38 - 4}" width="${w}" height="8"/></g>` +
+    `<rect x="${x - 18}" y="${y + h + 8}" width="${w + 36}" height="12" rx="3" fill="#4f3523"/>`;
+}
+
+/** An abstract painting in a dark frame: big blots and strokes of color on cream. */
+function painting(x: number, y: number, w: number, h: number, rand: () => number): string {
+  let marks = '';
+  for (let i = 0; i < 5; i++) {
+    const c = MESS[Math.floor(rand() * MESS.length)];
+    if (i % 2) {
+      marks += `<path fill="none" stroke="${c}" stroke-width="${r1(6 + rand() * 8)}" stroke-linecap="round" d="M${r1(x + rand() * w * 0.4)} ${r1(y + rand() * h)}Q${r1(x + w * 0.5)} ${r1(y + rand() * h)} ${r1(x + w * (0.6 + rand() * 0.4))} ${r1(y + rand() * h)}"/>`;
+    } else {
+      marks += `<ellipse fill="${c}" cx="${r1(x + w * (0.15 + rand() * 0.7))}" cy="${r1(y + h * (0.2 + rand() * 0.6))}" rx="${r1(w * (0.08 + rand() * 0.14))}" ry="${r1(h * (0.1 + rand() * 0.18))}"/>`;
+    }
+  }
+  return `<rect x="${x - 9}" y="${y - 9}" width="${w + 18}" height="${h + 18}" rx="3" fill="#2a1d15"/>` +
+    `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e8dcc0"/>${marks}</svg>`;
+}
+
+/** A pendant lamp hanging on its cord to (x, y): a pale metal shade over a warm bulb, and its glow. */
+function pendant(x: number, y: number, k: number): string {
+  return `<circle cx="${x}" cy="${r1(y + 18 * k)}" r="${r1(150 * k)}" fill="url(#bd-paint-glow)"/>` +
+    `<rect x="${x - 1.5}" y="-40" width="3" height="${y + 40}" fill="#2a211b"/>` +
+    `<path fill="#d9c8a4" d="M${r1(x - 10 * k)} ${y}L${r1(x + 10 * k)} ${y}L${r1(x + 40 * k)} ${r1(y + 34 * k)}L${r1(x - 40 * k)} ${r1(y + 34 * k)}Z"/>` +
+    `<path fill="#b5a27e" d="M${r1(x + 4 * k)} ${y}L${r1(x + 10 * k)} ${y}L${r1(x + 40 * k)} ${r1(y + 34 * k)}L${r1(x + 18 * k)} ${r1(y + 34 * k)}Z"/>` +
+    `<ellipse cx="${x}" cy="${r1(y + 36 * k)}" rx="${r1(16 * k)}" ry="${r1(9 * k)}" fill="#ffe2a6"/>`;
+}
+
+/** An easel of light wood with a splashed canvas on it, feet at y. */
+function easel(x: number, y: number, k: number, rand: () => number): string {
+  const wood = '#a98256';
+  const legs = `<path fill="none" stroke="${wood}" stroke-width="${r1(7 * k)}" stroke-linecap="round" d="M${r1(x - 46 * k)} ${y}L${r1(x)} ${r1(y - 230 * k)}L${r1(x + 46 * k)} ${y}M${r1(x)} ${r1(y - 230 * k)}L${r1(x + 8 * k)} ${y}M${r1(x - 56 * k)} ${r1(y - 70 * k)}L${r1(x + 56 * k)} ${r1(y - 70 * k)}"/>`;
+  return legs + painting(x - 60 * k, y - 200 * k, 120 * k, 124 * k, rand);
+}
+
+/** The black-and-white cat curled on the sofa's seat at (x, y), facing the viewer's left; its tail swishes. */
+function sofaCat(x: number, y: number, k: number): string {
+  const s = (n: number) => r1(n * k);
+  return `<g>
+    <path class="bd-sway" fill="none" stroke="#1f1d1c" stroke-width="${s(9)}" stroke-linecap="round" d="M${r1(x + 40 * k)} ${r1(y - 10 * k)}q${s(34)} ${s(4)} ${s(40)} ${s(-26)}q${s(4)} ${s(-18)} ${s(-8)} ${s(-24)}"/>
+    <ellipse cx="${x}" cy="${r1(y - 20 * k)}" rx="${s(50)}" ry="${s(22)}" fill="#1f1d1c"/>
+    <ellipse cx="${r1(x - 30 * k)}" cy="${r1(y - 12 * k)}" rx="${s(18)}" ry="${s(12)}" fill="#f1ede4"/>
+    <circle cx="${r1(x - 44 * k)}" cy="${r1(y - 38 * k)}" r="${s(20)}" fill="#1f1d1c"/>
+    <path fill="#1f1d1c" d="M${r1(x - 62 * k)} ${r1(y - 46 * k)}l${s(4)} ${s(-24)}l${s(14)} ${s(14)}ZM${r1(x - 36 * k)} ${r1(y - 52 * k)}l${s(10)} ${s(-20)}l${s(8)} ${s(22)}Z"/>
+    <path fill="#f1ede4" d="M${r1(x - 52 * k)} ${r1(y - 30 * k)}q${s(8)} ${s(-12)} ${s(16)} 0q${s(-8)} ${s(14)} ${s(-16)} 0Z"/>
+    <ellipse cx="${r1(x - 51 * k)}" cy="${r1(y - 40 * k)}" rx="${s(4)}" ry="${s(4.6)}" fill="#bfd64e"/><ellipse cx="${r1(x - 36 * k)}" cy="${r1(y - 40 * k)}" rx="${s(4)}" ry="${s(4.6)}" fill="#bfd64e"/>
+    <ellipse cx="${r1(x - 51 * k)}" cy="${r1(y - 40 * k)}" rx="${s(1.3)}" ry="${s(3.4)}" fill="#0c0c0c"/><ellipse cx="${r1(x - 36 * k)}" cy="${r1(y - 40 * k)}" rx="${s(1.3)}" ry="${s(3.4)}" fill="#0c0c0c"/>
+    <path fill="#d99a94" d="M${r1(x - 46 * k)} ${r1(y - 32 * k)}l${s(4)} 0l${s(-2)} ${s(3)}Z"/>
+  </g>`;
+}
+
+function splatterBackdrop(): string {
+  const rand = seeded(13);
+  const floor = 720;
+  let boards = '';
+  for (let i = 0; i < 9; i++) boards += `<rect x="-400" y="${floor + i * 26}" width="2400" height="2" fill="#5e3f26" opacity="0.6"/>`;
+  let splats = '';
+  for (let i = 0; i < 14; i++) {
+    const x = -300 + rand() * 2200;
+    if (x > 300 && x < 1300) continue;
+    splats += `<ellipse fill="${MESS[Math.floor(rand() * MESS.length)]}" opacity="0.85" cx="${r1(x)}" cy="${r1(floor + 30 + rand() * 150)}" rx="${r1(20 + rand() * 30)}" ry="${r1(6 + rand() * 8)}"/>`;
+  }
+  let mottle = '';
+  for (let i = 0; i < 18; i++) mottle += `<ellipse cx="${r1(-400 + rand() * 2400)}" cy="${r1(100 + rand() * 480)}" rx="${r1(60 + rand() * 120)}" ry="${r1(30 + rand() * 60)}"/>`;
+  const jar = (x: number, y: number, k: number, c: string) =>
+    `<path fill="none" stroke="#a98256" stroke-width="${r1(4 * k)}" stroke-linecap="round" d="M${r1(x - 6 * k)} ${r1(y - 40 * k)}l${r1(-10 * k)} ${r1(-40 * k)}M${r1(x)} ${r1(y - 40 * k)}l${r1(2 * k)} ${r1(-48 * k)}M${r1(x + 6 * k)} ${r1(y - 40 * k)}l${r1(14 * k)} ${r1(-38 * k)}"/>` +
+    `<g fill="${c}"><circle cx="${r1(x - 16 * k)}" cy="${r1(y - 82 * k)}" r="${r1(4 * k)}"/><circle cx="${r1(x + 2 * k)}" cy="${r1(y - 90 * k)}" r="${r1(4 * k)}"/><circle cx="${r1(x + 20 * k)}" cy="${r1(y - 80 * k)}" r="${r1(4 * k)}"/></g>` +
+    `<rect x="${r1(x - 20 * k)}" y="${r1(y - 44 * k)}" width="${r1(40 * k)}" height="${r1(44 * k)}" rx="${r1(6 * k)}" fill="#c9d6d4" opacity="0.85"/><rect x="${r1(x - 20 * k)}" y="${r1(y - 18 * k)}" width="${r1(40 * k)}" height="${r1(18 * k)}" rx="${r1(5 * k)}" fill="${c}"/>`;
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-paint-wall" x1="0" y1="0" x2="0" y2="${floor}" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#5a3f2e"/><stop offset="0.55" stop-color="#a07a58"/><stop offset="0.85" stop-color="#b88f69"/><stop offset="0.851" stop-color="#4a3122"/><stop offset="1" stop-color="#3a261a"/>
+      </linearGradient>
+      <linearGradient id="bd-paint-dusk" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#34477e"/><stop offset="0.5" stop-color="#b0809a"/><stop offset="1" stop-color="#ffc27a"/>
+      </linearGradient>
+      <linearGradient id="bd-paint-floor" x1="0" y1="${floor}" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#6e4a2e"/><stop offset="1" stop-color="#8c6239"/>
+      </linearGradient>
+      <radialGradient id="bd-paint-glow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#ffc977" stop-opacity="0.55"/><stop offset="1" stop-color="#ffc977" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="bd-paint-pool" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#ffd9a0" stop-opacity="0.35"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <g class="bd-layer" data-depth="0.06">
+      <rect x="-400" width="2400" height="${floor}" fill="url(#bd-paint-wall)"/>
+      <g fill="#c49a72" opacity="0.09">${mottle}</g>
+      <rect x="-400" y="${floor * 0.85 - 6}" width="2400" height="8" fill="#6e4d39"/>
+      ${studioWindow(200, 90, 240, 400)}${studioWindow(1160, 90, 240, 400)}
+      ${painting(690, 40, 220, 120, rand)}${painting(-210, 160, 150, 190, rand)}${painting(1660, 140, 160, 120, rand)}
+    </g>
+    <g class="bd-layer" data-depth="0.26">
+      <rect x="-400" y="${floor}" width="2400" height="300" fill="url(#bd-paint-floor)"/>
+      ${boards}
+      <ellipse cx="320" cy="${floor + 60}" rx="300" ry="50" fill="url(#bd-paint-pool)"/><ellipse cx="1280" cy="${floor + 60}" rx="300" ry="50" fill="url(#bd-paint-pool)"/>
+      <ellipse cx="330" cy="${floor + 18}" rx="230" ry="26" fill="#cbb894"/>
+      <g>
+        <rect x="150" y="600" width="360" height="90" rx="22" fill="#6c7556"/>
+        <rect x="132" y="566" width="40" height="124" rx="16" fill="#5d6649"/><rect x="488" y="566" width="40" height="124" rx="16" fill="#5d6649"/>
+        <rect x="170" y="636" width="320" height="40" rx="12" fill="#7d8665"/>
+        <rect x="170" y="688" width="12" height="24" fill="#4f3523"/><rect x="476" y="688" width="12" height="24" fill="#4f3523"/>
+      </g>
+      ${sofaCat(300, 640, 1)}
+      <g>
+        <rect x="1090" y="620" width="320" height="16" rx="3" fill="#a98256"/>
+        <rect x="1104" y="636" width="12" height="84" fill="#4f3523"/><rect x="1384" y="636" width="12" height="84" fill="#4f3523"/>
+        ${jar(1150, 620, 0.9, MESS[1])}${jar(1210, 620, 0.8, MESS[0])}${jar(1350, 620, 0.85, MESS[2])}
+      </g>
+      ${easel(1500, floor + 20, 1, rand)}${easel(60, floor + 20, 0.9, rand)}
+    </g>
+    <g class="bd-layer" data-depth="0.55">
+      ${splats}
+      ${pendant(80, 150, 1.3)}${pendant(1530, 130, 1.3)}
+      ${jar(-60, 900, 1.8, MESS[3])}${jar(1700, 890, 1.8, MESS[4])}
+    </g>
+  </svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// The Hollow Deep: a bottomless chasm at teal dusk, cliff walls of bare rock with crumbling stairs and
+// ledges sinking into black, mist rising out of the void, pale wisps far off along the cliffs
+// (render/hollow.ts).
+
+/** A cliff face from the screen's edge to a jagged rim at x, from `top` down past the bottom. */
+function cliffFace(edge: number, x: number, top: number, rand: () => number, side: number): string {
+  let d = `M${edge} ${top - 40}L${r1(x - side * 40)} ${top - 40}L${r1(x)} ${top}`;
+  for (let y = top + 40; y < 980; y += 40 + rand() * 30) d += `L${r1(x + side * (rand() - 0.5) * 50 + side * (y - top) * 0.06)} ${r1(y)}`;
+  return `${d}L${x} 1000L${edge} 1000Z`;
+}
+
+/** Crumbling stairs zigzagging down a cliff face from (x, y), with steps missing. */
+function stairs(x: number, y: number, flights: number, dir: number, rand: () => number): string {
+  let out = '';
+  let [cx, cy] = [x, y];
+  for (let f = 0; f < flights; f++) {
+    const steps = 6 + Math.floor(rand() * 3);
+    for (let i = 0; i < steps; i++) {
+      if (rand() < 0.14) {
+        cx += dir * 16;
+        cy += 11;
+        continue;
+      }
+      out += `<rect x="${r1(cx)}" y="${r1(cy)}" width="18" height="6" fill="#5e726d"/><rect x="${r1(cx)}" y="${r1(cy + 6)}" width="18" height="5" fill="#26302e"/>`;
+      cx += dir * 16;
+      cy += 11;
+    }
+    out += `<rect x="${r1(cx - 20)}" y="${r1(cy)}" width="58" height="7" fill="#5e726d"/><rect x="${r1(cx - 20)}" y="${r1(cy + 7)}" width="58" height="9" fill="#202826"/>`;
+    dir = -dir;
+    cy += 14;
+  }
+  return out;
+}
+
+function hollowBackdrop(): string {
+  const rand = seeded(17);
+  const farPts = [380, 350, 372, 342, 366, 352, 378, 346, 360, 340, 370];
+  let wisps = '';
+  for (let i = 0; i < 6; i++) {
+    const x = [90, 260, 1340, 1480, 180, 1420][i];
+    const y = 360 + rand() * 300;
+    wisps += `<circle class="bd-drift bd-wisp" r="${r1(10 + rand() * 6)}" fill="url(#bd-hollow-wisp)" style="--x:${x}px;--y:${r1(y)}px;--delay:${r1(-rand() * 30)}s;--dur:${r1(18 + rand() * 12)}s"/>`;
+  }
+  // Ledges along the far wall, lit on top, and strata across the near cliffs.
+  let ledges = '';
+  for (let i = 0; i < 9; i++) {
+    const x = -300 + rand() * 2200;
+    const y = 420 + rand() * 160;
+    const w = 40 + rand() * 70;
+    ledges += `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="4" fill="#4d5f5a" opacity="${r1(1 - (y - 420) / 260)}"/>`;
+  }
+  let strata = '';
+  for (let i = 0; i < 12; i++) {
+    const y = 260 + i * 46 + rand() * 20;
+    strata += `<path d="M-400 ${r1(y)}L${r1(150 + rand() * 80)} ${r1(y + 10)}M${r1(1440 + rand() * 60)} ${r1(y + 6)}L2000 ${r1(y - 4)}"/>`;
+  }
+  let mist = '';
+  for (let i = 0; i < 10; i++) mist += `<ellipse cx="${r1(-300 + rand() * 2200)}" cy="${r1(700 + rand() * 180)}" rx="${r1(200 + rand() * 240)}" ry="${r1(20 + rand() * 24)}"/>`;
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-hollow-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2a5250"/><stop offset="0.26" stop-color="#173332"/><stop offset="0.52" stop-color="#0a1717"/><stop offset="0.78" stop-color="#030707"/><stop offset="1" stop-color="#000000"/>
+      </linearGradient>
+      <linearGradient id="bd-hollow-far" x1="0" y1="330" x2="0" y2="720" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#3f504c"/><stop offset="0.12" stop-color="#2c3735"/><stop offset="1" stop-color="#000000"/>
+      </linearGradient>
+      <linearGradient id="bd-hollow-rock" x1="0" y1="120" x2="0" y2="860" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#5e726d"/><stop offset="0.1" stop-color="#34403d"/><stop offset="0.7" stop-color="#0d1110"/><stop offset="1" stop-color="#000000"/>
+      </linearGradient>
+      <linearGradient id="bd-hollow-near" x1="0" y1="40" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#3a4744"/><stop offset="0.08" stop-color="#1c2422"/><stop offset="0.6" stop-color="#050707"/><stop offset="1" stop-color="#000000"/>
+      </linearGradient>
+      <radialGradient id="bd-hollow-wisp" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#d8fff4" stop-opacity="0.85"/><stop offset="1" stop-color="#9fd2c8" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="bd-hollow-dusk" cx="0.5" cy="0.1" r="0.6">
+        <stop offset="0" stop-color="#4f8a83" stop-opacity="0.5"/><stop offset="1" stop-color="#4f8a83" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#bd-hollow-sky)"/>
+    <rect width="1600" height="900" fill="url(#bd-hollow-dusk)"/>
+    <g class="bd-layer" data-depth="0.08">
+      <path fill="url(#bd-hollow-far)" d="${ridge(farPts, -400, 2000, 900)}"/>
+      ${ledges}
+      <g fill="#9fd2c8" opacity="0.08">${mist}</g>
+    </g>
+    <g class="bd-layer" data-depth="0.24">
+      <path fill="url(#bd-hollow-rock)" d="${cliffFace(-400, 250, 170, rand, 1)}"/>
+      <path fill="url(#bd-hollow-rock)" d="${cliffFace(2000, 1350, 150, rand, -1)}"/>
+      <g fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="3">${strata}</g>
+      ${stairs(110, 250, 3, 1, rand)}${stairs(1480, 230, 3, -1, rand)}
+      <g fill="#5e726d"><rect x="190" y="420" width="90" height="8"/><rect x="1300" y="470" width="80" height="8"/></g>
+      ${wisps}
+    </g>
+    <g class="bd-layer" data-depth="0.5">
+      <g fill="#9fd2c8" opacity="0.13">${mist}</g>
+      <path fill="url(#bd-hollow-near)" d="${cliffFace(-400, 40, 60, rand, 1)}"/>
+      <path fill="url(#bd-hollow-near)" d="${cliffFace(2000, 1560, 40, rand, -1)}"/>
+      <rect x="-400" y="820" width="2400" height="100" fill="#9fd2c8" opacity="0.07"/>
+    </g>
+  </svg>`;
+}
+
 /** Backdrops by chapter id. */
 export const BACKDROPS: Record<string, () => string> = {
   glade: gladeBackdrop,
   frost: frostBackdrop,
   wind: peaksBackdrop,
   star: starfallBackdrop,
+  toy: toyboxBackdrop,
+  paint: splatterBackdrop,
+  hollow: hollowBackdrop,
   cay: cayBackdrop,
 };

@@ -1693,6 +1693,58 @@ body.at-menu .bottom {
   }
 }
 
+/* Toybox's train runs along its track at one height. */
+.bd-drift.bd-train {
+  animation-name: bd-roll;
+}
+
+@keyframes bd-roll {
+  from {
+    transform: translate(var(--x), var(--y));
+  }
+  to {
+    transform: translate(calc(var(--x) + 2600px), var(--y));
+  }
+}
+
+/* The Hollow Deep's wisps wander slowly along the cliffs, brightening and fading. */
+.bd-drift.bd-wisp {
+  animation-name: bd-wander;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes bd-wander {
+  0%,
+  100% {
+    transform: translate(var(--x), var(--y));
+    opacity: 0.2;
+  }
+  30% {
+    transform: translate(calc(var(--x) + 40px), calc(var(--y) - 30px));
+    opacity: 1;
+  }
+  60% {
+    transform: translate(calc(var(--x) - 20px), calc(var(--y) - 60px));
+    opacity: 0.7;
+  }
+}
+
+/* Splatter Studio's cat swishes its tail. */
+.bd-sway {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  animation: bd-sway 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes bd-sway {
+  from {
+    transform: rotate(-8deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+
 .bd-wings {
   animation: bd-flap 0.5s ease-in-out infinite alternate;
 }
@@ -1705,6 +1757,7 @@ body.at-menu .bottom {
 
 body.asleep .bd-drift,
 body.asleep .bd-wings,
+body.asleep .bd-sway,
 body.asleep .sm-float {
   animation-play-state: paused;
 }
@@ -1713,7 +1766,8 @@ body.asleep .sm-float {
   .bd-drift {
     display: none;
   }
-  .sm-float {
+  .sm-float,
+  .bd-sway {
     animation: none;
   }
 }
