@@ -38,7 +38,8 @@ playtest notes) moves word for word to `DESIGN-archive.md`; search it when a pas
 ## Commands
 
 ```
-npm run dev            # play at the printed URL; a bare URL opens the main menu, ?level=<id> a level
+npm run dev            # play at the printed URL; a bare URL opens the main menu, ?level=<id> a level, &dev dev mode
+npm run -s devhash     # a phrase's hash for PHRASES in src/ui/commands.ts (the user runs it; only the hash goes in the repo)
 npm test               # rules, solver, generator, chapter format, every handmade level valid
 npm run levels:check   # validation report; `-- --fill-par` records par for new levels
 npm run build          # static site in dist/ (game + levels.html)
@@ -108,6 +109,8 @@ lying, `-` never). Nearly every dead draft in Windy Peaks was one of three thing
 glance: a pad landing one column off onto nothing, a start island that boxes the block in, or a
 goal reachable only lying. **Dead ends** counts states you can reach but never win from
 (without undo): 0 is forgiving; a finale with many (wind-08: 85 of 341) punishes wandering.
+
+**Dev mode** (DESIGN.md *Dev mode*): `/` opens a prompt anywhere (level ids, worlds, screens, `restart`/`next`/`previous`, and phrases kept as hashes); dev mode (`?dev`, or the user's phrase) shows the next five moves under the score, re-solving off route, with par, states and dead ends, and puts the Labs on the main menu. Hand-off links add `&dev`.
 
 `/levels.html` is the level index (mini-maps, validation status, play links); `/?level=<id>` opens
 one level. `/?sheet=<theme>` shows every tile in a theme (`&bridges=0` retracts the bridges), for
@@ -211,7 +214,7 @@ SHOTS=<scratch dir> npm run verify -- frost-
 It plays every optimal solution with real key events, reports WON/NOT WON at par, and saves start
 and end screenshots to read. Controls follow the screen, so the driver asks the game which arrow
 rolls which way (`window.skytumbleKeyFor`). Options for `verify`/`play.mjs`: `STEPS=1` (a shot
-after every move), `PEEK_AT=n` (hold Space after move n), `ROTATE=n` (quarter turns before playing), `W=1920 H=970` (window size, default 1280×800), `QUERY=slides` (extra URL parameters for each level), `DPR=3` (shots at three times the pixel density, to crop small details with `convert -crop`), `TITLE_CHECK=1` (check when the chapter title shows, instead of playing), `FRAMES=n` (n shots during the last move, or move `FRAMES_AT`, `FRAME_MS` apart: slow the animation's constants in a throwaway build first), `PAGES='sheet=peaks&walls;sheet=peaks&walls&gray'` (screenshot each page instead of playing, as page-1.png…; `SETTLE` ms per page, default 4000; base URL is `http://localhost:<port>` with no `/skytumble`), `PAGE_JS='<js>'` (run on each page before its shot, e.g. `document.querySelector('[data-action=labs]').click()` for the Labs screen), `MOVES='RRRRUzh'` (play these instead of the solution: U D L R, T Tab, z undo, h Hint, p Previous, n Next (`pn` reloads the level in the same page, for what carries over between levels: fresh loads hide it), r Restart, `!` sends the next key without waiting for the game to settle and the key before it doesn't wait either (`RUSH_MS`, default 60: an undo mid-animation, or `RUSH_MS=400 MOVES='L!L!LrR'` for arrows pressed during a fall); with `STEPS=1` a shot after each, which also gives animations time to finish), `HOWTO=padWalls` (open How To Play on that entry, unlocking it, and save `howto-NN.png` every `HOWTO_MS` (500) for `HOWTO_SHOTS` (16) shots; run it as `npm run verify -- none` so no level plays). For the main menu, a plain headless screenshot of `/`
+after every move), `PEEK_AT=n` (hold Space after move n), `ROTATE=n` (quarter turns before playing), `W=1920 H=970` (window size, default 1280×800), `QUERY=slides` (extra URL parameters for each level), `DPR=3` (shots at three times the pixel density, to crop small details with `convert -crop`), `TITLE_CHECK=1` (check when the chapter title shows, instead of playing), `FRAMES=n` (n shots during the last move, or move `FRAMES_AT`, `FRAME_MS` apart: slow the animation's constants in a throwaway build first), `PAGES='sheet=peaks&walls;sheet=peaks&walls&gray'` (screenshot each page instead of playing, as page-1.png…; `SETTLE` ms per page, default 4000; base URL is `http://localhost:<port>` with no `/skytumble`), `PAGE_JS='<js>'` (run on each page before its shot, e.g. `document.querySelector('[data-action=labs]').click()` for the Labs screen), `MOVES='RRRRUzh'` (play these instead of the solution: U D L R, T Tab, z undo, h Hint, `{text}` types text at the `/` prompt then Enter, p Previous, n Next (`pn` reloads the level in the same page, for what carries over between levels: fresh loads hide it), r Restart, `!` sends the next key without waiting for the game to settle and the key before it doesn't wait either (`RUSH_MS`, default 60: an undo mid-animation, or `RUSH_MS=400 MOVES='L!L!LrR'` for arrows pressed during a fall); with `STEPS=1` a shot after each, which also gives animations time to finish), `HOWTO=padWalls` (open How To Play on that entry, unlocking it, and save `howto-NN.png` every `HOWTO_MS` (500) for `HOWTO_SHOTS` (16) shots; run it as `npm run verify -- none` so no level plays). For the main menu, a plain headless screenshot of `/`
 with `--virtual-time-budget=20000` is enough; the sky map and other screens need the driver, to click through to them. Gotchas:
 
 - `--virtual-time-budget` screenshots freeze CSS transitions mid-way; use the driver instead.

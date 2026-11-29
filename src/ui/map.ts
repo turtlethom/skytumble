@@ -173,6 +173,12 @@ export class SkyMap {
     }
   }
 
+  /** Open one world's grid of levels, by chapter id (the `/` prompt's world names). */
+  openChapter(id: string): void {
+    const i = this.chapters.findIndex((c) => c.id === id);
+    if (i >= 0) this.openWorld(i);
+  }
+
   hide(): void {
     this.root.classList.add('hidden');
     cancelAnimationFrame(this.frame);

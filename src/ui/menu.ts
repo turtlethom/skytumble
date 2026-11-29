@@ -27,7 +27,7 @@ export class Menu {
   }
 
   private get items(): HTMLButtonElement[] {
-    return [...this.root.querySelectorAll<HTMLButtonElement>('[data-action]:not(:disabled)')];
+    return [...this.root.querySelectorAll<HTMLButtonElement>('[data-action]:not(:disabled):not([hidden])')];
   }
 
   /** Opens where it was left, or else on the suggested entry, or else the first. */

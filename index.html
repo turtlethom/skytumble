@@ -119,6 +119,14 @@
     <!-- The Tutorial's running commentary; see levels/lessons.ts. -->
     <div id="prompt" class="prompt card hidden" role="status"></div>
 
+    <!-- Dev mode's corner, under the score: the level's numbers and the next five moves (main.ts renderDev). -->
+    <div id="dev" class="dev card hidden" aria-live="polite"></div>
+    <!-- The / prompt: a level id, a world, a screen, a level action or a phrase (src/ui/commands.ts). -->
+    <div id="cmd" class="cmd card hidden" role="dialog" aria-label="Type a level, a world or a command">
+      <div class="cmd-line"><span class="cmd-slash">/</span><span id="cmd-text"></span><span class="cmd-caret"></span></div>
+      <p id="cmd-note" class="cmd-note"></p>
+    </div>
+
     <div id="toast" class="toast"></div>
     <div id="loading" class="loading">Building islands…</div>
 

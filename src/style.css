@@ -591,6 +591,107 @@ kbd {
   }
 }
 
+/* ---- Dev mode and the / prompt (DESIGN.md *Dev mode*) ------------------ */
+
+.menu-list button[hidden] {
+  display: none;
+}
+
+/* Under the score: the level's numbers, then the next five moves as the keys that make them now. */
+.dev {
+  position: fixed;
+  z-index: 5;
+  top: 96px;
+  right: 20px;
+  max-width: 380px;
+  padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  text-align: right;
+  pointer-events: none;
+}
+
+.dev-status {
+  color: var(--ink-soft);
+}
+
+.dev-status.off {
+  color: #b5562a;
+  font-weight: 700;
+}
+
+.dev-moves {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+.dev-moves small {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
+
+body.at-menu .dev,
+body.panel-open .dev,
+.dev.hidden,
+.cmd.hidden {
+  display: none;
+}
+
+/* Above the key help, over every screen. */
+.cmd {
+  position: fixed;
+  z-index: 40;
+  right: 20px;
+  bottom: 72px;
+  width: min(380px, calc(100vw - 40px));
+  padding: 10px 14px;
+  color: var(--ink);
+}
+
+.cmd-line {
+  display: flex;
+  align-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.cmd-slash {
+  margin-right: 6px;
+  color: var(--ink-soft);
+}
+
+.cmd-caret {
+  width: 2px;
+  height: 1.1em;
+  margin-left: 1px;
+  background: var(--ink);
+  animation: cmd-blink 1s steps(1) infinite;
+}
+
+@keyframes cmd-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.cmd-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.cmd-note:empty {
+  display: none;
+}
+
 /* ---- Overlays --------------------------------------------------------- */
 
 /* The Tutorial speaks here as you play. */

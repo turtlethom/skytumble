@@ -1,6 +1,7 @@
 // Each handmade level's optimal solution as marked arrow keys; used by directions.ts and the tests.
 import { initialState, play } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
+import { stepMarks } from '../../src/game/marks';
 import { Dir, Level } from '../../src/game/types';
 import { HANDMADE } from '../../src/levels';
 
@@ -26,18 +27,7 @@ export function directions(level: Level): string[] {
     swapped = false;
     const r = play(level, state, dir);
     state = r.state;
-    const kinds = new Set(r.motions.map((m) => m.kind));
-    marked.push(
-      arrow +
-      (kinds.has('ride') ? '≈' : '') +
-      (kinds.has('fly') ? '✈' : '') +
-      (r.nudged ? '◼' : '') +
-      (r.toggled || r.pressed.length ? '●' : '') +
-      (kinds.has('flip') ? '⇄' : '') +
-      (r.split ? '✂' : '') +
-      (r.splitRide || r.idleRide ? '≈' : '') +
-      (r.outcome === 'win' ? '✔' : ''),
-    );
+    marked.push(arrow + stepMarks(r));
   }
   const lines: string[] = [];
   for (let i = 0; i < marked.length; i += 5) {

@@ -1,7 +1,7 @@
 import './style.css';
 import { randomSeed } from './game/rng';
 import { initialState, rollPaint, step, swap } from './game/rules';
-import { solve } from './game/solver';
+import { Solution, reachStats, solve } from './game/solver';
 import { Played, darkRewind, lightingAt } from './game/lights';
 import { Block, DIRS, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
 import { CAMPAIGN, LABS, TUTORIAL, chapterOf, findLevel, lessonUnlocked, nextOnTrack, prevOnTrack, trackOf } from './levels';
@@ -13,12 +13,15 @@ import { hollowSheet, lagoonSheet, splatterSheet, tileSheet, toySampleFloor, wal
 import { NEUTRAL, THEMES, Theme, themeForLevel } from './render/themes';
 import { World } from './render/world';
 import { ChapterArrival } from './ui/arrival';
+import { Command, PHRASES, parseCommand, promptHelp } from './ui/commands';
+import { AheadMove, Route, aheadOf, routeOf } from './ui/dev';
 import { FrameReadout } from './ui/fps';
 import { esc } from './ui/html';
 import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
 import { loadProgress, resetProgress, saveProgress, starsFor } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
+import { normalizePhrase, phraseHash } from './ui/phrase';
 import type { GenerateRequest, GenerateResponse } from './worker';
 
 type Mode = { kind: 'menu' } | { kind: 'gen'; tier: Tier; seed: string } | { kind: 'hand'; id: string };
@@ -151,6 +154,18 @@ class Game {
   private animating: Promise<unknown> = Promise.resolve();
   /** A theme forced from the URL, to preview it on any level. */
   private themeOverride: Theme | null = null;
+  /**
+   * Dev mode (DESIGN.md *Dev mode*): the next moves in the corner, the level's numbers, and the Labs on
+   * the main menu. A phrase typed at the `/` prompt toggles it; `?dev` in the URL turns it on.
+   */
+  private dev = false;
+  /** The `/` prompt's text while it's open; null when closed. */
+  private promptText: string | null = null;
+  /** Dev mode's stored solution for the level being played, and solves from states off it. */
+  private devFor: { level: Level; sol: Solution; route: Route; solved: Map<number, Solution | null> } | null = null;
+  /** Reachable states and dead ends per level, worked out once a level is shown in dev mode. */
+  private devStats = new Map<Level, { states: number; dead: number; truncated: boolean }>();
+  private devStatsTimer = 0;
 
   constructor() {
     this.mode = modeFromUrl();
@@ -176,6 +191,7 @@ class Game {
     const params = new URLSearchParams(location.search);
     this.themeOverride = THEMES[params.get('theme') ?? params.get('sheet') ?? ''] ?? null;
     if (params.has('fps')) this.readout.toggle();
+    this.setDev(params.has('dev'), false);
     // Turn the slide preview on for this visit only, without saving it (for screenshots).
     if (params.has('slides')) this.prefs.slidePreview = true;
     // For approving a theme's readability without relying on color.
@@ -234,7 +250,9 @@ class Game {
     this.showPrompt('');
     document.body.classList.toggle('at-menu', mode.kind === 'menu');
     this.renderChrome();
-    history.replaceState(null, '', modeToQuery(mode));
+    history.replaceState(null, '', this.query());
+    this.closePrompt();
+    this.renderDev();
 
     if (mode.kind === 'menu') {
       this.level = null;
@@ -283,6 +301,7 @@ class Game {
     this.status = 'playing';
     this.updatePreviews();
     this.updatePrompt();
+    this.renderDev();
     this.drainQueue();
   }
 
@@ -411,6 +430,7 @@ class Game {
     this.world.swapCubes(this.state);
     this.updatePreviews();
     this.refreshLights();
+    this.renderDev();
   }
 
   private async playMove(level: Level, dir: Dir): Promise<void> {
@@ -424,6 +444,7 @@ class Game {
       if (scene !== this.scene) return;
       this.status = 'playing';
       this.updatePrompt(from, result);
+      this.renderDev();
       this.drainQueue();
       return;
     }
@@ -456,6 +477,7 @@ class Game {
       $('fell-detail').innerHTML = id ? keysIn(lessonPrompt(id, { level, state: result.state, before: from, last: result, moves: this.moves })) : keep !== null ? DARK_FELL_DETAIL : FELL_DETAIL;
       this.showPrompt('');
       $('fell').classList.remove('hidden');
+      this.renderDev();
       return;
     }
     if (result.outcome === 'win') {
@@ -466,11 +488,13 @@ class Game {
       this.status = 'won';
       this.showPrompt('');
       this.recordWin();
+      this.renderDev();
       return;
     }
     this.status = 'playing';
     this.updatePreviews();
     this.updatePrompt(from, result);
+    this.renderDev();
     this.drainQueue();
   }
 
@@ -628,6 +652,7 @@ class Game {
     this.hideModals();
     this.updatePrompt();
     this.renderChrome();
+    this.renderDev();
   }
 
   private restart(): void {
@@ -644,6 +669,7 @@ class Game {
     this.hideModals();
     this.updatePrompt();
     this.renderChrome();
+    this.renderDev();
   }
 
   private recordWin(): void {
@@ -786,6 +812,158 @@ class Game {
     this.panels = [];
     this.syncPanelsOpen();
     this.hideToast();
+  }
+
+  // -------------------------------------------------------------------------
+  // The `/` prompt and dev mode (DESIGN.md *Dev mode*).
+
+  /** This mode's URL, keeping `dev` while dev mode is on (so a reload keeps it). */
+  private query(): string {
+    const base = modeToQuery(this.mode);
+    return this.dev ? `${base}${base.includes('?') ? '&' : '?'}dev` : base;
+  }
+
+  private setDev(on: boolean, announce = true): void {
+    this.dev = on;
+    document.body.classList.toggle('dev', on);
+    // The Labs are rule prototypes: on the main menu only in dev mode (their links still work).
+    $('main-menu').querySelector<HTMLButtonElement>('[data-action=labs]')!.hidden = !on;
+    if (announce) {
+      history.replaceState(null, '', this.query());
+      this.toast(on ? 'Dev mode on' : 'Dev mode off');
+    }
+    this.renderDev();
+  }
+
+  /** A key for the prompt: `/` opens it; while open, it takes every key. Returns whether it used the key. */
+  private promptKey(e: KeyboardEvent): boolean {
+    if (this.promptText === null) {
+      if (e.key !== '/' || e.repeat) return false;
+      this.promptText = '';
+      $('cmd-note').textContent = '';
+      this.world.setPeek(false);
+      this.renderPrompt();
+      return true;
+    }
+    if (e.code === 'Escape') this.closePrompt();
+    else if (e.code === 'Enter' || e.code === 'NumpadEnter') void this.submitPrompt();
+    else if (e.code === 'Backspace') this.promptText = this.promptText.slice(0, -1);
+    else if (e.key.length === 1 && this.promptText.length < 60) this.promptText += e.key;
+    this.renderPrompt();
+    return true;
+  }
+
+  private renderPrompt(): void {
+    $('cmd').classList.toggle('hidden', this.promptText === null);
+    $('cmd-text').textContent = this.promptText ?? '';
+  }
+
+  private closePrompt(): void {
+    this.promptText = null;
+    this.renderPrompt();
+  }
+
+  private async submitPrompt(): Promise<void> {
+    const typed = this.promptText ?? '';
+    if (!normalizePhrase(typed)) return this.closePrompt();
+    const cmd = parseCommand(typed, this.dev);
+    if (cmd.kind === 'phrase') {
+      const hash = await phraseHash(cmd.text);
+      if (hash && PHRASES[hash] === 'dev') {
+        this.closePrompt();
+        this.setDev(!this.dev);
+        return;
+      }
+      return this.promptNote(promptHelp(this.dev));
+    }
+    if (cmd.kind === 'action' && this.mode.kind === 'menu') return this.promptNote(`Open a level first, then type ${cmd.action}.`);
+    this.closePrompt();
+    this.runCommand(cmd);
+  }
+
+  /** Keep the prompt open, emptied, with a note under it. */
+  private promptNote(note: string): void {
+    if (this.promptText === null) return;
+    this.promptText = '';
+    $('cmd-note').textContent = note;
+    this.renderPrompt();
+  }
+
+  private runCommand(cmd: Command): void {
+    // A screen already on top just shows again.
+    const show = (panel: Panel) => (this.topPanel === panel ? panel.show() : this.open(panel));
+    if (cmd.kind === 'level') this.load({ kind: 'hand', id: cmd.id });
+    else if (cmd.kind === 'world') {
+      show(cmd.labs ? this.labsPanel : this.mapPanel);
+      (cmd.labs ? this.labs : this.map).openChapter(cmd.chapter);
+    } else if (cmd.kind === 'action') {
+      if (cmd.action === 'restart') this.restart();
+      else if (cmd.action === 'next') this.nextLevel();
+      else this.previousLevel();
+    } else if (cmd.kind === 'screen') {
+      if (cmd.screen === 'map') show(this.mapPanel);
+      else if (cmd.screen === 'labs') show(this.labsPanel);
+      else if (cmd.screen === 'settings') this.topPanel !== this.settings && this.openSettings();
+      else if (cmd.screen === 'tutorial') this.topPanel !== this.lessons && this.openLessons();
+      else if (cmd.screen === 'menu') this.load({ kind: 'menu' });
+      else if (this.topPanel !== this.howToPanel) {
+        // How To Play takes over the world, so it opens from the main menu, as its button does.
+        if (this.mode.kind !== 'menu') this.load({ kind: 'menu' });
+        this.open(this.howToPanel);
+      }
+    }
+  }
+
+  /** Dev mode's corner: the level's numbers, and the next five moves from where the block is. */
+  private renderDev(): void {
+    const el = $('dev');
+    const level = this.level;
+    const shown = this.dev && this.mode.kind !== 'menu' && !!level && (this.status === 'playing' || this.status === 'fallen' || this.status === 'won');
+    el.classList.toggle('hidden', !shown);
+    if (!shown || !level) return;
+    if (this.devFor?.level !== level) {
+      const sol = solve(level);
+      if (!sol) return el.classList.add('hidden');
+      this.devFor = { level, sol, route: routeOf(level, sol), solved: new Map() };
+    }
+    const { sol, route, solved } = this.devFor;
+    const id = this.mode.kind === 'hand' ? this.mode.id : this.mode.kind === 'gen' ? `seed ${this.mode.seed}` : '';
+    const stats = this.devStats.get(level);
+    if (!stats) {
+      // Counting dead ends explores the whole level: after the board is up, not before.
+      window.clearTimeout(this.devStatsTimer);
+      this.devStatsTimer = window.setTimeout(() => {
+        if (!this.devStats.has(level)) this.devStats.set(level, reachStats(level));
+        if (this.level === level) this.renderDev();
+      }, 60);
+    }
+    const dead = stats ? `${stats.dead}/${stats.states}${stats.truncated ? '+' : ''}` : '…';
+    const lines = [`<div class="dev-head"><b>${esc(id)}</b> · par ${this.par} · states ${sol.explored} · dead ends ${dead}</div>`];
+    if (this.status === 'won') lines.push(`<div class="dev-status">solved in ${this.moves} (par ${this.par})</div>`);
+    else {
+      const history = this.history.map((h) => h.state);
+      const ahead = aheadOf(level, route, this.state, history, this.moves, this.par, this.status === 'fallen', solved);
+      if (ahead.kind === 'stranded') {
+        const way = ahead.undo === undefined ? 'restart' : `undo ${ahead.undo}`;
+        lines.push(`<div class="dev-status off">no way on: ${way}</div>`);
+      } else {
+        const over = ahead.over > 0 ? `+${ahead.over} over par` : ahead.kind === 'yours' ? 'still par' : '';
+        const label = ahead.kind === 'stored' ? `solution${over ? ` · ${over}` : ''}` : `your route · ${over}`;
+        const from = this.moves + 1;
+        const to = this.moves + ahead.moves.length;
+        const arrows = ahead.moves.map((m) => this.devArrow(m)).join(' ');
+        lines.push(`<div class="dev-status${ahead.kind === 'yours' ? ' off' : ''}">${label}</div>`, `<div class="dev-moves"><small>${from}–${to}</small> ${arrows}</div>`);
+      }
+    }
+    el.innerHTML = lines.join('');
+  }
+
+  /** A move as the arrow key that makes it now, at the current camera turn. */
+  private devArrow(m: AheadMove): string {
+    const screen = [0, 1, 2, 3].find((k) => this.world.gridDirForScreen(k) === m.dir) ?? 0;
+    // A move on the other floor than the one in view: seen from there, ↑ and ↓ swap.
+    const flipped = m.layer !== (this.state.layer ?? 0) && (screen === 0 || screen === 2);
+    return (m.swap ? '↹' : '') + '↑→↓←'[flipped ? 2 - screen : screen] + m.marks;
   }
 
   // -------------------------------------------------------------------------
@@ -946,10 +1124,10 @@ class Game {
 
   private async copyLink(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(location.href);
+      await navigator.clipboard.writeText(shareUrl());
       this.toast('Link copied: send it to a friend!');
     } catch {
-      this.toast(location.href, 5000);
+      this.toast(shareUrl(), 5000);
     }
   }
 
@@ -980,7 +1158,18 @@ class Game {
     window.addEventListener('blur', () => this.world.setPeek(false));
 
     window.addEventListener('keydown', (e) => {
+      // Ctrl+C closes the prompt too, as Esc does (the user, 2026-11-29).
+      if (this.promptText !== null && e.ctrlKey && e.code === 'KeyC') {
+        e.preventDefault();
+        this.closePrompt();
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // The `/` prompt takes every key while it's open, so WASD types instead of rolling.
+      if (this.promptKey(e)) {
+        e.preventDefault();
+        return;
+      }
       if (this.arrival.active) {
         e.preventDefault();
         if (!e.repeat) this.arrival.dismiss();
@@ -1018,9 +1207,11 @@ class Game {
       switch (e.code) {
         case 'KeyQ':
           this.world.rotateCamera(-1);
+          this.renderDev();
           break;
         case 'KeyE':
           this.world.rotateCamera(1);
+          this.renderDev();
           break;
         case 'KeyZ':
           this.undo();
@@ -1048,7 +1239,7 @@ class Game {
 
 function modeFromUrl(): Mode {
   const params = new URLSearchParams(location.search);
-  if (!location.search) return { kind: 'menu' };
+  if (![...params.keys()].some((k) => k !== 'dev')) return { kind: 'menu' };
   const id = params.get('level');
   if (id && findLevel(id)) return { kind: 'hand', id };
   // Links from v1 numbered the reference levels, which are now the tutorial chapter.
@@ -1065,6 +1256,13 @@ function modeFromUrl(): Mode {
 function modeToQuery(mode: Mode): string {
   if (mode.kind === 'menu') return location.pathname;
   return mode.kind === 'hand' ? `?level=${mode.id}` : `?tier=${mode.tier}&seed=${encodeURIComponent(mode.seed)}`;
+}
+
+/** This page's link without `dev`, for sending to a friend. */
+function shareUrl(): string {
+  const url = new URL(location.href);
+  url.search = url.search.replace(/[?&]dev(=[^&]*)?(?=&|$)/, '').replace(/^&/, '?');
+  return url.toString();
 }
 
 /** A mechanic's entry in How To Play. */

@@ -23,6 +23,7 @@
     "make": "vite-node scripts/design/make.ts",
     "ease": "vite-node scripts/design/ease.ts",
     "directions": "vite-node scripts/design/directions.ts",
+    "devhash": "vite-node scripts/devhash.ts",
     "verify": "scripts/design/verify.sh"
   },
   "dependencies": {

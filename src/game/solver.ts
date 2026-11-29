@@ -101,3 +101,45 @@ export function solve(level: Level, from: State = initialState(level), allow?: (
   }
   return null;
 }
+
+/**
+ * Every state the block can reach from the start, and how many of them are dead ends: reachable but
+ * never winnable without undo (the numbers `analyze` prints, for dev mode's corner). Stops at `limit`.
+ */
+export function reachStats(level: Level, limit = 200_000): { states: number; dead: number; truncated: boolean } {
+  const splits = level.tiles.includes(Tile.Splitter);
+  const paints = hasPaint(level);
+  const key = (s: State) => stateKey(level, s, splits, paints);
+  const start = initialState(level);
+  const seen = new Set<number>([key(start)]);
+  const preds = new Map<number, number[]>();
+  const winners: number[] = [];
+  const queue: State[] = [start];
+  let truncated = false;
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head];
+    const curKey = key(cur);
+    for (const { result: r } of successors(level, cur)) {
+      if (r.outcome === 'fall' || r.outcome === 'bump') continue;
+      if (r.outcome === 'win') {
+        winners.push(curKey);
+        continue;
+      }
+      const k = key(r.state);
+      let from = preds.get(k);
+      if (!from) preds.set(k, (from = []));
+      from.push(curKey);
+      if (seen.has(k)) continue;
+      if (seen.size >= limit) {
+        truncated = true;
+        continue;
+      }
+      seen.add(k);
+      queue.push(r.state);
+    }
+  }
+  const canWin = new Set(winners);
+  const back = [...canWin];
+  while (back.length) for (const p of preds.get(back.pop()!) ?? []) if (!canWin.has(p)) canWin.add(p), back.push(p);
+  return { states: seen.size, dead: seen.size - canWin.size, truncated };
+}

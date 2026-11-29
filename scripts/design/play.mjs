@@ -18,6 +18,7 @@
 // either, waiting RUSH_MS (60) instead (MOVES='RRD!z': an undo mid-fade; RUSH_MS=400 'L!L!LrR': arrows
 // during a fall, then Restart and one move);
 // p and n are Previous and Next, for what carries over between levels in one page (MOVES='pnRR').
+// {text} types text at the / prompt, then Enter (MOVES='{frost}': a world, a level id, a phrase).
 // FRAMERATE=1 skips playing: on the first level it reports how often the scene draws after a key, idle,
 // and after a minute alone (it should draw nothing then), then once a key wakes it.
 // Uses CHROME (path to a Chrome/Chromium binary) or Playwright's cached Chromium. Talks to Chrome over
@@ -250,7 +251,8 @@ if (process.env.FRAMERATE === '1') {
 } else
 for (const [id, solved] of Object.entries(solutions)) {
   const letters = { U: 'up', D: 'down', L: 'left', R: 'right', T: 'swap', z: 'KeyZ', h: 'KeyH', p: 'KeyP', n: 'KeyN', r: 'KeyR', '!': 'rush' };
-  const moves = process.env.MOVES ? [...process.env.MOVES].map((c) => letters[c]) : solved;
+  // {text} types text at the / prompt and presses Enter (MOVES='{cay-03}R').
+  const moves = process.env.MOVES ? process.env.MOVES.match(/\{[^}]*\}|./gu).map((c) => (c.startsWith('{') ? c : letters[c])) : solved;
   await send('Page.navigate', { url: `${base}/?level=${id}${process.env.QUERY ? `&${process.env.QUERY}` : ''}` });
   // A fresh load shows the chapter title, then the island rises. On a slow load the title comes late,
   // so wait for it to appear before waiting for it to go: any key sent during it would only skip it.
@@ -274,6 +276,17 @@ for (const [id, solved] of Object.entries(solutions)) {
     }
     if (!rush) await idle();
     rush = false;
+    // Typing at the / prompt, from MOVES: each character as its key, then Enter.
+    if (m.startsWith('{')) {
+      const type = (k, code) => evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, code: ${JSON.stringify(code)} }))`);
+      await type('/', 'Slash');
+      for (const ch of m.slice(1, -1)) await type(ch, '');
+      if (process.env.STEPS === '1') await shot(`${id}-${String(i + 1).padStart(2, '0')}-typed`);
+      await type('Enter', 'Enter');
+      await sleep(2500);
+      if (process.env.STEPS === '1') await shot(`${id}-${String(i + 1).padStart(2, '0')}`);
+      continue;
+    }
     // Undo and the Hint key, from MOVES.
     if (m.startsWith('Key')) {
       await key(m);
@@ -323,7 +336,7 @@ for (const [id, solved] of Object.entries(solutions)) {
   await shot(`${id}-end`);
   const won = !(await evalJs("document.getElementById('win').classList.contains('hidden')"));
   const count = await evalJs("document.getElementById('moves').textContent");
-  const par = moves.filter((m) => m !== 'swap').length;
+  const par = moves.filter((m) => m !== 'swap' && !m.startsWith('{')).length;
   console.log(`${id.padEnd(12)} ${won ? 'WON' : 'NOT WON'}  ${count} moves / par ${par}`);
   if (!won) failed++;
 }
