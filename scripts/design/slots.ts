@@ -2,7 +2,7 @@
 import { blockCells, initialState, play } from '../../src/game/rules';
 import { reachStats, solve } from '../../src/game/solver';
 import { Level, Tile } from '../../src/game/types';
-import { heldFloor, parOf, wallColors, waterUses } from './checks';
+import { archPars, heldFloor, parOf, wallColors, waterUses } from './checks';
 import { build, parseBlock } from './block';
 
 export interface Slot {
@@ -204,6 +204,8 @@ export interface Result {
   /** Par without stones / with held switches as floor (null unsolvable); undefined when there are none. */
   noStones?: number | null;
   heldFloor?: number | null;
+  /** Each arch made plain water on its own: its cell and the par then (undefined: not checked). */
+  archPars?: { at: string; par: number | null }[];
   moves: string;
 }
 
@@ -250,6 +252,7 @@ export function check(t: Template, k: number, limit: number, lo: number, hi: num
   if (level.stones?.length) r.noStones = parOf({ ...level, stones: [] });
   const hf = heldFloor(level);
   if (hf) r.heldFloor = parOf(hf);
+  if (want.some((w) => w.startsWith('arches'))) r.archPars = archPars(level).map((a) => ({ at: `${a.x},${a.y}`, par: a.par }));
   if (!wanted(r, want)) return null;
   const rs = reachStats(level, limit);
   r.states = rs.states;
@@ -278,7 +281,10 @@ export function wanted(r: Result, want: string[]): boolean {
     if (w === 'brace') return r.wet.includes('brace');
     if (w === 'under-arch') return r.wet.includes('under arch');
     if (w === 'arch-hold') return r.wet.includes('arch hold');
-    throw new Error(`unknown WANT '${w}' (walls, stones, held, block-holds, stone-holds, both-hold, round, nudges:N, lodges, water-nudge, brace, under-arch, arch-hold)`);
+    // arches: each arch, made plain water, changes par; arches:N: makes it unsolvable or N moves longer.
+    if (w === 'arches') return !!r.archPars?.length && r.archPars.every((a) => a.par !== r.par);
+    if (w.startsWith('arches:')) return !!r.archPars?.length && r.archPars.every((a) => a.par === null || a.par >= r.par + Number(w.slice(7)));
+    throw new Error(`unknown WANT '${w}' (walls, stones, held, block-holds, stone-holds, both-hold, round, nudges:N, lodges, water-nudge, brace, under-arch, arch-hold, arches, arches:N)`);
   });
 }
 
@@ -287,6 +293,7 @@ export function summary(r: Result, alike = 0): string {
   const need = [
     r.noStones !== undefined ? `stones ${r.noStones === r.par ? 'NOT needed' : 'needed'}` : '',
     r.heldFloor !== undefined ? `held ${r.heldFloor === r.par ? 'NOT needed' : 'needed'}` : '',
+    r.archPars ? `arches→water ${r.archPars.map((a) => `${a.at} ${a.par ?? 'unsolvable'}`).join(' · ')}` : '',
   ].filter(Boolean);
   return [
     `${r.name}${alike ? `  (+${alike} alike)` : ''}`,

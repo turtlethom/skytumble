@@ -52,7 +52,7 @@ prefix (`wind-`) for a whole chapter, so playtest notes can be acted on directly
 ```
 npm run -s analyze -- <file|id>...        # templates read as all-open; par, states, dead ends, pad/ice uses, untouched tiles (*)
                                           #   and special pieces the solution never touches (UNUSED);
-                                          #   held→floor par: what keeping a hand on held switches costs; `water nudge` and `brace` (stood up held on the water), `under arch` and `arch hold` in uses; arches→water par;
+                                          #   held→floor par: what keeping a hand on held switches costs; `water nudge` and `brace` (stood up held on the water), `under arch` and `arch hold` in uses; arches→water par (and each arch alone);
                                           #   backstop→off par: par if an idle cube may never hold a belt's push;
                                           #   unsolvable → diagnosis. TRACE=1 moves · DIAG=1 diagnosis
                                           #   always · BLOCK=1 print as a design block (copy to a draft)
@@ -88,7 +88,7 @@ WANT=walls,stones,both-hold npm run -s sweep -- <template> 20-45 [out]
                                           #   4,2 8,3 none else #` (one of these cells), `!flowat <name> 9,1 > >H`
                                           #   (a water tile's flow; `!flow` covers the rest). Filters: walls (every
                                           #   color moves), stones / held (needed), block-holds, stone-holds,
-                                          #   both-hold, round (a stone holds two switches), nudges:N, lodges, water-nudge, brace, under-arch, arch-hold. Prints
+                                          #   both-hold, round (a stone holds two switches), nudges:N, lodges, water-nudge, brace, under-arch, arch-hold, arches (each arch made water changes par; arches:N unsolvable or N longer). Prints
                                           #   par, states, who holds each held switch (`O@4,3 b1 s7`), alike
                                           #   layouts collapsed; TOP, RANK=states|par|dense, JOBS, LIMIT, MAX
 npm run -s lint -- <file|id>...           # before solving: switches in reading order with colors,

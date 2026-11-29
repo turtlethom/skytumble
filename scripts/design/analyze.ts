@@ -12,7 +12,7 @@ import { Tile } from '../../src/game/types';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
-import { backstops, heldFloor, noBackstopPar, levelColors, lightReport, lightText, waterUses } from './checks';
+import { archPars, backstops, heldFloor, noBackstopPar, levelColors, lightReport, lightText, waterUses } from './checks';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -101,7 +101,9 @@ for (const arg of process.argv.slice(2)) {
     const unstoned = level.stones?.length ? solve(build(rows.map((l) => l.replace(/B/g, '#')), switches, on, level.startShape ?? 2, undefined, [], [], parseFlows(formatFlows(level)))) : undefined;
     // Arches as plain water: whether they matter (an arch that only gets in the way lowers par when gone).
     const unarched = level.tiles.includes(Tile.Arch) ? solve(build(rows, switches, on, level.startShape ?? 2, undefined, [], [], parseFlows(formatFlows(level).replace(/-/g, '')))) : undefined;
-    const archText = unarched === undefined ? '' : `  arches→water par: ${unarched ? unarched.moves.length : 'unsolvable'}`;
+    const each = unarched === undefined ? [] : archPars(level);
+    const eachText = each.length > 1 ? ` (each: ${each.map((a) => `${a.x},${a.y} ${a.par ?? 'unsolvable'}`).join(' · ')})` : '';
+    const archText = unarched === undefined ? '' : `  arches→water par: ${unarched ? unarched.moves.length : 'unsolvable'}${eachText}`;
     const stoneText_ = unstoned === undefined ? '' : `  stones→floor par: ${unstoned ? unstoned.moves.length : 'unsolvable'}`;
     // Split cubes on belts: the par without a cube ever holding the other's push.
     const nb = level.tiles.includes(Tile.Splitter) && level.tiles.includes(Tile.Conveyor) ? noBackstopPar(level) : undefined;

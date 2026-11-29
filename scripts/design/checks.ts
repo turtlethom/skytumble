@@ -111,6 +111,17 @@ export const parOf = (level: Level | null): number | null => (level ? solve(leve
  * has no held switch. Bridges of a held color that a press switch also moves turn to floor as well;
  * walls of a held color stay as they start, so a level whose held switches open gates reads unsolvable.
  */
+/**
+ * Each low arch on its own made plain water (same flow): its cell and the par then (null unsolvable).
+ * An arch whose par stays the same is a shortcut at most; the level doesn't need it (Anchor's first
+ * two-lane build: the second arch saved two moves).
+ */
+export function archPars(level: Level): { x: number; y: number; par: number | null }[] {
+  return level.tiles.flatMap((t, i) =>
+    t === Tile.Arch ? [{ x: i % level.width, y: Math.floor(i / level.width), par: parOf({ ...level, tiles: level.tiles.map((u, j) => (j === i ? Tile.Water : u)) }) }] : [],
+  );
+}
+
 export function heldFloor(level: Level): Level | null {
   const layers = [level, ...(level.ceiling ? [level.ceiling] : [])];
   const held = new Set(layers.flatMap((l) => l.tiles.flatMap((t, i) => (t === Tile.HoldSwitch ? [l.groups[i]] : []))));

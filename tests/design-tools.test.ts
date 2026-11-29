@@ -5,11 +5,11 @@ import { findLevel } from '../src/levels';
 import solutions from '../SOLUTIONS.md?raw';
 import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
-import { levelColors, lightReport, waterUses } from '../scripts/design/checks';
+import { archPars, levelColors, lightReport, waterUses } from '../scripts/design/checks';
 import { build } from '../scripts/design/block';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
-import { check, layout, layoutCount, parseTemplate } from '../scripts/design/slots';
+import { check, layout, layoutCount, parseTemplate, wanted } from '../scripts/design/slots';
 import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, noBackstopPar, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
 
 const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switches, on: [], shape: 2 });
@@ -326,5 +326,22 @@ describe('arch uses', () => {
     // An arch on a current the block can never reach.
     const idle = build(['S#G...', '......', 'Y___#.'], [], [], 2, undefined, [], [], parseFlows('> >- >'));
     expect(idleSpecials(idle).join(' ')).toContain('low arch at 2,2');
+  });
+});
+
+describe('each arch needed', () => {
+  it('gives the par with each arch alone made plain water, and sweep filters on it', () => {
+    // Anchor: the first arch is the north lane's stop, the second's side the only way below the stone.
+    const level = findLevel('cay-11')!.level;
+    expect(archPars(level)).toEqual([
+      { x: 5, y: 3, par: null },
+      { x: 8, y: 4, par: null },
+    ]);
+    // An arch that is only a two-move shortcut (Anchor's first two-lane build) passes arches, fails arches:6.
+    const base = { k: 0, name: '', par: 35, states: 0, dead: 0, nudges: 0, lodged: 0, lost: 0, wet: [], holds: [], stoneSwitches: 0, wallsMoving: 0, wallsTotal: 0, moves: '' };
+    const shortcut = { ...base, archPars: [{ at: '5,3', par: null }, { at: '8,4', par: 37 }] };
+    expect(wanted(shortcut, ['arches'])).toBe(true);
+    expect(wanted(shortcut, ['arches:6'])).toBe(false);
+    expect(wanted({ ...base, archPars: [{ at: '5,3', par: 35 }] }, ['arches'])).toBe(false);
   });
 });

@@ -1682,11 +1682,11 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ## `cay-11` Anchor
 
 ```
- 1- 5  ↑ → → ↑ →
- 6-10  → → ↓ ↓ ←
-11-15  ↓ → →≈ ↓≈ →◼●
-16-20  ↓≈ ↑ → → ↓
-21-23  ↓ ↓ ↓✔
+ 1- 5  ↑ ↑≈ ↑ → ↑
+ 6-10  ← ↓ → →◼ ←
+11-15  ↓ ← ↓≈ ↓ →
+16-20  → ↑ ↑ ↑◼● ↓
+21-25  ↓ ← ↑≈ ↑ →✔
 ```
 
 ## `cay-12` Counterweight
