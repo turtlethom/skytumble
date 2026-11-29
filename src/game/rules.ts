@@ -675,11 +675,9 @@ export function heldSwitches(level: Level, state: State): { x: number; y: number
  */
 export function step(level: Level, state: State, dir: Dir): StepResult {
   const rolled = roll(state.block, dir);
-  let block = rolled;
-  let layer = state.layer ?? 0;
-  let view = layerView(level, layer);
+  const view = layerView(level, state.layer ?? 0);
   // Each half's color goes where the roll puts it; slides and pushes keep it.
-  let paint = rollPaint(state.block, state.paint, dir);
+  const paint = rollPaint(state.block, state.paint, dir);
 
   // Rolling into something: the block stays put, even over a gap. A standing block has the weight
   // to topple a hedge along the roll, which costs a move, unless something standing beyond the hedge
@@ -719,6 +717,19 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
     };
   }
 
+  return land(level, state, dir, rolled, paint);
+}
+
+/**
+ * Everything after the block reaches where its roll put it (or where it stood for a nudge from the water):
+ * slides, rides, belts, pads and flips, then what acts where it comes to rest.
+ */
+function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint, Paint] | undefined): StepResult {
+  let block = rolled;
+  let layer = state.layer ?? 0;
+  let view = layerView(level, layer);
+  let paint = start;
+  const other = state.other;
   const motions: Motion[] = [];
   const moveTo = (kind: Motion['kind'], d: Dir, to: Block) => {
     if (to.x === block.x && to.y === block.y) return;
@@ -1060,6 +1071,14 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
   // The stone's press can pull the bridge from under the block or the idle cube.
   if (!supported(view, b, bridges, hedges)) return { ...result, outcome: 'fall' };
   if (state.other && !isSolid(view, state.other.x, state.other.y, bridges, hedges)) return { ...result, outcome: 'fall', dropped: { ...state.other } };
+  // Nudged from the water (the user took Claude's pick, 2026-11-29, with `cay-13`'s pitch): once the
+  // stone is out of the way the current carries the block on, in the same move, like anything else
+  // resting wholly on flowing water.
+  if (rideDir(view, next, b)) {
+    const on = land(level, next, dir, b, state.paint);
+    const lost = [...(result.sank ?? []), ...(on.sank ?? [])];
+    return { ...on, rolled: b, toggled: state.bridges ^ on.state.bridges, pressed: [...pressed, ...on.pressed], nudged: result.nudged, ...(lost.length ? { sank: lost } : {}) };
+  }
   return result;
 }
 

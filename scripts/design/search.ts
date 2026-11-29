@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { initialState, step } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
-import { backstops, heldFloor, noBackstopPar, wallColors } from './checks';
+import { backstops, heldFloor, noBackstopPar, wallColors, waterUses } from './checks';
 import { diagnose } from './explore';
 import { build, paintOpts, parseBlock, touched } from './lib';
 
@@ -89,6 +89,7 @@ function score(rows: string[], floor = -Infinity): number {
   for (const d of sol.moves) {
     const r = step(level, st, d);
     r.pressed.forEach((c) => pressed.add(`${c.x},${c.y}`));
+    for (const u of waterUses(level, st, r)) if (!uses.includes(u)) uses.push(u);
     st = r.state;
   }
   const untouched = slots.filter(([x, y]) => rows[y][x] !== '.' && !seen.has(`${x},${y}`)).length;

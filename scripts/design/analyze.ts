@@ -12,7 +12,7 @@ import { Tile } from '../../src/game/types';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
-import { backstops, heldFloor, noBackstopPar, levelColors, lightReport, lightText } from './checks';
+import { backstops, heldFloor, noBackstopPar, levelColors, lightReport, lightText, waterUses } from './checks';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -61,6 +61,7 @@ for (const arg of process.argv.slice(2)) {
       }
       if (r.washed) splitUses.add('wash');
       if (r.nudged) splitUses.add(r.nudged.lost ? 'stone lost' : r.nudged.lodged ? 'stone lodged' : r.pressed.length ? 'stone presses' : 'nudge');
+      waterUses(level, st, r).forEach((u) => splitUses.add(u));
       // Water: rides, a ride ending on a switch or a pad, a flight into a current, a rest half on water.
       if (r.motions.some((m) => m.kind === 'ride')) splitUses.add('ride');
       const lastRide = r.motions.map((m) => m.kind).lastIndexOf('ride');

@@ -561,10 +561,16 @@ class Game {
         await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
       };
       // A ride that ends on a switch moves walls the next roll may meet, so that one still waits.
-      const quiet = !result.pressed.length && !result.sank?.length && result.state.bridges === from.bridges;
+      // Nudged from the water, the block then rides on, once the stone has got where it's going.
+      const quiet = !result.motions.length && !result.pressed.length && !result.sank?.length && result.state.bridges === from.bridges;
       const riding = await this.world.nudge(from.block, result.nudged, dir, quiet ? () => void effects() : undefined);
       if (scene !== this.scene) return;
       if (riding && !quiet) await this.world.stoneArrival();
+      for (const [i, motion] of result.motions.entries()) {
+        await this.world.move(motion);
+        if (scene !== this.scene) return;
+        await Promise.all((result.held ?? []).filter((h) => h.after === i + 1).map((h) => this.world.hold(motion.to, h)));
+      }
       if (!riding || !quiet) await effects();
       return;
     }

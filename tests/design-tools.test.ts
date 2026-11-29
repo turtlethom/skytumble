@@ -5,7 +5,10 @@ import { findLevel } from '../src/levels';
 import solutions from '../SOLUTIONS.md?raw';
 import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
-import { levelColors, lightReport } from '../scripts/design/checks';
+import { levelColors, lightReport, waterUses } from '../scripts/design/checks';
+import { build } from '../scripts/design/block';
+import { parseFlows } from '../src/game/ascii';
+import { initialState, play } from '../src/game/rules';
 import { check, layout, layoutCount, parseTemplate } from '../scripts/design/slots';
 import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, noBackstopPar, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
 
@@ -288,5 +291,21 @@ describe('design tools', () => {
     const stacked = toLevel(draft(['S#+#O#G', '-------', '..#.O.#']));
     expect(floorOverlaps(stacked).join(' ')).toContain('1 cells have pieces on both floors (4,0)');
     expect(floorOverlaps(toLevel(draft(['S#+#O#G', '-------', '..#..O#'])))).toEqual([]);
+  });
+});
+
+describe('water uses', () => {
+  it('names a stone nudged from the water and a block that stood up held on it', () => {
+    // Into the river lying, held at the gate; roll back to stand, held again; nudge the stone onto the switch.
+    const level = build(['.....O......', 'S####B......', 'Y_______###G'], [], [], 2, undefined, [], [], parseFlows('> > > > > >H >'));
+    const sol = solve(level)!;
+    let s = initialState(level);
+    const uses = new Set<string>();
+    for (const m of sol.steps) {
+      const r = play(level, s, m);
+      waterUses(level, s, r).forEach((u) => uses.add(u));
+      s = r.state;
+    }
+    expect([...uses].sort()).toEqual(['brace', 'water nudge']);
   });
 });

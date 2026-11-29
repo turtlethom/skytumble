@@ -2,7 +2,7 @@
 import { blockCells, initialState, play } from '../../src/game/rules';
 import { reachStats, solve } from '../../src/game/solver';
 import { Level, Tile } from '../../src/game/types';
-import { heldFloor, parOf, wallColors } from './checks';
+import { heldFloor, parOf, wallColors, waterUses } from './checks';
 import { build, parseBlock } from './block';
 
 export interface Slot {
@@ -147,14 +147,16 @@ export interface Holds {
 }
 
 /** Who rests on each held switch, move by move, along a solution: the block, a stone, the idle cube. */
-export function holders(level: Level, steps: Parameters<typeof play>[2][]): { holds: Holds[]; nudges: number; lodged: number; lost: number } {
+export function holders(level: Level, steps: Parameters<typeof play>[2][]): { holds: Holds[]; nudges: number; lodged: number; lost: number; wet: string[] } {
   const w = level.width;
   const cells = level.tiles.flatMap((t, i) => (t === Tile.HoldSwitch ? [i] : []));
   const holds = cells.map((i) => ({ at: `${i % w},${Math.floor(i / w)}`, block: 0, stone: 0, idle: 0 }));
   let s = initialState(level);
   let [nudges, lodged, lost] = [0, 0, 0];
+  const wet = new Set<string>();
   for (const m of steps) {
     const r = play(level, s, m);
+    waterUses(level, s, r).forEach((u) => wet.add(u));
     s = r.state;
     if (r.nudged) nudges++;
     if (r.nudged?.lodged) lodged++;
@@ -166,7 +168,7 @@ export function holders(level: Level, steps: Parameters<typeof play>[2][]): { ho
       if (s.other && s.other.y * w + s.other.x === c) holds[j].idle++;
     });
   }
-  return { holds, nudges, lodged, lost };
+  return { holds, nudges, lodged, lost, wet: [...wet] };
 }
 
 /** Distinct held switches a stone rested on along the solution (2 or more: the stone made a trip). */
@@ -191,6 +193,8 @@ export interface Result {
   /** Stones the solution lodges in the water (floor from then on), and loses over an edge. */
   lodged: number;
   lost: number;
+  /** Water moves only holding allows: `water nudge`, `brace` (see waterUses). */
+  wet: string[];
   holds: Holds[];
   /** Distinct held switches a stone rested on. */
   stoneSwitches: number;
@@ -222,7 +226,7 @@ export function check(t: Template, k: number, limit: number, lo: number, hi: num
   if (!sol || sol.moves.length < lo || sol.moves.length > hi) return null;
   const par = sol.moves.length;
   if (tally) tally.solvable++;
-  const { holds, nudges, lodged, lost } = holders(level, sol.steps);
+  const { holds, nudges, lodged, lost, wet } = holders(level, sol.steps);
   const r: Result = {
     k,
     name: lay.name,
@@ -232,6 +236,7 @@ export function check(t: Template, k: number, limit: number, lo: number, hi: num
     nudges,
     lodged,
     lost,
+    wet,
     holds,
     stoneSwitches: stoneSwitches(level, sol.steps),
     wallsMoving: 0,
@@ -253,7 +258,7 @@ export function check(t: Template, k: number, limit: number, lo: number, hi: num
 }
 
 /** Filters that need only the solution's replay, checked before the costlier ones. */
-const CHEAP = ['block-holds', 'stone-holds', 'both-hold', 'round', 'nudges:', 'lodges'];
+const CHEAP = ['block-holds', 'stone-holds', 'both-hold', 'round', 'nudges:', 'lodges', 'water-nudge', 'brace'];
 
 /** Whether a result passes every WANT filter. */
 export function wanted(r: Result, want: string[]): boolean {
@@ -269,7 +274,9 @@ export function wanted(r: Result, want: string[]): boolean {
     if (w === 'round') return r.stoneSwitches >= 2;
     if (w.startsWith('nudges:')) return r.nudges >= Number(w.slice(7));
     if (w === 'lodges') return r.lodged > 0;
-    throw new Error(`unknown WANT '${w}' (walls, stones, held, block-holds, stone-holds, both-hold, round, nudges:N, lodges)`);
+    if (w === 'water-nudge') return r.wet.includes('water nudge');
+    if (w === 'brace') return r.wet.includes('brace');
+    throw new Error(`unknown WANT '${w}' (walls, stones, held, block-holds, stone-holds, both-hold, round, nudges:N, lodges, water-nudge, brace)`);
   });
 }
 
@@ -281,7 +288,7 @@ export function summary(r: Result, alike = 0): string {
   ].filter(Boolean);
   return [
     `${r.name}${alike ? `  (+${alike} alike)` : ''}`,
-    `   par ${r.par}  states ${r.states}  dead ends ${r.dead}  nudges ${r.nudges}${r.lodged ? `  lodged ${r.lodged}` : ''}${r.lost ? `  lost ${r.lost}` : ''}  walls ${r.wallsMoving}/${r.wallsTotal} move${need.length ? `  ${need.join(', ')}` : ''}`,
+    `   par ${r.par}  states ${r.states}  dead ends ${r.dead}  nudges ${r.nudges}${r.lodged ? `  lodged ${r.lodged}` : ''}${r.lost ? `  lost ${r.lost}` : ''}${r.wet?.length ? `  ${r.wet.join(', ')}` : ''}  walls ${r.wallsMoving}/${r.wallsTotal} move${need.length ? `  ${need.join(', ')}` : ''}`,
     ...(holds ? [`   holds: ${holds}`] : []),
     `   moves: ${r.moves}`,
   ].join('\n');

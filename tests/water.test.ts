@@ -79,6 +79,18 @@ describe('water currents', () => {
     expect(step(level, lodged, 'right').state.block).toEqual({ x: 3, y: 0, o: 'X' });
   });
 
+  it('carry the block on after it nudges a stone from the water (2026-11-29)', () => {
+    // Standing on the water at (2,1), held by the stone on the bank at (3,1): the nudge moves it to (4,1),
+    // and the current carries the block onto the tile it left.
+    const level = lv(['S.....', 'Y__B##'], '> >');
+    const r = step(level, { ...initialState(level), block: { x: 2, y: 1, o: 'S' } }, 'right');
+    expect(r.outcome).toBe('ok');
+    expect(r.nudged).toMatchObject({ from: { x: 3, y: 1 }, to: { x: 4, y: 1 } });
+    expect(r.state.stones).toEqual([10]);
+    expect(r.state.block).toEqual({ x: 3, y: 1, o: 'S' });
+    expect(r.motions[0]).toMatchObject({ kind: 'ride', dir: 'right' });
+  });
+
   it('stop at an eddy', () => {
     const level = lv(['#S#', '#_#', '#_#', '#_#', '###'], 'v v o');
     // Lying (1,1)-(1,2), carried south until the front half reaches the eddy at (1,3).

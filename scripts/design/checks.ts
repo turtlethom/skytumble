@@ -4,11 +4,25 @@
 import { Flow, Lamp, formatFlows, formatLevel, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
-import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, Tile } from '../../src/game/types';
-import { blockCells, findGoal, flight, heldSwitches, initialState, isSolid, landing, layerView, play, step, successors, wallUp } from '../../src/game/rules';
+import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
+import { blockCells, findGoal, flight, heldSwitches, initialState, isSluice, isSolid, landing, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { closest, explore, padArrow } from './explore';
+
+/**
+ * What a move did on the water that only *held where it's stopped* allows (2026-11-29): `water nudge`, a stone
+ * nudged by a block standing out on the water; `brace`, a block that rolled onto its feet on the water and was
+ * held there against what stopped its ride (the only way to stand up in a river with no eddy).
+ */
+export function waterUses(level: Level, before: State, r: ReturnType<typeof play>): string[] {
+  const view = layerView(level, before.layer ?? 0);
+  const wet = (b: State['block']) => blockCells(b).every(([x, y]) => tileAt(view, x, y) === Tile.Water || isSluice(tileAt(view, x, y)));
+  const uses: string[] = [];
+  if (r.nudged && wet(before.block)) uses.push('water nudge');
+  if (!r.nudged && r.outcome === 'ok' && before.block.o !== 'S' && r.state.block.o === 'S' && r.held?.length && wet(r.state.block)) uses.push('brace');
+  return uses;
+}
 
 /** A level's switch groups in reading order, through the ground and then the ceiling, as a `switches:` line lists them. */
 export function switchOrder(level: Level): number[] {
