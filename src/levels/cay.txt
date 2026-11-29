@@ -189,3 +189,20 @@ idea: The creek bends at every tile, so a block lying in it is caught half on a 
 ......####__###
 ......###..#n..
 ......###......
+
+=== cay-15
+par: 41
+name: Mast
+switches: 0
+flow: >*9 >K >*12 >K >*3
+idea: The river is two tiles wide. Lying across it, the normal block is wholly on the water and carried off: from the north bank's only landing it rides past everything and over the edge. The tall switch first. From the north bank's west corner, tip the tall block toward the river: it lies over the gap with its far end in the water, and stood up from there it rides like a mast until the fixed sluices hold it, upright out on the water; tip south and you're across. On the south bank, an end laid in the river is how the tall block turns round. Stand on the star switch (only the tall block is heavy enough) to lower the wall that cuts the south bank in two, walk back west through it and turn normal. Then roll into the river lying across it, ride to the sluices, which hold you right below the goal, and roll up onto it.
+..#########....
+##S###.....#...
+###.#t.....#...
+.........G.###.
+Y_____________.
+Y_____________.
+#######..#####.
+#######.H#####.
+##n##.#.####X#.
+.####....####..
