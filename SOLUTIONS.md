@@ -2415,3 +2415,18 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
  1- 5  → ↓ ↓ → ↓≈
  6- 9  ↑● ← ↓≈ →✔
 ```
+
+## `tidelab-18` Log Flume
+
+```
+ 1- 5  → → → ↓ ↓
+ 6- 7  ↓≈ ←✔
+```
+
+## `tidelab-19` Minnow
+
+```
+ 1- 5  → ↑ ↑ → ↓
+ 6-10  → ↑ ↓ ↓ ↓≈
+11-12  → →✔
+```

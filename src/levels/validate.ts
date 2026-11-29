@@ -242,10 +242,12 @@ function mixesWalls(level: Level): boolean {
 // Held switches since cay-11 (2026-11-29): a stone resting on one holds it, as the block does.
 const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring]);
 /** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
-const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring, Tile.HoldSwitch]);
+// Shapes joined 2026-11-29 (batch 3): a cube and a standing tall block ride like the standing block; a
+// lying tall block rides only wholly on flowing water. Stones still meet only the normal block.
+const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring, Tile.HoldSwitch, Tile.ShapeSwitch, Tile.ExtraHeavy]);
 
 /**
- * Water's checks (Tide Lab): one floor, the normal block, the lab's pieces only, and no loop of flowing
+ * Water's checks (Tide Lab): one floor, the lab's pieces only (shapes since 2026-11-29), and no loop of flowing
  * water, since a ride round one would never end: a loop needs an eddy (sluices count as lowered).
  */
 export function waterErrors(level: Level): string[] {
@@ -253,8 +255,7 @@ export function waterErrors(level: Level): string[] {
   if (!level.tiles.some(water) && !level.ceiling?.tiles.some(water)) return [];
   const errors: string[] = [];
   if (level.ceiling) errors.push('water stays on one floor');
-  if (level.startShape || level.tiles.includes(Tile.ShapeSwitch)) errors.push('water only carries the normal block and cubes, until shapes with water are settled');
-  if (level.tiles.some((t) => !WATER_TILES.has(t))) errors.push('water only mixes with the basics, stones, walls and sluices, pads, splitters and held switches, until its other meetings are settled');
+  if (level.tiles.some((t) => !WATER_TILES.has(t))) errors.push('water only mixes with the basics, shapes, stones, walls and sluices, pads, splitters and held switches, until its other meetings are settled');
   const w = level.width;
   const flow = (i: number): number | null => {
     const t = level.tiles[i];

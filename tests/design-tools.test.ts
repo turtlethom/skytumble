@@ -310,6 +310,26 @@ describe('water uses', () => {
   });
 });
 
+describe('shapes in water uses', () => {
+  const usesOf = (id: string) => {
+    const level = findLevel(id)!.level;
+    let s = initialState(level);
+    const uses = new Set<string>();
+    for (const m of solve(level)!.steps) {
+      const r = play(level, s, m);
+      waterUses(level, s, r).forEach((u) => uses.add(u));
+      s = r.state;
+    }
+    return uses;
+  };
+  it('name a tall ride turned at a bend, and a cube ride under an arch', () => {
+    expect([...usesOf('tidelab-18')].sort()).toEqual(['bend turn', 'tall ride']);
+    expect([...usesOf('tidelab-19')].sort()).toEqual(['cube ride', 'under arch']);
+    // A split cube's rides aren't a cube ride.
+    expect(usesOf('tidelab-13')).not.toContain('cube ride');
+  });
+});
+
 describe('arch uses', () => {
   it('name a ride under an arch and a hold against one, and warn about an arch nothing reaches', () => {
     const level = findLevel('tidelab-14')!.level;

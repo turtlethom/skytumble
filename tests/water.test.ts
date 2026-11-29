@@ -3,7 +3,7 @@ import { formatFlows, formatLevel, parseFlows, parseLevel } from '../src/game/as
 import { initialState, step } from '../src/game/rules';
 import { solve, stateKey } from '../src/game/solver';
 import { Dir, Level, State } from '../src/game/types';
-import { waterErrors } from '../src/levels/validate';
+import { stoneErrors, waterErrors } from '../src/levels/validate';
 
 const DIRS: Record<string, Dir> = { U: 'up', D: 'down', L: 'left', R: 'right' };
 const lv = (rows: string[], flow: string, switches: number[] = [], on = 0) => parseLevel(rows, switches, on, 2, [], [], parseFlows(flow));
@@ -311,5 +311,43 @@ describe('low arches (2026-11-29)', () => {
     const held = run(one, 'D');
     expect(held.last.outcome).toBe('ok');
     expect(held.state.block).toEqual({ x: 2, y: 2, o: 'Y' });
+  });
+});
+
+describe('shapes in water (batch 3, 2026-11-29)', () => {
+  const shaped = (rows: string[], flow: string, shape: number) => parseLevel(rows, [], 0, shape, [], [], parseFlows(flow));
+  const go = (level: Level, block: State['block'], dir: Dir) => step(level, { ...initialState(level), block }, dir);
+
+  it('carries a cube like the standing block, under a low arch', () => {
+    const level = shaped(['.S........', 'Y________#'], '> > > >- > > > >', 1);
+    const r = go(level, { x: 1, y: 0, o: 'S', n: 1 }, 'down');
+    expect(r.state.block).toMatchObject({ x: 9, y: 1, o: 'S' });
+  });
+
+  it('holds a standing tall block against a low arch, and carries a lying one under it', () => {
+    const standing = shaped(['.S........', '.#........', '.#........', 'Y________#'], '> > > >- > > > >', 3);
+    expect(go(standing, { x: 1, y: 0, o: 'Y', n: 3 }, 'down').state.block).toEqual({ x: 3, y: 3, o: 'S', n: 3 });
+    const lying = shaped(['.###.....S', 'Y________#'], '> > > >- > > > >', 3);
+    expect(go(lying, { x: 1, y: 0, o: 'X', n: 3 }, 'down').state.block).toEqual({ x: 7, y: 1, o: 'X', n: 3 });
+  });
+
+  it('carries a lying tall block only wholly on the water: an end on the bank holds it', () => {
+    const level = shaped(['.........S', '.......###', 'Y_______##'], '>*7', 3);
+    const r = go(level, { x: 7, y: 1, o: 'X', n: 3 }, 'down');
+    expect(r.motions).toEqual([]);
+    expect(r.state.block).toEqual({ x: 7, y: 2, o: 'X', n: 3 });
+  });
+
+  it('turns a lying tall block at a bend after its front end', () => {
+    const level = shaped(['.........S', '.###......', 'Y_____....', '...##_....', '....._....', '.....#....'], '> > > > v v v', 3);
+    const r = go(level, { x: 1, y: 1, o: 'X', n: 3 }, 'down');
+    expect(r.motions.map((m) => m.kind)).toEqual(['ride', 'ride']);
+    expect(r.state.block).toEqual({ x: 3, y: 3, o: 'X', n: 3 });
+  });
+
+  it('lets shapes into water levels, but keeps stones with the normal block', () => {
+    expect(waterErrors(shaped(['S#...', 'Y__#G'], '> >', 3))).toEqual([]);
+    expect(waterErrors(parseLevel(['S#c..', 'Y__#G'], [], 0, 2, [], [], parseFlows('> >')))).toEqual([]);
+    expect(stoneErrors(shaped(['S#B..', 'Y__#G'], '> >', 3)).join(' ')).toContain('normal block');
   });
 });

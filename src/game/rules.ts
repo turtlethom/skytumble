@@ -285,20 +285,22 @@ export function isEddy(level: Level, state: State, x: number, y: number): boolea
 /**
  * Which way the water carries the block, or null if it isn't wholly on flowing water. A lying block whose
  * halves point different ways (a bend) follows its downstream half, the one the other points at; halves
- * that neither agree nor point at each other carry it nowhere (the user's call, 2026-11-27).
+ * that neither agree nor point at each other carry it nowhere (the user's call, 2026-11-27). A lying tall
+ * block follows its downstream end the same way: the end every other tile's flow leads to, tile by tile
+ * (batch 3's rules for shapes in water, 2026-11-29).
  */
 export function rideDir(level: Level, state: State, b: Block): Dir | null {
   const cells = blockCells(b);
   const flows = cells.map(([x, y]) => flowAt(level, state, x, y));
   if (flows.some((f) => f === null)) return null;
   if (flows.every((f) => f === flows[0])) return DIRS[flows[0]!];
-  if (cells.length !== 2) return null;
   const points = (from: number, to: number) => {
     const { dx, dy } = DIR_DELTA[DIRS[flows[from]!]];
     return cells[from][0] + dx === cells[to][0] && cells[from][1] + dy === cells[to][1];
   };
-  if (points(0, 1)) return DIRS[flows[1]!];
-  if (points(1, 0)) return DIRS[flows[0]!];
+  const last = cells.length - 1;
+  if (cells.slice(0, last).every((_, i) => points(i, i + 1))) return DIRS[flows[last]!];
+  if (cells.slice(1).every((_, i) => points(i + 1, i))) return DIRS[flows[0]!];
   return null;
 }
 

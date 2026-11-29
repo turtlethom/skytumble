@@ -9,7 +9,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater';
 
 export interface Mechanic {
   id: MechanicId;
@@ -289,6 +289,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['.S.....', '.#.....', '.#.....', 'Y____#G'], [], 0, 2, [], [], parseFlows('> > >- >')),
     moves: moves('DDRR'),
   },
+  {
+    id: 'shapesWater',
+    name: 'Shapes in water',
+    text: 'The water carries every shape. A cube rides like the block standing, and slips under a low arch; a tall block standing rides too, and stops at an arch. Lying, a tall block is carried only while all three of its tiles are on the water: with an end on the bank it holds there, so it can lie across a narrow stream from bank to bank. At a bend it follows its front end.',
+    basic: false,
+    // Tall: tipped over, then rolled into the stream lying along it, carried until its front end is ashore,
+    // and stood up on the goal.
+    level: parseLevel(['S###....', 'Y_____#T'], [], 0, 3, [], [], parseFlows('>*5')),
+    moves: moves('RDR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -333,6 +343,8 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.some((t) => t === Tile.Water || t === Tile.Arch || t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('water');
   if (tiles.some((t) => t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('sluices');
   if (tiles.includes(Tile.Arch)) found.add('arches');
+  const shaped = !!level.startShape || tiles.some((t) => t === Tile.ShapeSwitch || t === Tile.ExtraHeavy);
+  if (shaped && found.has('water')) found.add('shapesWater');
   return [...found];
 }
 

@@ -208,7 +208,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'shapesWater'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -235,6 +235,13 @@ describe('How To Play unlocks', () => {
     expect(results[2].motions.map((m) => m.kind)).toEqual(['ride']);
     expect(results[2].state.block).toEqual({ x: 4, y: 3, o: 'X' });
     expect(results[3].outcome).toBe('win');
+  });
+
+  it('show a lying tall block carried until its front end is ashore, then stood up on the goal', () => {
+    const results = run(entry('shapesWater'));
+    expect(results[1].motions.map((m) => m.kind)).toEqual(['ride']);
+    expect(results[1].state.block).toEqual({ x: 4, y: 1, o: 'X', n: 3 });
+    expect(results[2].outcome).toBe('win');
   });
 
   it('show the block carried until it holds half on the bank, then carried to the bank', () => {
