@@ -206,3 +206,17 @@ Y_____________.
 #######.H#####.
 ##n##.#.####X#.
 .####....####..
+
+=== cay-16
+par: 25
+name: Buoy
+switches: 0 0
+flow: >*5 >H >*4 >h >
+idea: Splitting comes to the cay. Lay the block along the slab and stand it up on the splitter; one cube walks round to the river's head and rides down until the raised sluice holds it: now it's a buoy. The other rides in behind it and is held one tile short, right below the first switch. The press lowers that sluice and raises the second, so the buoy floats on to it, and the same trick reaches the second switch. That press lets the buoy go for good, onto the landing at the river's end, and the other rides in behind it. Step the buoy up off the landing and the other floats on into its place; roll back into it to join, lying north to south, and find the way round to the goal.
+....o....o..#####
+Y____________####
+##...........##.#
+##]#.S.......#.##
+######.......####
+######.........G.
+######...........

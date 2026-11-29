@@ -1739,6 +1739,16 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 41-41  ↑✔
 ```
 
+## `cay-16` Buoy
+
+```
+ 1- 5  ↓ ← ← ← ↑✂
+ 6-10  ↹← ↑ ↑≈ ↹← ←
+11-15  ↑ ↑≈ ↑●≈ ↓≈ ↑●≈
+16-20  ↓≈ ↹↑≈ ↓ → →
+21-25  → ↓ ↓ ← ↓✔
+```
+
 ## `lab-01` Glide
 
 ```
