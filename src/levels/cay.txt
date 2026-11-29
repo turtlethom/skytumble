@@ -130,3 +130,19 @@ idea: Two gates in the whirlpool: purple, raised, stops you by the north islet; 
 ...._.H###R._.I###
 ...._.oH###._...#h
 ...._________....G
+
+=== cay-11
+par: 23
+name: Anchor
+flow: ^*5
+idea: The goal's pier sinks only while something rests on the held switch, and rises the moment it's let go: step on it yourself and you see it work, but you can't stay. The stone can, and it goes on from one tile only, the river's last, west of it (nudged from the top path it lands below the switch for good). Roll into the river lying along it, and it carries you up until one end is ashore. Roll back to your feet in the water, and it carries you onto that last tile standing. Nudge the stone on, and the pier sinks. Now the edge is north of you, so dip in lying again, ride ashore with one end on land, and stand up onto the top path, which leads round to the pier.
+..............
+...#########..
+.#####.##BO#..
+.###.###_#.#..
+.S#.####_..#..
+....####_..H..
+....####_..#..
+....####_..G..
+........Y.....
+..............

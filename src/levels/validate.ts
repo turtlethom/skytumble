@@ -239,7 +239,8 @@ function mixesWalls(level: Level): boolean {
  * light switch has dark tiles to light.
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
-const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Pad, Tile.Splitter, Tile.Spring]);
+// Held switches since cay-11 (2026-11-29): a stone resting on one holds it, as the block does.
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Pad, Tile.Splitter, Tile.Spring]);
 /** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
 const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring, Tile.HoldSwitch]);
 
@@ -314,7 +315,7 @@ export function stoneErrors(level: Level): string[] {
   if (level.startShape) errors.push('stones only meet the normal block, until shapes with stones are settled');
   // Walls, moving or not (Coral Cay, 2026-11-27): a raised wall stops a stone like anything standing, and
   // a wall that comes up under a resting stone waits until the stone is nudged off, as under the block.
-  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown)) errors.push('stones only mix with the basics (floor, switches, bridges), walls, water, sluices, pads and splitters, until their other meetings are settled');
+  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown)) errors.push('stones only mix with the basics (floor, switches, bridges), held switches, walls, water, sluices, pads and splitters, until their other meetings are settled');
   return errors;
 }
 
