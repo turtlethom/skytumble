@@ -1524,6 +1524,15 @@ body[data-theme='studio'] .menu-list button.danger.selected {
   color: var(--ink-soft);
 }
 
+/* A world that isn't open yet: its heading carries a lock over rows of ???. */
+.howto-side h3.locked::after {
+  content: ' 🔒';
+}
+
+.howto-side h3[hidden] {
+  display: none;
+}
+
 .howto-side .menu-list {
   gap: 4px;
   margin-top: 4px;
@@ -2563,4 +2572,36 @@ body.asleep .sm-float {
   .menu-list button.suggested::before {
     animation: none;
   }
+}
+
+/* World locks (DESIGN.md *World locks*): a locked island is dimmed and says what opens it. */
+.sm-island.locked .sm-top {
+  filter: saturate(0.45);
+}
+
+.sm-island.locked h3 {
+  opacity: 0.75;
+}
+
+.sm-progress.sm-lock {
+  font-weight: 700;
+}
+
+.sm-pip.locked {
+  opacity: 0.5;
+  filter: grayscale(0.7);
+}
+
+.win-unlock {
+  display: block;
+  margin: 8px 0 0;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+/* A level that waits on the one before it (DESIGN.md *World locks*). */
+.sm-card.locked .sm-card-map,
+.sm-card.locked .sm-card-name {
+  opacity: 0.4;
+  filter: grayscale(0.8);
 }

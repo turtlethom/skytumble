@@ -2,14 +2,16 @@
 // then one world's levels as a grid of cards. The worlds are a scrolling strip (the world picker revamp,
 // 2026-11-28; DESIGN.md *World picker revamp*): the selected world big in the center on its own painted
 // backdrop, its neighbors peeking in at the edges, a crest journey bar below for the whole picture and
-// for jumping. The Labs keep it plain: a compact grid of cards. Every level is open (soft order); "up
-// next" only suggests an order.
+// for jumping. The Labs keep it plain: a compact grid of cards. Worlds open on stars (DESIGN.md *World
+// locks*): a locked island says what it needs and doesn't open. Within an open world each level opens
+// once the one before it is cleared; a locked card names the level to play toward it.
 import { Chapter, HandmadeLevel } from '../levels/format';
 import { miniMap } from '../render/minimap';
 import { CHAPTER_THEMES } from '../render/themes';
 import { BACKDROPS } from './backdrops';
 import { esc } from './html';
 import { Progress } from './progress';
+import { WorldLock, lockText } from './unlock';
 
 /** Each world's island colors on the picker (classes in style.css); labs and unknown chapters look like labs. */
 const ISLAND: Record<string, string> = {
@@ -113,6 +115,10 @@ export class SkyMap {
     private onClose: () => void,
     /** The worlds' heading. */
     private heading: string,
+    /** What keeps a world shut, or null if it's open (always null in dev mode and for the Labs). */
+    private lockOf: (c: Chapter) => WorldLock | null = () => null,
+    /** The level to clear before this one opens, or null if it's open. */
+    private clearFirst: (h: HandmadeLevel) => HandmadeLevel | null = () => null,
   ) {
     root.classList.add(overview);
     root.addEventListener('pointerdown', () => (this.dragged = false), { capture: true });
@@ -126,7 +132,7 @@ export class SkyMap {
       const island = el.closest<HTMLElement>('[data-island]');
       const pip = el.closest<HTMLElement>('[data-pip]');
       const step = el.closest<HTMLElement>('[data-step]');
-      if (level) this.onPlay(level.dataset.level!);
+      if (level) this.play(level.dataset.level!);
       else if (pip) this.goTo(Number(pip.dataset.pip));
       else if (step) this.goTo(stripStep(this.island, Number(step.dataset.step), this.stops()));
       else if (island) {
@@ -138,13 +144,25 @@ export class SkyMap {
       else if (el.closest('[data-worlds]')) this.showOverview();
       else if (el.closest('[data-close]')) this.onClose();
     });
-    // Hovering picks a level, or a lab card; the strip moves only when asked.
-    root.addEventListener('mouseover', (e) => {
+    // Moving the mouse over a level, or a lab card, picks it; the strip moves only when asked. Only real
+    // movement counts: a pointer resting where cards appear, or where a keyboard step scrolls them to,
+    // used to steal the pick (the user: "going up and down didn't always work"). Browsers send moves and
+    // overs with an unchanged position after a scroll or a redraw, so the position is compared.
+    let at = '';
+    root.addEventListener('pointermove', (e) => {
+      const here = `${e.clientX},${e.clientY}`;
+      const moved = at !== '' && here !== at;
+      at = here;
+      if (!moved || e.pointerType === 'touch') return;
       const el = e.target as HTMLElement;
       const level = el.closest<HTMLElement>('[data-level]');
       const island = el.closest<HTMLElement>('[data-island]');
-      if (level && this.world !== null) this.pickLevel(this.chapters[this.world].levels.findIndex((h) => h.id === level.dataset.level));
-      else if (island && this.world === null && this.overview === 'cards') this.goTo(Number(island.dataset.island));
+      if (level && this.world !== null) {
+        const i = this.chapters[this.world].levels.findIndex((h) => h.id === level.dataset.level);
+        if (i !== this.picked) this.pickLevel(i);
+      } else if (island && this.world === null && this.overview === 'cards' && Number(island.dataset.island) !== this.island) {
+        this.goTo(Number(island.dataset.island));
+      }
     });
     if (overview === 'strip') this.listenStrip();
   }
@@ -153,7 +171,7 @@ export class SkyMap {
     this.progress = progress;
     this.current = current;
     this.backLabel = backLabel;
-    this.next = firstUnsolved(this.chapters, progress);
+    this.next = firstUnsolved(this.chapters.filter((c) => !this.lockOf(c)), progress);
     this.root.classList.remove('hidden');
     this.fillBackdrops();
     // Opened from a level, it shows that level's world; from the menus, the worlds, on the last one
@@ -173,10 +191,19 @@ export class SkyMap {
     }
   }
 
-  /** Open one world's grid of levels, by chapter id (the `/` prompt's world names). */
+  /** Open one world's grid of levels, by chapter id (the `/` prompt's world names); a locked one shows its lock. */
   openChapter(id: string): void {
     const i = this.chapters.findIndex((c) => c.id === id);
     if (i >= 0) this.openWorld(i);
+  }
+
+  /** Show the worlds with this one picked (a link to a locked level lands here, on its lock). */
+  focusWorld(id: string): void {
+    const i = this.chapters.findIndex((c) => c.id === id);
+    if (i < 0) return;
+    this.world = null;
+    this.island = i;
+    this.showOverview();
   }
 
   hide(): void {
@@ -244,7 +271,19 @@ export class SkyMap {
 
   private activate(): void {
     if (this.world === null) this.openWorld(this.island);
-    else this.onPlay(this.chapters[this.world].levels[this.picked].id);
+    else this.play(this.chapters[this.world].levels[this.picked].id);
+  }
+
+  /** Play a level, unless it waits on the one before it (its caption says which). */
+  private play(id: string): void {
+    const h = this.chapters.flatMap((c) => c.levels).find((l) => l.id === id);
+    if (h && !this.clearFirst(h)) this.onPlay(id);
+  }
+
+  /** Open a level's world with that level picked (a link to a level that isn't open yet lands here). */
+  focusLevel(id: string): void {
+    const i = this.chapters.findIndex((c) => c.levels.some((h) => h.id === id));
+    if (i >= 0) this.openWorld(i, this.chapters[i].levels.findIndex((h) => h.id === id));
   }
 
   private showOverview(): void {
@@ -272,6 +311,7 @@ export class SkyMap {
   private openWorld(index: number, focus?: number): void {
     const c = this.chapters[index];
     if (!c?.levels.length) return;
+    if (this.lockOf(c)) return this.focusWorld(c.id);
     this.world = index;
     this.island = index;
     // The world's backdrop stays behind its levels, dimmed (style.css).
@@ -488,19 +528,21 @@ export class SkyMap {
   private islandHtml(c: Chapter, i: number): string {
     const { done, stars, total } = this.counts(c);
     const badge = this.badgeFor(c);
+    const lock = this.lockOf(c);
+    const progress = lock
+      ? `<p class="sm-progress sm-lock">🔒 ${esc(lockText(lock))}</p>`
+      : total
+        ? `<div class="sm-bar"><i style="width:${((done / total) * 100).toFixed(1)}%"></i></div>
+                   <p class="sm-progress">${done}/${total} solved · <span class="stars">★</span> ${stars}/${total * 3}</p>`
+        : '<p class="sm-progress">Coming soon</p>';
     return `
-      <section class="sm-island ${islandClass(c)}${total ? '' : ' empty'}${this.isHere(c) ? ' here' : ''}" data-island="${i}" style="--delay:${-i * 1.7}s">
+      <section class="sm-island ${islandClass(c)}${total ? '' : ' empty'}${lock ? ' locked' : ''}${this.isHere(c) ? ' here' : ''}" data-island="${i}" style="--delay:${-i * 1.7}s">
         <div class="sm-float">
           <div class="sm-top">
             <p class="sm-num">World ${i + 1}</p>
             <h3>${esc(title(c))}</h3>
             ${badge ? `<p class="sm-mech">${esc(badge)}</p>` : ''}
-            ${
-              total
-                ? `<div class="sm-bar"><i style="width:${((done / total) * 100).toFixed(1)}%"></i></div>
-                   <p class="sm-progress">${done}/${total} solved · <span class="stars">★</span> ${stars}/${total * 3}</p>`
-                : '<p class="sm-progress">Coming soon</p>'
-            }
+            ${progress}
           </div>
         </div>
       </section>`;
@@ -525,9 +567,9 @@ export class SkyMap {
     const { done, total } = this.counts(c);
     const theme = CHAPTER_THEMES[c.id]?.id ?? '';
     const share = total ? (done / total) * 100 : 0;
-    const state = total && done === total ? ' done' : done ? ' started' : '';
+    const state = this.lockOf(c) ? ' locked' : total && done === total ? ' done' : done ? ' started' : '';
     return `<button class="sm-pip theme-of${state}" data-theme="${theme}" data-pip="${i}" style="--p:${share.toFixed(1)}%"
-      title="${esc(`World ${i + 1} · ${title(c)} · ${done}/${total} solved`)}"><i></i></button>`;
+      title="${esc(`World ${i + 1} · ${title(c)} · ${this.lockOf(c) ? 'locked' : `${done}/${total} solved`}`)}"><i></i></button>`;
   }
 
   private teaserPip(): string {
@@ -549,13 +591,14 @@ export class SkyMap {
   /** A level card in a world's grid: its mini-map, number and name, par and your best. */
   private card(h: HandmadeLevel, n: number): string {
     const best = this.progress.best[`level:${h.id}`];
-    const cls = ['sm-card', best !== undefined ? 'solved' : '', h === this.next ? 'next' : '', h.id === this.current ? 'current' : ''].join(' ');
+    const shut = !!this.clearFirst(h);
+    const cls = ['sm-card', best !== undefined ? 'solved' : '', shut ? 'locked' : '', h === this.next ? 'next' : '', h.id === this.current ? 'current' : ''].join(' ');
     const record = best !== undefined ? `<span class="stars">${'★'.repeat(best)}</span><span class="sm-off">${'★'.repeat(3 - best)}</span>` : '';
     return `
       <button class="${cls}" data-level="${h.id}" title="${esc(`${h.id} · ${h.name}`)}">
         <span class="sm-card-map">${miniMap(h.level)}</span>
         <span class="sm-card-name"><b>${n + 1}</b> ${esc(h.name)}</span>
-        <span class="sm-card-meta">Par ${h.par ?? '–'} ${record}</span>
+        <span class="sm-card-meta">${shut ? '🔒 Locked' : `Par ${h.par ?? '–'} ${record}`}</span>
       </button>`;
   }
 
@@ -563,7 +606,8 @@ export class SkyMap {
     const { done, total } = this.counts(c);
     const up = c.levels.find((h) => !solved(this.progress, h));
     const kicker = this.isHere(c) ? 'You are here' : this.next && c.levels.includes(this.next) ? 'Up next' : this.overview === 'strip' ? `World ${i + 1}` : '';
-    const detail = !total ? 'Coming soon' : up ? `${done}/${total} solved · next: <code>${esc(up.id)}</code> ${esc(up.name)}` : `All ${total} solved`;
+    const lock = this.lockOf(c);
+    const detail = lock ? `🔒 ${esc(lockText(lock))}` : !total ? 'Coming soon' : up ? `${done}/${total} solved · next: <code>${esc(up.id)}</code> ${esc(up.name)}` : `All ${total} solved`;
     return `
       <div class="sm-preview">${up || c.levels[0] ? miniMap((up ?? c.levels[0]).level) : ''}</div>
       <div class="sm-text">
@@ -571,7 +615,7 @@ export class SkyMap {
         <h3>${esc(title(c))}</h3>
         <p class="sm-meta">${detail}</p>
       </div>
-      ${total ? '<button class="primary" data-play>Open <kbd>Enter</kbd></button>' : ''}`;
+      ${total && !lock ? '<button class="primary" data-play>Open <kbd>Enter</kbd></button>' : ''}`;
   }
 
   private teaserCaption(): string {
@@ -590,14 +634,16 @@ export class SkyMap {
     const record = best
       ? `<span class="stars">${'★'.repeat(best)}</span><span class="sm-off">${'★'.repeat(3 - best)}</span>`
       : 'not solved yet';
+    const first = this.clearFirst(h);
+    const meta = first ? `🔒 Clear <code>${esc(first.id)}</code> ${esc(first.name)} first` : `Par ${h.par ?? '–'} · Best ${record}`;
     return `
       <div class="sm-preview">${miniMap(h.level)}</div>
       <div class="sm-text">
         <p class="sm-kicker">${kicker}</p>
         <h3><code>${esc(h.id)}</code> ${esc(h.name)}</h3>
-        <p class="sm-meta">Par ${h.par ?? '–'} · Best ${record}</p>
+        <p class="sm-meta">${meta}</p>
       </div>
-      <button class="primary" data-play>Play <kbd>Enter</kbd></button>`;
+      ${first ? '' : '<button class="primary" data-play>Play <kbd>Enter</kbd></button>'}`;
   }
 }
 

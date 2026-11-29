@@ -52,7 +52,7 @@ export class Menu {
     if (e.code in STEP) {
       const items = this.items;
       const at = items.indexOf(this.selected!);
-      this.select(items[(at + STEP[e.code] + items.length) % items.length]);
+      this.select(items[(at + STEP[e.code] + items.length) % items.length], true);
     } else if (e.code === 'Enter' || e.code === 'Space') {
       if (!e.repeat && this.selected) this.onAction(this.selected.dataset.action!);
     } else {
@@ -61,10 +61,17 @@ export class Menu {
     return true;
   }
 
-  private select(button: HTMLButtonElement): void {
+  /** `scroll`: keep it in view (from the keyboard; the pointer is already on it). */
+  private select(button: HTMLButtonElement, scroll = false): void {
     this.selected?.classList.remove('selected');
     this.selected = button;
     button.classList.add('selected');
+    if (scroll) {
+      // The first entry under a heading brings its heading into view too (How To Play's world groups).
+      const head = button.previousElementSibling;
+      if (head?.tagName === 'H3') head.scrollIntoView({ block: 'nearest' });
+      button.scrollIntoView({ block: 'nearest' });
+    }
     this.onSelect(button);
   }
 }

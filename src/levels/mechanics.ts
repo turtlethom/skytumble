@@ -4,6 +4,7 @@
 // included: standing and lying, pressed and pressed again. `[Z]` in a text is drawn as a key.
 import { parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { Level, Move, PAINT_NAMES, Tile } from '../game/types';
+import type { Chapter } from './format';
 
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
@@ -322,4 +323,12 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.some((t) => t === Tile.Water || t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('water');
   if (tiles.some((t) => t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('sluices');
   return [...found];
+}
+
+/**
+ * Where How To Play files each entry (the user's call, 2026-11-29): the basics under the Tutorial, every
+ * other entry under the first of these chapters with a level that uses it, or null if none does.
+ */
+export function introducedIn(m: Mechanic, chapters: Chapter[]): Chapter | null {
+  return chapters.find((c) => c.levels.some((h) => mechanicsIn(h.level).includes(m.id))) ?? null;
 }

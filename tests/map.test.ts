@@ -14,6 +14,11 @@ describe('a world\'s level grid (five cards a row)', () => {
     expect(gridStep(2, 20, 0, 1)).toBe(7);
     expect(gridStep(17, 20, 0, 1)).toBe(17);
     expect(gridStep(3, 20, 0, -1)).toBe(3);
+    // The user's words: "1 goes to 6, then 11, or 2 goes to 7, then 12" (indices from 0).
+    const down = (i: number) => gridStep(i, 20, 0, 1);
+    expect([down(0), down(down(0)), down(down(down(0)))]).toEqual([5, 10, 15]);
+    expect([down(1), down(down(1))]).toEqual([6, 11]);
+    expect(gridStep(gridStep(11, 20, 0, -1), 20, 0, -1)).toBe(1);
   });
 
   it('a short last row is reached from any column above it', () => {

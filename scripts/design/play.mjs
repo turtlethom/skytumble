@@ -150,7 +150,7 @@ if (process.env.FRAMERATE === '1') {
   // How often the scene draws on the first level given: just after a key, idle, and asleep (no input
   // for a minute, when it should draw nothing and pause the page's clouds), then woken by a key again.
   const id = Object.keys(solutions)[0];
-  await send('Page.navigate', { url: `${base}/?level=${id}` });
+  await send('Page.navigate', { url: `${base}/?level=${id}&dev` });
   await sleep(4000);
   const poke = () => evalJs("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' }))");
   const fps = async (ms) => {
@@ -182,7 +182,8 @@ if (process.env.FRAMERATE === '1') {
   }
 } else if (process.env.HOWTO) {
   const id = process.env.HOWTO;
-  await send('Page.navigate', { url: `${base}/` });
+  // How To Play's entries open with their worlds; dev mode opens them all.
+  await send('Page.navigate', { url: `${base}/?dev` });
   await sleep(1500);
   await evalJs(`(() => {
     const p = JSON.parse(localStorage.getItem('skytumble.progress') || '{"version":1}');
@@ -216,7 +217,7 @@ if (process.env.FRAMERATE === '1') {
     if (!ok) failed++;
   };
   const settle = () => sleep(2200);
-  await send('Page.navigate', { url: `${base}/?level=frost-04` });
+  await send('Page.navigate', { url: `${base}/?level=frost-04&dev` });
   check('fresh page load shows the title', await untilTitle());
   await shot('title-frost');
   await key('ArrowUp');
@@ -227,7 +228,7 @@ if (process.env.FRAMERATE === '1') {
   await key('KeyN');
   await sleep(600);
   check('next level in the same chapter: no title', !(await titleUp()));
-  await send('Page.navigate', { url: `${base}/?level=frost-08` });
+  await send('Page.navigate', { url: `${base}/?level=frost-08&dev` });
   await untilTitle();
   await sleep(3200);
   await key('KeyN');
@@ -253,11 +254,14 @@ for (const [id, solved] of Object.entries(solutions)) {
   const letters = { U: 'up', D: 'down', L: 'left', R: 'right', T: 'swap', z: 'KeyZ', h: 'KeyH', p: 'KeyP', n: 'KeyN', r: 'KeyR', '!': 'rush' };
   // {text} types text at the / prompt and presses Enter (MOVES='{cay-03}R').
   const moves = process.env.MOVES ? process.env.MOVES.match(/\{[^}]*\}|./gu).map((c) => (c.startsWith('{') ? c : letters[c])) : solved;
-  await send('Page.navigate', { url: `${base}/?level=${id}${process.env.QUERY ? `&${process.env.QUERY}` : ''}` });
+  // Worlds open on stars and this profile has none: dev mode skips the locks (DESIGN.md *World locks*).
+  // Its corner stays out of the shots unless QUERY asks for dev.
+  await send('Page.navigate', { url: `${base}/?level=${id}&dev${process.env.QUERY ? `&${process.env.QUERY}` : ''}` });
   // A fresh load shows the chapter title, then the island rises. On a slow load the title comes late,
   // so wait for it to appear before waiting for it to go: any key sent during it would only skip it.
   await untilTitle();
   while (await titleUp()) await sleep(100);
+  if (!/(^|&)dev(&|$)/.test(process.env.QUERY ?? '')) await evalJs("document.head.insertAdjacentHTML('beforeend', '<style>#dev{display:none!important}</style>')");
   await sleep(1300);
   for (let r = 0; r < Number(process.env.ROTATE ?? 0); r++) await key('KeyE');
   if (process.env.ROTATE) await sleep(800);

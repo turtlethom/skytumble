@@ -110,7 +110,7 @@ glance: a pad landing one column off onto nothing, a start island that boxes the
 goal reachable only lying. **Dead ends** counts states you can reach but never win from
 (without undo): 0 is forgiving; a finale with many (wind-08: 85 of 341) punishes wandering.
 
-**Dev mode** (DESIGN.md *Dev mode*): `/` opens a prompt anywhere (level ids, worlds, screens, `restart`/`next`/`previous`, and phrases kept as hashes); dev mode (`?dev`, or the user's phrase) shows the next five moves under the score, re-solving off route, with par, states and dead ends, and puts the Labs on the main menu. Hand-off links add `&dev`.
+**Dev mode** (DESIGN.md *Dev mode*): `/` opens a prompt anywhere (level ids, worlds, screens, `restart`/`next`/`previous`, and phrases kept as hashes); dev mode (`?dev`, or the user's phrase) shows the next five moves under the score, re-solving off route, with par, states and dead ends, and puts the Labs on the main menu. Hand-off links add `&dev`. **World locks** (DESIGN.md *World locks*, `src/ui/unlock.ts`): worlds open on stars (Tutorial first, then 60% of earlier levels at three stars), each level once the one before it is cleared, and How To Play groups its entries under the world that introduces them; dev mode skips the locks, and `verify` opens levels with `&dev` for that reason.
 
 `/levels.html` is the level index (mini-maps, validation status, play links); `/?level=<id>` opens
 one level. `/?sheet=<theme>` shows every tile in a theme (`&bridges=0` retracts the bridges), for
@@ -242,7 +242,8 @@ src/render/    Three.js world (tiles, animations, push cue), palette.ts (belt co
 src/ui/        progress (localStorage), map (the world picker and Labs screen in two steps: a scrolling strip of worlds
                with a crest journey bar, or the Labs' plain cards, then a world's grid of level cards),
                backdrops (each world's painted picker backdrop, layered SVG silhouettes),
-               menu (a keyboard-driven button list: main menu, Esc menu, Settings)
+               menu (a keyboard-driven button list: main menu, Esc menu, Settings), unlock (world locks on stars),
+               commands, phrase and dev (the `/` prompt, hashed phrases, dev mode's corner)
 src/main.ts    game controller: modes, the stack of open screens, HUD, splash, key focus sink (for Vimium)
 scripts/       check-levels.ts; design/ (lib, explore, checks, analyze, sim, search, strip, plankify, lattice, make, lint, walls, regrow, solutions, play, verify)
 ```

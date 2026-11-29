@@ -6,8 +6,8 @@ import { Played, darkRewind, lightingAt } from './game/lights';
 import { Block, DIRS, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
 import { CAMPAIGN, LABS, TUTORIAL, chapterOf, findLevel, lessonUnlocked, nextOnTrack, prevOnTrack, trackOf } from './levels';
 import { isLesson, lessonDone, lessonPrompt } from './levels/lessons';
-import { HandmadeLevel } from './levels/format';
-import { MECHANICS, Mechanic, mechanicsIn } from './levels/mechanics';
+import { Chapter, HandmadeLevel } from './levels/format';
+import { MECHANICS, Mechanic, introducedIn, mechanicsIn } from './levels/mechanics';
 import { MENU_LEVEL } from './levels/menuScene';
 import { hollowSheet, lagoonSheet, splatterSheet, tileSheet, toySampleFloor, wallSampleFloor, starWallSampleFloor } from './levels/sheet';
 import { NEUTRAL, THEMES, Theme, themeForLevel } from './render/themes';
@@ -22,6 +22,7 @@ import { Menu } from './ui/menu';
 import { loadProgress, resetProgress, saveProgress, starsFor } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
 import { normalizePhrase, phraseHash } from './ui/phrase';
+import { WorldLock, clearFirst, worldLock } from './ui/unlock';
 import type { GenerateRequest, GenerateResponse } from './worker';
 
 type Mode = { kind: 'menu' } | { kind: 'gen'; tier: Tier; seed: string } | { kind: 'hand'; id: string };
@@ -65,7 +66,7 @@ class Game {
   private world = new World($('stage'));
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   private progress = loadProgress();
-  private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, 'strip', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map');
+  private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, 'strip', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map', (c) => this.lockOf(c), (h) => this.clearFirstOf(h.id));
   private labs = new SkyMap($('labs'), LABS, () => null, 'cards', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Labs');
   private mapPanel: Panel = {
     show: () => this.map.show(this.progress, this.playingId(), this.backLabel()),
@@ -174,9 +175,20 @@ class Game {
     };
     this.bindUi();
     $('lessons').querySelector('nav')!.prepend(...TUTORIAL.levels.map(lessonButton));
-    const [basics, others] = $('howto').querySelectorAll('h3');
-    basics.after(...MECHANICS.filter((m) => m.basic).map(mechanicButton));
-    others.after(...MECHANICS.filter((m) => !m.basic).map(mechanicButton));
+    // How To Play: the basics, then each world's entries under its name, in play order (the user's
+    // call, 2026-11-29); entries no campaign level uses yet go under the Labs, seen only in dev mode.
+    const back = $('howto').querySelector('[data-action=back]')!;
+    const group = (name: string, mechanics: Mechanic[], data: Record<string, string>) => {
+      if (!mechanics.length) return;
+      const head = document.createElement('h3');
+      head.textContent = name;
+      Object.assign(head.dataset, data);
+      back.before(head, ...mechanics.map(mechanicButton));
+    };
+    const others = MECHANICS.filter((m) => !m.basic);
+    group('Basics', MECHANICS.filter((m) => m.basic), {});
+    for (const c of CAMPAIGN) group(c.title, others.filter((m) => introducedIn(m, CAMPAIGN) === c), { world: c.id });
+    group('Labs', others.filter((m) => !introducedIn(m, CAMPAIGN)), { labs: '' });
     // For the headless play driver (scripts/design/play.mjs): which arrow key (0 up, 1 right, 2 down,
     // 3 left) rolls the block in a grid direction from the current view.
     (window as unknown as { skytumbleKeyFor: (d: Dir) => number }).skytumbleKeyFor = (d) =>
@@ -239,6 +251,21 @@ class Game {
   // Loading levels.
 
   private load(mode: Mode): void {
+    // A level in a world that isn't open yet opens the sky map on that world's lock instead.
+    const chapter = mode.kind === 'hand' ? chapterOf(mode.id) : undefined;
+    if (chapter && this.lockOf(chapter)) {
+      this.load({ kind: 'menu' });
+      this.open(this.mapPanel);
+      this.map.focusWorld(chapter.id);
+      return;
+    }
+    // One whose level before it isn't cleared opens its world's grid, on that level and its lock.
+    if (mode.kind === 'hand' && this.clearFirstOf(mode.id)) {
+      this.load({ kind: 'menu' });
+      this.open(this.mapPanel);
+      this.map.focusLevel(mode.id);
+      return;
+    }
     this.showHint(false);
     this.scene++;
     this.world.finishAnimations();
@@ -678,6 +705,7 @@ class Game {
     const stars = lesson ? 1 : starsFor(this.moves, this.par);
     const key = this.levelKey();
     const prev = this.progress.best[key];
+    const shut = CAMPAIGN.filter((c) => this.lockOf(c));
     if (prev === undefined) {
       this.progress.streak++;
       this.progress.bestStreak = Math.max(this.progress.bestStreak, this.progress.streak);
@@ -696,6 +724,14 @@ class Game {
     } else {
       const verdict = this.moves <= this.par ? 'Perfect: you matched par!' : `Par is ${this.par}. Can you find a shorter way?`;
       $('win-detail').textContent = `${this.moves} moves. ${verdict}`;
+    }
+    // Stars that open a world say so.
+    const opened = shut.filter((c) => !this.lockOf(c));
+    if (opened.length) {
+      const note = document.createElement('span');
+      note.className = 'win-unlock';
+      note.textContent = `🔓 ${opened.map((c) => c.title).join(' and ')} ${opened.length > 1 ? 'are' : 'is'} now open!`;
+      $('win-detail').append(note);
     }
     $('win').classList.remove('hidden');
     this.renderChrome();
@@ -720,9 +756,20 @@ class Game {
   }
 
   /** A lesson has to be done before the one after it opens, so it can't be skipped. */
+  /**
+   * Whether the next level waits on this one: the Tutorial's next lesson, or the next level in the same
+   * world (at a world's end, Next shows the next world's lock on the map instead).
+   */
   private lessonLocksNext(): boolean {
     const id = this.lessonId();
-    return !!id && !this.lessonDone(id);
+    if (id) return !this.lessonDone(id);
+    const next = this.mode.kind === 'hand' ? nextOnTrack(this.mode.id) : null;
+    return !!next && chapterOf(next.id) === chapterOf(this.mode.kind === 'hand' ? this.mode.id : '') && !!this.clearFirstOf(next.id);
+  }
+
+  /** The level to clear before this one opens (null in dev mode and outside the campaign). */
+  private clearFirstOf(id: string): HandmadeLevel | null {
+    return this.dev ? null : clearFirst(this.progress, id);
   }
 
   private lessonDone = (id: string): boolean => this.progress.best[`level:${id}`] !== undefined;
@@ -826,6 +873,9 @@ class Game {
   private setDev(on: boolean, announce = true): void {
     this.dev = on;
     document.body.classList.toggle('dev', on);
+    // Dev mode skips the world locks: an open map or How To Play redraws without them.
+    if (this.topPanel === this.mapPanel || this.topPanel === this.howToPanel) this.topPanel.show();
+    if (this.mode.kind !== 'menu') this.renderChrome();
     // The Labs are rule prototypes: on the main menu only in dev mode (their links still work).
     $('main-menu').querySelector<HTMLButtonElement>('[data-action=labs]')!.hidden = !on;
     if (announce) {
@@ -1025,17 +1075,26 @@ class Game {
     saveProgress(this.progress);
   }
 
-  /** Whether How To Play shows this entry: always for the basics; others once met, or in any level already solved. */
+  /** What keeps a campaign world shut, or null if it's open; dev mode and other chapters are never locked. */
+  private lockOf(c: Chapter): WorldLock | null {
+    const index = CAMPAIGN.indexOf(c);
+    return this.dev || index < 0 ? null : worldLock(this.progress, index);
+  }
+
+  /** Whether How To Play shows this entry: the basics always; the rest once their world opens (dev mode: all). */
   private mechanicOpen(m: Mechanic): boolean {
-    if (m.basic || this.progress.seen.includes(m.id)) return true;
-    return Object.keys(this.progress.best).some((key) => {
-      const level = key.startsWith('level:') ? findLevel(key.slice(6))?.level : undefined;
-      return !!level && mechanicsIn(level).includes(m.id);
-    });
+    if (m.basic || this.dev) return true;
+    const world = introducedIn(m, CAMPAIGN);
+    return !!world && !this.lockOf(world);
   }
 
   private refreshHowTo(root: HTMLElement): void {
     root.querySelector('[data-back-label]')!.textContent = this.backLabel();
+    root.querySelectorAll<HTMLElement>('h3[data-world]').forEach((h) => {
+      const c = CAMPAIGN.find((ch) => ch.id === h.dataset.world)!;
+      h.classList.toggle('locked', !!this.lockOf(c));
+    });
+    root.querySelectorAll<HTMLElement>('h3[data-labs]').forEach((h) => (h.hidden = !this.dev));
     for (const m of MECHANICS) {
       const button = root.querySelector<HTMLButtonElement>(`[data-mechanic="${m.id}"]`)!;
       const open = this.mechanicOpen(m);
