@@ -758,8 +758,6 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
   const landed = new Set<number>();
   const cellKeys = () => blockCells(block).map(([x, y]) => (layer * level.height + y) * level.width + x);
   let rides = 0;
-  // A raised sluice in the way of a ride (inTheWay only reports one that's up).
-  const gateHolds = (v: Level, at: { x: number; y: number }) => isSluice(tileAt(v, at.x, at.y));
   while (still()) {
     // Water carries the block first wherever it comes to rest wholly on a current: after the roll, a
     // slide, a belt push or a flight. A ride ends wherever it ends, and what's there acts.
@@ -770,19 +768,14 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
         motions.push(m);
         block = m.to;
       }
-      // Swept under (the user's call, 2026-11-27): water can't hold the block, so a ride something stops
-      // drops it there. Only banks, eddies and lodged stones hold it (stones lodge where they're stopped).
+      // Anything standing in the way holds the block against it, on the water, and the move ends there:
+      // a raised sluice (the user's call, 2026-11-27: "it should remain stuck on that closed gate"), the
+      // idle cube (on Castaway: "the cube should be stopped until that block moves"), and since 2026-11-29
+      // a raised wall or a stone too (on Counterweight: "why does the block fall through the water even
+      // though it hits a wall? that should not happen"). Rides used to sweep the block under at those.
       if (r.hit) {
-        const stop: Held = { ...r.hit, dir: r.motions[r.motions.length - 1]?.dir ?? rideDir(view, state, block) ?? dir, belt: false, after: motions.length };
-        // A raised sluice holds the block against it, like a wall in the water (the user's call,
-        // 2026-11-27: "it should remain stuck on that closed gate"). The move ends there. So does the
-        // idle cube: a cube carried into it waits behind it until it moves, then rides on (the user, on
-        // Castaway: "the cube should be stopped until that block moves").
-        if (gateHolds(view, r.hit) || (other && r.hit.x === other.x && r.hit.y === other.y)) {
-          held.push(stop);
-          break;
-        }
-        return fell(state.bridges, { held: [...held, stop] });
+        held.push({ ...r.hit, dir: r.motions[r.motions.length - 1]?.dir ?? rideDir(view, state, block) ?? dir, belt: false, after: motions.length });
+        break;
       }
       continue;
     }
@@ -904,15 +897,15 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
       }
       // A cube that pops out onto flowing water rides off at once, in the split move (the user's call,
       // 2026-11-27, like a flight landing in a current). The cube left on the splitter stands in the way
-      // like a wall, and a ride something stops sweeps the cube under. A soft switch where it ends presses.
+      // like a wall, and a ride something stops holds the cube there, as it holds the block (2026-11-29).
+      // A soft switch where it ends presses.
       const afloat: State = { ...state, bridges, other: waiting };
       if (rideDir(view, afloat, block)) {
         const r = rideOn(view, afloat, block);
         splitRide = r.motions;
         const at = r.motions.length ? r.motions[r.motions.length - 1].to : block;
         block = at;
-        const gate = !!r.hit && (isSluice(tileAt(view, r.hit.x, r.hit.y)) || (r.hit.x === waiting!.x && r.hit.y === waiting!.y));
-        const swept = (r.hit && !gate) || !supported(view, block, bridges, state.hedges ?? 0) || (!gate && onWater(view, afloat, block));
+        const swept = !supported(view, block, bridges, state.hedges ?? 0) || (!r.hit && onWater(view, afloat, block));
         if (swept) return { ...fell(bridges), state: { ...fell(bridges).state, block, other: waiting }, pressed, split, splitRide };
         if (tileAt(view, block.x, block.y) === Tile.SoftSwitch) {
           bridges ^= 1 << groupAt(view, block.x, block.y);
@@ -921,7 +914,7 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
       }
     }
   }
-  // An idle cube left on flowing water (held behind the other, or at a raised sluice) rides on as soon
+  // An idle cube left on flowing water (held behind the other, or against a wall) rides on as soon
   // as the way is clear, at the end of the other's move. The moving cube stands in its way like a wall.
   let idleRide: Motion[] | undefined;
   if (waiting && !split) {
@@ -934,8 +927,9 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
         const end = r.motions[r.motions.length - 1].to;
         waiting = { x: end.x, y: end.y };
       }
-      const stopped = r.hit && (isSluice(tileAt(view, r.hit.x, r.hit.y)) || (r.hit.x === block.x && r.hit.y === block.y));
-      const lost = (r.hit && !stopped) || !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0);
+      // Whatever stops it holds it there, on the water (2026-11-29; it used to sink at anything but a
+      // sluice or the other cube). Off the edge it's lost.
+      const lost = !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0);
       if (lost) return { ...fell(bridges), state: { ...fell(bridges).state, other: waiting }, pressed, ...(idleRide ? { idleRide } : {}), dropped: { ...waiting } };
       if (idleRide && tileAt(view, waiting.x, waiting.y) === Tile.SoftSwitch) {
         bridges ^= 1 << groupAt(view, waiting.x, waiting.y);

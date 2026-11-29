@@ -262,7 +262,7 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'water',
     name: 'Water currents',
-    text: 'Water pours out of a spring and carries whatever rests wholly on it downstream, until it\'s off the water or on the calm eddy of a whirlpool. It can\'t hold you: carried into a wall or a stone, or off the edge, you\'re swept under. Half on sand and half on water, the sand holds you. A stone pushed in rides too, and lodges where something stops it: a lodged stone is floor.',
+    text: 'Water pours out of a spring and carries whatever rests wholly on it downstream, until it\'s off the water or on the calm eddy of a whirlpool. Carried into a wall or a stone, you stop against it, out in the water; carried off the edge, you fall. Half on sand and half on water, the sand holds you. A stone pushed in rides too, and lodges where something stops it: a lodged stone is floor.',
     basic: false,
     // Out of the spring: lying on the stream, carried until it's half on the bank, where it holds; then
     // stood up on the water and carried to the bank by the goal.

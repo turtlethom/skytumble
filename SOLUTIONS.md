@@ -1689,6 +1689,16 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 21-23  ↓ ↓ ↓✔
 ```
 
+## `cay-12` Counterweight
+
+```
+ 1- 5  → → →◼ ← ↓
+ 6-10  → →● →● ↓◼ ↓
+11-15  ← ↑● ←● ↑ ↑
+16-20  → ↓◼● ← ↓ ←
+21-24  ↓ ↓≈ ↓ ↓✔
+```
+
 ## `lab-01` Glide
 
 ```
@@ -2316,9 +2326,9 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 
 ```
  1- 5  ↓ → ↑ →◼ ↓
- 6-10  → ↑ →◼ ↓ ←
-11-15  ↑ → →≈ → →
-16-17  → →✔
+ 6-10  → ↑ →◼ ↓ →
+11-15  ↓● ↑ → ↑≈ →
+16-18  → → →✔
 ```
 
 ## `tidelab-08` Straddle

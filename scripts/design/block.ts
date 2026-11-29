@@ -1,0 +1,33 @@
+// Design blocks without the file system, so the tests (and the app's typecheck) can use them.
+import { Flow, Lamp, parseFlows, parseLamps, parseLevel } from '../../src/game/ascii';
+import { Level, Paint } from '../../src/game/types';
+import { parseColors, parsePaint } from '../../src/levels/format';
+
+/**
+ * A design block: grid rows plus optional option lines.
+ *   @name          label for output
+ *   !switches 0 1  switch target groups in reading order
+ *   !on 1          bridge groups that start extended
+ *   !shape cube    the shape the block starts in (cube, normal, tall)
+ *   !paint red     the block's paint at the start (a color, or two words: bottom then top)
+ *   !gates red purple  gate colors in reading order
+ *   !lamps 6 held/1    light switches in reading order (a timer or `held`, then `/color`)
+ *   !flow > > v o >H   each water tile's flow in reading order (`o` an eddy, `>H` a sluice gate)
+ */
+export function parseBlock(lines: string[]): { rows: string[]; switches: number[]; on: number[]; shape: number; paint?: [Paint, Paint]; gates?: number[]; lamps?: Lamp[]; flows?: Flow[] } {
+  const opt = (k: string) =>
+    (lines.find((l) => l.startsWith(`!${k} `)) ?? '').split(/\s+/).slice(1).filter(Boolean).map(Number);
+  const shapeWord = (lines.find((l) => l.startsWith('!shape ')) ?? '!shape normal').split(/\s+/)[1];
+  const shape = { cube: 1, normal: 2, tall: 3 }[shapeWord] ?? 2;
+  const paint = parsePaint((lines.find((l) => l.startsWith('!paint ')) ?? '').slice(7)) ?? undefined;
+  const gates = parseColors((lines.find((l) => l.startsWith('!gates ')) ?? '').slice(7));
+  const lamps = parseLamps((lines.find((l) => l.startsWith('!lamps ')) ?? '').slice(7));
+  const flows = parseFlows((lines.find((l) => l.startsWith('!flow ')) ?? '').slice(6));
+  return { rows: lines.filter((l) => !l.startsWith('!') && !l.startsWith('@')), switches: opt('switches'), on: opt('on'), shape, ...(paint ? { paint } : {}), ...(gates.length ? { gates } : {}), ...(lamps.length ? { lamps } : {}), ...(flows.length ? { flows } : {}) };
+}
+
+export function build(rows: string[], switches: number[], on: number[], shape = 2, paint?: [Paint, Paint], gates: number[] = [], lamps: Lamp[] = [], flows: Flow[] = []): Level {
+  const level = parseLevel(rows, switches, on.reduce((mask, g) => mask | (1 << g), 0), shape, gates, lamps, flows);
+  if (paint) level.startPaint = paint;
+  return level;
+}

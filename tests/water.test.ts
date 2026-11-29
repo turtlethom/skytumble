@@ -63,11 +63,17 @@ describe('water currents', () => {
     expect(r.state.block).toEqual({ x: 2, y: 2, o: 'X' });
   });
 
-  it('sweep the block under where something stops the ride', () => {
+  it('hold the block against whatever stops the ride: a raised wall, a stone (2026-11-29)', () => {
+    // It used to be swept under; the user, on Counterweight: "that should not happen".
     const level = lv(['S#___H'], '> > >');
     const r = step(level, { ...initialState(level), block: { x: 1, y: 0, o: 'S' } }, 'right');
-    expect(r.outcome).toBe('fall');
+    expect(r.outcome).toBe('ok');
+    expect(r.state.block).toEqual({ x: 3, y: 0, o: 'X' });
     expect(r.held?.[0]).toMatchObject({ x: 5, y: 0 });
+    const stone = lv(['S#___B'], '> > >');
+    const s = step(stone, { ...initialState(stone), block: { x: 1, y: 0, o: 'S' } }, 'right');
+    expect(s.outcome).toBe('ok');
+    expect(s.state.block).toEqual({ x: 3, y: 0, o: 'X' });
     // A ride ending on a lodged stone is held: it's floor.
     const lodged = { ...initialState(level), block: { x: 1, y: 0, o: 'S' as const }, lodged: [4] };
     expect(step(level, lodged, 'right').state.block).toEqual({ x: 3, y: 0, o: 'X' });
@@ -127,6 +133,15 @@ describe('split cubes in water', () => {
     const on = step(level, swapped, 'down');
     expect(on.idleRide?.length).toBe(1);
     expect(on.state.other).toEqual({ x: 3, y: 0 });
+  });
+
+  it('hold the idle cube against a wall that stops its ride (2026-11-29)', () => {
+    // Waiting at (1,0) behind the other cube; once that steps off, it rides to (2,0) and stops at the wall.
+    const level = lv(['S__H', '####'], '> >');
+    const start: State = { ...initialState(level), block: { x: 2, y: 0, o: 'S', n: 1 }, other: { x: 1, y: 0 } };
+    const r = step(level, start, 'down');
+    expect(r.outcome).toBe('ok');
+    expect(r.state.other).toEqual({ x: 2, y: 0 });
   });
 });
 
@@ -201,12 +216,14 @@ describe('splitting onto water', () => {
     expect(r.state.other).toEqual({ x: 3, y: 0 });
   });
 
-  it('presses a soft switch where the ride ends, and sweeps the cube under where it is stopped', () => {
+  it('presses a soft switch where the ride ends, and holds the cube where it is stopped', () => {
     const sw = lv(['S##]__o', '......0'], '> >');
     const r = run(sw, 'RR').last;
     expect(r.state.block).toMatchObject({ x: 6, y: 0, n: 1 });
     expect(r.pressed).toEqual([{ x: 6, y: 0 }]);
-    expect(run(lv(['S##]__H'], '> >'), 'RR').last.outcome).toBe('fall');
+    const held = run(lv(['S##]__H'], '> >'), 'RR').last;
+    expect(held.outcome).toBe('ok');
+    expect(held.state.block).toMatchObject({ x: 5, y: 0, n: 1 });
   });
 });
 
