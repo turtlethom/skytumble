@@ -567,10 +567,23 @@ export function idleSpecials(l: Level): string[] {
   const acted = new Set<string>();
   // Cells the block (or the idle cube) rests on in some reachable state: a tray there painted it, a gate there let it through.
   const covered = new Set<string>();
+  // Held-switch leaks (Counterweight, 2026-11-29): the block resting on a held switch rolls straight onto
+  // a wall of that switch's color, which waits under it, so nothing else ever has to hold the switch.
+  const leaks = new Map<string, string>();
+  const w = l.width;
+  const heldAt = (i: number) => (l.tiles[i] === Tile.HoldSwitch ? l.groups[i] : -1);
   for (const { state } of ex.nodes.values()) {
     blockCells(state.block).forEach(([x, y]) => covered.add(`${x},${y}`));
     if (state.other) covered.add(`${state.other.x},${state.other.y}`);
+    const holding = blockCells(state.block).flatMap(([x, y]) => (heldAt(y * w + x) >= 0 ? [[x, y, heldAt(y * w + x)]] : []));
     for (const { result } of successors(l, state)) {
+      if (holding.length && result.outcome === 'ok') {
+        for (const [hx, hy, g] of holding) {
+          if (leaks.has(`${hx},${hy}`)) continue;
+          const onto = blockCells(result.state.block).find(([x, y]) => isWall(l.tiles[y * w + x]) && l.groups[y * w + x] === g);
+          if (onto) leaks.set(`${hx},${hy}`, `NOTE: the block can hold the held switch at ${hx},${hy} itself and roll onto its ${COLOR[g] ?? g} wall at ${onto[0]},${onto[1]}, which waits under it: no stone or idle cube has to hold it there (fine if meant)`);
+        }
+      }
       for (const m of result.motions) {
         if (m.kind === 'push' || m.kind === 'fly') blockCells(m.from).forEach(([x, y]) => acted.add(`${x},${y}`));
       }
@@ -580,7 +593,7 @@ export function idleSpecials(l: Level): string[] {
       if (result.nudged) acted.add(`stone ${result.nudged.from.x},${result.nudged.from.y}`);
     }
   }
-  const out: string[] = [];
+  const out: string[] = [...leaks.values()];
   // A stone the block can never stand beside and nudge is a rock in the way, or scenery.
   for (const c of l.stones ?? []) {
     if (!acted.has(`stone ${c.x},${c.y}`)) out.push(`WARN: the stone at ${c.x},${c.y} is never nudged from any position the block can reach: a standing block has to get beside it`);

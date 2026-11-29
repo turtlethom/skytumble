@@ -21,6 +21,7 @@
     "lint": "vite-node scripts/design/lint.ts",
     "locks": "vite-node scripts/design/locks.ts",
     "make": "vite-node scripts/design/make.ts",
+    "sweep": "vite-node scripts/design/sweep.ts",
     "ease": "vite-node scripts/design/ease.ts",
     "directions": "vite-node scripts/design/directions.ts",
     "devhash": "vite-node scripts/devhash.ts",

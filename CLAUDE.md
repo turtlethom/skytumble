@@ -82,12 +82,22 @@ npm run -s make -- <template> <palette> <parLo> <parHi> [1-4] [want] [out]
                                           #   short ranked summary, writes finished blocks to <out> and
                                           #   the raw search to <out>.raw. KEEP=K keeps a maze's stone;
                                           #   FROM=<raw> re-finishes without searching again
+WANT=walls,stones,both-hold npm run -s sweep -- <template> 20-45 [out]
+                                          # pieces in chosen spots, every combination solved in parallel:
+                                          #   `!cell <name> <cells> H h #` (a tile per choice), `!place <name> B
+                                          #   4,2 8,3 none else #` (one of these cells), `!flowat <name> 9,1 > >H`
+                                          #   (a water tile's flow; `!flow` covers the rest). Filters: walls (every
+                                          #   color moves), stones / held (needed), block-holds, stone-holds,
+                                          #   both-hold, round (a stone holds two switches), nudges:N. Prints
+                                          #   par, states, who holds each held switch (`O@4,3 b1 s7`), alike
+                                          #   layouts collapsed; TOP, RANK=states|par|dense, JOBS, LIMIT, MAX
 npm run -s lint -- <file|id>...           # before solving: switches in reading order with colors,
                                           #   skippable belts, goal only reachable lying, what raised
                                           #   walls and tubes hide (and whether a north-south flip fixes it), a board
                                           #   too big for the camera, pads aimed at walls (where each stops,
                                           #   a short stop over nothing, a sideways hop onto a wall); pieces on both floors'
-                                          #   same cells (the other floor shows through); any belt that never
+                                          #   same cells (the other floor shows through); a held switch the block
+                                          #   can hold itself and roll off onto its own pier (the pier waits); any belt that never
                                           #   pushes or pad that never fires from any reachable position
 npm run -s walls -- <file|id>...          # each switch color's walls, bridges and sluices fixed one way, then the
                                           #   other: must both change par. PLAIN=1 turns unneeded walls to floor
@@ -245,7 +255,7 @@ src/ui/        progress (localStorage), map (the world picker and Labs screen in
                menu (a keyboard-driven button list: main menu, Esc menu, Settings), unlock (world locks on stars),
                commands, phrase and dev (the `/` prompt, hashed phrases, dev mode's corner)
 src/main.ts    game controller: modes, the stack of open screens, HUD, splash, key focus sink (for Vimium)
-scripts/       check-levels.ts; design/ (lib, explore, checks, analyze, sim, search, strip, plankify, lattice, make, lint, walls, regrow, solutions, play, verify)
+scripts/       check-levels.ts; design/ (lib, explore, checks, analyze, sim, search, strip, plankify, lattice, make, sweep and slots, lint, walls, regrow, solutions, play, verify)
 ```
 
 Rules are frozen for ice and conveyors, for walls with them, for walls with launch pads, for splitting, for paint, for splitting and paint with launch pads, for held switches, dark tiles and lights, for pushable stones, and for water: currents, springs, eddies and sluices, with stones, walls, pads, splitting and held switches (see DESIGN.md *Mechanics*); changing them breaks

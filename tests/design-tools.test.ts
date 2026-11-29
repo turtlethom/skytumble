@@ -6,6 +6,7 @@ import solutions from '../SOLUTIONS.md?raw';
 import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
 import { levelColors, lightReport } from '../scripts/design/checks';
+import { check, layout, layoutCount, parseTemplate } from '../scripts/design/slots';
 import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, noBackstopPar, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
 
 const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switches, on: [], shape: 2 });
@@ -19,6 +20,34 @@ describe('design tools', () => {
     const ex = explore(findLevel('tidelab-07')!.level);
     expect([...ex.nodes.values()].some((n) => n.state.lodged?.length)).toBe(true);
     expect(ex.canWin.size).toBeGreaterThan(0);
+  });
+
+  it('sweep slotted templates: every combination laid out, solved, and who holds what reported', () => {
+    const t = parseTemplate(['@ tiny', '!cell wall 4,0 H #', '!place st B 7,0 none else #', '!flow <', '!flowat f 1,1 < >', 'S##OH####G', '.__.......'].join('\n'));
+    expect(layoutCount(t)).toBe(8);
+    // The first slot changes slowest: layout 0 takes every slot's first choice.
+    const first = layout(t, 0)!;
+    expect(first.name).toBe('wall=H st=7,0 f=<');
+    expect(first.lines).toEqual(['@ wall=H st=7,0 f=<', '!flow < <', 'S##OH##B#G', '.__.......']);
+    expect(layout(t, 3)!.lines).toContain('S##OH####G');
+    // The held switch on the way: the block holds it on its way past the pier, which waits under it.
+    const r = check(t, 3, 10_000, 1, 99)!;
+    expect(r.holds).toEqual([{ at: '3,0', block: 1, stone: 0, idle: 0 }]);
+    expect(r.wallsTotal).toBe(1);
+    expect(r.states).toBeGreaterThan(0);
+    // Filters run before the states are explored: no stone in this layout, so `stone-holds` drops it.
+    expect(check(t, 3, 10_000, 1, 99, ['stone-holds'])).toBeNull();
+    // Out of the par range: dropped.
+    expect(check(t, 3, 10_000, 1, 2)).toBeNull();
+    // A flow line that doesn't cover the water is refused.
+    expect(() => parseTemplate(['!flow < < <', 'S_G'].join('\n'))).toThrow(/3 entries for 1/);
+  });
+
+  it('lint the held-switch leak: the block holding a switch itself rolls onto its pier (Counterweight)', () => {
+    const leak = idleSpecials(toLevel(draft(['S##OH####G'])));
+    expect(leak.some((w) => w.includes('held switch at 3,0 itself and roll onto its orange wall at 4,0'))).toBe(true);
+    // Anchor's pier is two tiles from its switch: the stone has to hold it.
+    expect(idleSpecials(findLevel('cay-11')!.level).filter((w) => w.includes('held switch'))).toEqual([]);
   });
 
   it('follow stones: idle ones warned, nudges marked, their states told apart', () => {
