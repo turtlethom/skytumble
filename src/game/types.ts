@@ -73,6 +73,12 @@ export enum Tile {
    * and it stands up like a raised wall that never moves.
    */
   Spring = 29,
+  /**
+   * A low arch over a current (group = the way it flows, index into DIRS), the user's idea, 2026-11-29:
+   * water to the rules, under a roof only a lying block, a cube or a stone fits beneath. A standing block
+   * is held against it like a raised wall, and never stands on it.
+   */
+  Arch = 30,
 }
 
 /**

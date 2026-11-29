@@ -128,3 +128,48 @@ S##]___.###
 ...#_O_1##G
 ...#___.#o#
 ...#0000###
+
+=== tidelab-14
+par: 4
+name: Headroom
+flow: > > > >- > > > v v v
+idea: A low arch spans the stream: too low to pass standing. You can only step in standing, so the current carries you to the arch and holds you against it, out in the water. Roll toward it and you lie down under it (or roll back, and lie down upstream); lying, the water carries you under and round the bend, where it puts you half on the bank by the goal. Standing, it would have carried you round the bend and over the edge.
+.S.......
+.#.......
+.#.......
+Y________
+......G#_
+........_
+
+=== tidelab-15
+par: 11
+name: Culvert
+flow: > > > > > >- > > >
+idea: The goal's pier is up, and the heavy switch that lowers it sits on the rock at the river's end. Ride there yourself and you're stranded on it. A stone fits under the arch; you, standing, don't. Push the stone into the river: it rides under the arch onto the switch, and the pier sinks. Then step in standing, and the arch holds you right beside the pier.
+Y_________x
+###B.#.....
+####.H.....
+S###.G.....
+
+=== tidelab-16
+par: 6
+name: Limbo
+flow: > > > > > > >H > > >- > > v v v
+idea: Gates and arches ask opposite things. You can only drop in lying, and the raised gate holds you; roll back and you stand up in the water, and the current carries you back against it, standing now, beside the stone. Push the stone onto the switch from the water: the gate sinks and the current takes you on, to the arch, which holds you standing. Roll forward to lie down under it, and the bend puts you ashore beside the goal.
+..............
+......o.......
+.S##..B.......
+Y_____________
+...........G#_
+............._
+
+=== tidelab-17
+par: 9
+name: Twin Arches
+flow: > > > > >- > > > >- > > > > > > > >- > > > > > > >
+idea: Two lanes, and three ways to ride them. Standing, the first arches hold you. Lying along a lane, you pass under every arch and stop against the goal's raised pier, out in the water. Lying across both lanes, you pass under the first pair, which join into one span, but the next arch covers only the north lane: its pier holds you, right below the switch. Press it, step back and drop into the lane lying along it, and ride to the lowered pier.
+S###...........
+####...........
+####..##o......
+Y____________HG
+Y____________..

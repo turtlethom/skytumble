@@ -27,6 +27,7 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.SluiceUp]: '#3fb8c9',
   [Tile.SluiceDown]: '#3fb8c9',
   [Tile.Spring]: '#8a8478',
+  [Tile.Arch]: '#3fb8c9',
 };
 export const PAD_ARROW = '#2fa8e8';
 /** Arrow glyph rotation per DIRS entry (up, down, left, right), for a "→" drawn pointing right. */
@@ -101,6 +102,10 @@ export function miniMap(level: Level): string {
           const bar = `x="${cx - 1.5}" y="${py + 1}" width="3" height="${CELL - 2}" transform="rotate(${ARROW_DEG[d]} ${cx} ${cy})"`;
           parts.push(t === Tile.SluiceUp ? `<rect ${bar} fill="${col}"/>` : `<rect ${bar} fill="none" stroke="${col}" stroke-width="1"/>`);
         }
+      } else if (t === Tile.Arch) {
+        // A low arch: the current's chevron under a stone bar across it.
+        parts.push(`<path d="M${cx - 2} ${cy - 3}L${cx + 2} ${cy}L${cx - 2} ${cy + 3}" stroke="#eafcff" stroke-width="1.4" fill="none" transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`);
+        parts.push(`<rect x="${cx - 1.5}" y="${py}" width="3" height="${CELL}" fill="#8d877d" transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`);
       } else if (t === Tile.Water) {
         parts.push(`<circle cx="${cx}" cy="${cy}" r="3.5" stroke="#eafcff" stroke-width="1.2" fill="none"/>`);
       } else if (t === Tile.Conveyor) {

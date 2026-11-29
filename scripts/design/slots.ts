@@ -258,7 +258,7 @@ export function check(t: Template, k: number, limit: number, lo: number, hi: num
 }
 
 /** Filters that need only the solution's replay, checked before the costlier ones. */
-const CHEAP = ['block-holds', 'stone-holds', 'both-hold', 'round', 'nudges:', 'lodges', 'water-nudge', 'brace'];
+const CHEAP = ['block-holds', 'stone-holds', 'both-hold', 'round', 'nudges:', 'lodges', 'water-nudge', 'brace', 'under-arch', 'arch-hold'];
 
 /** Whether a result passes every WANT filter. */
 export function wanted(r: Result, want: string[]): boolean {
@@ -276,7 +276,9 @@ export function wanted(r: Result, want: string[]): boolean {
     if (w === 'lodges') return r.lodged > 0;
     if (w === 'water-nudge') return r.wet.includes('water nudge');
     if (w === 'brace') return r.wet.includes('brace');
-    throw new Error(`unknown WANT '${w}' (walls, stones, held, block-holds, stone-holds, both-hold, round, nudges:N, lodges, water-nudge, brace)`);
+    if (w === 'under-arch') return r.wet.includes('under arch');
+    if (w === 'arch-hold') return r.wet.includes('arch hold');
+    throw new Error(`unknown WANT '${w}' (walls, stones, held, block-holds, stone-holds, both-hold, round, nudges:N, lodges, water-nudge, brace, under-arch, arch-hold)`);
   });
 }
 

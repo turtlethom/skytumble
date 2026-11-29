@@ -15,7 +15,7 @@
 // (`O@4,3 b2 s7`: moves the block, a stone, the idle cube rests there), which colors move (`walls`),
 // and whether the stones and held switches are needed. Layouts with the same solution and numbers
 // collapse into one line (`+12 alike`).
-// Env: WANT=walls,stones,held,block-holds,stone-holds,both-hold,round,nudges:3,lodges,water-nudge,brace (filters, all must pass)
+// Env: WANT=walls,stones,held,block-holds,stone-holds,both-hold,round,nudges:3,lodges,water-nudge,brace,under-arch,arch-hold (filters, all must pass)
 //      JOBS (parallel workers; default all cores but two) · TOP=15 · LIMIT=60000 (states explored per layout) · MAX=50000 (refuse
 //      more layouts than this) · RANK=states|par|dense (dense: states per par move)
 import { spawn } from 'node:child_process';

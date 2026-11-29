@@ -309,3 +309,22 @@ describe('water uses', () => {
     expect([...uses].sort()).toEqual(['brace', 'water nudge']);
   });
 });
+
+describe('arch uses', () => {
+  it('name a ride under an arch and a hold against one, and warn about an arch nothing reaches', () => {
+    const level = findLevel('tidelab-14')!.level;
+    let s = initialState(level);
+    const uses = new Set<string>();
+    for (const m of solve(level)!.steps) {
+      const r = play(level, s, m);
+      waterUses(level, s, r).forEach((u) => uses.add(u));
+      s = r.state;
+    }
+    expect(uses).toContain('under arch');
+    expect(uses).toContain('arch hold');
+    expect(idleSpecials(level).join(' ')).not.toContain('arch');
+    // An arch on a current the block can never reach.
+    const idle = build(['S#G...', '......', 'Y___#.'], [], [], 2, undefined, [], [], parseFlows('> >- >'));
+    expect(idleSpecials(idle).join(' ')).toContain('low arch at 2,2');
+  });
+});

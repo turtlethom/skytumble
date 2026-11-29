@@ -244,6 +244,19 @@ export function isSluice(tile: Tile): boolean {
   return tile === Tile.SluiceUp || tile === Tile.SluiceDown;
 }
 
+/** Water, a sluice or a low arch: a tile a current runs through. */
+export function isCurrent(tile: Tile): boolean {
+  return tile === Tile.Water || tile === Tile.Arch || isSluice(tile);
+}
+
+/**
+ * A low arch (2026-11-29) holds a standing block like a raised wall: only something lying, a cube or a
+ * stone fits under it. Rolling forward from beside it lays the block down beneath it.
+ */
+function archStops(level: Level, b: Block, x: number, y: number): boolean {
+  return b.o === 'S' && blockLength(b) >= 2 && tileAt(level, x, y) === Tile.Arch;
+}
+
 /** Whether a sluice is raised: as it started, unless its color has been pressed an odd number of times. */
 export function sluiceUp(tile: Tile, group: number, bridges: number, startBridges: number): boolean {
   const flipped = ((bridges ^ startBridges) >> (group & 3)) & 1;
@@ -256,10 +269,11 @@ export function sluiceUp(tile: Tile, group: number, bridges: number, startBridge
  */
 export function flowAt(level: Level, state: State, x: number, y: number): number | null {
   const t = tileAt(level, x, y);
-  if (t !== Tile.Water && !isSluice(t)) return null;
+  if (!isCurrent(t)) return null;
   if (state.lodged?.includes(y * level.width + x)) return null;
   const g = groupAt(level, x, y);
   if (t === Tile.Water) return g === 4 ? null : g;
+  if (t === Tile.Arch) return g;
   return sluiceUp(t, g, state.bridges, level.bridgesOn) ? null : g >> 2;
 }
 
@@ -381,7 +395,19 @@ function standsUp(level: Level, x: number, y: number, state: State): boolean {
 function postsStop(level: Level, from: Block, to: Block, dir: Dir): { x: number; y: number } | null {
   for (const [x, y] of [...blockCells(from), ...blockCells(to)]) if (acrossPosts(level, x, y, dir)) return { x, y };
   for (const [x, y] of blockCells(to)) if (straddlesPosts(level, to, x, y)) return { x, y };
+  // A low arch's piers stand on its sides the same way, except between two arches side by side, which
+  // join into one span: crossing a side with a pier, out of an arch or into one, stops the move.
+  const { dx, dy } = DIR_DELTA[dir];
+  for (const [x, y] of blockCells(from)) if (archPier(level, x, y, dir) && tileAt(level, x + dx, y + dy) !== Tile.Arch) return { x, y };
+  for (const [x, y] of blockCells(to)) if (archPier(level, x, y, dir) && tileAt(level, x - dx, y - dy) !== Tile.Arch) return { x, y };
   return null;
+}
+
+/** Whether `dir` runs across the flow of the low arch at a cell, through one of its sides. */
+function archPier(level: Level, x: number, y: number, dir: Dir): boolean {
+  if (tileAt(level, x, y) !== Tile.Arch) return false;
+  const flow = DIRS[groupAt(level, x, y)];
+  return (flow === 'left' || flow === 'right') !== (dir === 'left' || dir === 'right');
 }
 
 /** Whether `dir` runs across the flow of the sluice at a cell, into or out of it through a post. */
@@ -393,10 +419,12 @@ function acrossPosts(level: Level, x: number, y: number, dir: Dir): boolean {
 
 /** Whether a block resting with a part on the sluice at a cell would lie across it, a half beside a post. */
 function straddlesPosts(level: Level, b: Block, x: number, y: number): boolean {
-  if (!isSluice(tileAt(level, x, y))) return false;
-  const flow = DIRS[groupAt(level, x, y) >> 2];
+  const t = tileAt(level, x, y);
+  if (!isSluice(t) && t !== Tile.Arch) return false;
+  const flow = DIRS[t === Tile.Arch ? groupAt(level, x, y) : groupAt(level, x, y) >> 2];
   const sideways = flow === 'left' || flow === 'right' ? [[x, y - 1], [x, y + 1]] : [[x - 1, y], [x + 1, y]];
-  return blockCells(b).some(([cx, cy]) => sideways.some(([sx, sy]) => sx === cx && sy === cy));
+  // Two arches side by side are one span, so a block may lie across both.
+  return blockCells(b).some(([cx, cy]) => sideways.some(([sx, sy]) => sx === cx && sy === cy && !(t === Tile.Arch && tileAt(level, sx, sy) === Tile.Arch)));
 }
 
 function obstacle(level: Level, state: State, from: Block, to: Block, dir: Dir, toPaint?: [Paint, Paint]): { x: number; y: number; hedge: boolean } | null {
@@ -408,6 +436,7 @@ function obstacle(level: Level, state: State, from: Block, to: Block, dir: Dir, 
     if (standsUp(level, x, y, state)) return { x, y, hedge: tileAt(level, x, y) === Tile.Hedge };
     // A gate holds like a raised wall for any part landing on it in the wrong color.
     if (gateHolds(level, to, toPaint, x, y)) return { x, y, hedge: false };
+    if (archStops(level, to, x, y)) return { x, y, hedge: false };
     // A tube the block can't enter this way holds like a wall.
     if (tubeStops(level, x, y, to, dir, true)) return { x, y, hedge: false };
   }
@@ -445,7 +474,7 @@ function inTheWay(level: Level, state: State, from: Block, to: Block, dir: Dir, 
   const on = new Set(blockCells(from).map(([x, y]) => y * level.width + x));
   // A gate of the wrong color for the part moving onto it brakes like a raised wall.
   const hit = blockCells(to).find(
-    ([x, y]) => (!on.has(y * level.width + x) && (standsUp(level, x, y, state) || gateHolds(level, to, paint, x, y))) || tubeStops(level, x, y, to, dir, false),
+    ([x, y]) => (!on.has(y * level.width + x) && (standsUp(level, x, y, state) || gateHolds(level, to, paint, x, y) || archStops(level, to, x, y))) || tubeStops(level, x, y, to, dir, false),
   );
   return hit ? { x: hit[0], y: hit[1] } : postsStop(level, from, to, dir);
 }
@@ -587,7 +616,7 @@ export function landing(
   const flown = rollPaint(b, paint, dir);
   const { dx, dy } = DIR_DELTA[dir];
   const holds = (blk: Block, p: [Paint, Paint] | undefined, x: number, y: number) =>
-    standsUp(level, x, y, state) || gateHolds(level, blk, p, x, y) || straddlesPosts(level, blk, x, y);
+    standsUp(level, x, y, state) || gateHolds(level, blk, p, x, y) || straddlesPosts(level, blk, x, y) || archStops(level, blk, x, y);
   // Nearest first, along the flight.
   const cells = blockCells(to).sort(([ax, ay], [bx, by]) => (ax - bx) * dx + (ay - by) * dy);
   const wall = cells.find(([x, y]) => holds(to, flown, x, y));
@@ -1005,6 +1034,7 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
   // A sluice's posts stop a stone as they stop the block (frozen with the water rules, 2026-11-27, the
   // user's pick): a nudge into one across its flow bumps.
   if (acrossPosts(view, tx, ty, dir)) return bump;
+  if (archPier(view, tx, ty, dir) && tileAt(view, at.x, at.y) !== Tile.Arch) return bump;
   const hedges = state.hedges ?? 0;
   const w = view.width;
   const others = (state.stones ?? []).filter((i) => i !== at.y * w + at.x);

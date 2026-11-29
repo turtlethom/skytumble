@@ -99,6 +99,9 @@ for (const arg of process.argv.slice(2)) {
     if (backstops(level, sol.steps)) splitUses.add('backstop');
     // Stones as floor: whether the stones matter at all (a stone that only gets in the way lowers par when gone).
     const unstoned = level.stones?.length ? solve(build(rows.map((l) => l.replace(/B/g, '#')), switches, on, level.startShape ?? 2, undefined, [], [], parseFlows(formatFlows(level)))) : undefined;
+    // Arches as plain water: whether they matter (an arch that only gets in the way lowers par when gone).
+    const unarched = level.tiles.includes(Tile.Arch) ? solve(build(rows, switches, on, level.startShape ?? 2, undefined, [], [], parseFlows(formatFlows(level).replace(/-/g, '')))) : undefined;
+    const archText = unarched === undefined ? '' : `  arches→water par: ${unarched ? unarched.moves.length : 'unsolvable'}`;
     const stoneText_ = unstoned === undefined ? '' : `  stones→floor par: ${unstoned ? unstoned.moves.length : 'unsolvable'}`;
     // Split cubes on belts: the par without a cube ever holding the other's push.
     const nb = level.tiles.includes(Tile.Splitter) && level.tiles.includes(Tile.Conveyor) ? noBackstopPar(level) : undefined;
@@ -112,7 +115,7 @@ for (const arg of process.argv.slice(2)) {
     console.log(
       `par ${sol.moves.length}  states ${sol.explored}  dead ends ${dead}/${ex.nodes.size}  ` +
         `uses [${[...u.uses, ...pads].join(', ')}]  pushes ${u.pushes}  presses [${pressed.join(' ')}]  ` +
-        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${backstopText}${stoneText_}${swapText}`,
+        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${backstopText}${stoneText_}${archText}${swapText}`,
     );
     const seen = touched(level, sol.steps);
     console.log(rows.map((r, y) => [...r].map((c, x) => ('.-'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));

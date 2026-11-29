@@ -566,10 +566,17 @@ class Game {
       const riding = await this.world.nudge(from.block, result.nudged, dir, quiet ? () => void effects() : undefined);
       if (scene !== this.scene) return;
       if (riding && !quiet) await this.world.stoneArrival();
-      for (const [i, motion] of result.motions.entries()) {
-        await this.world.move(motion);
-        if (scene !== this.scene) return;
-        await Promise.all((result.held ?? []).filter((h) => h.after === i + 1).map((h) => this.world.hold(motion.to, h)));
+      // Nudged from the water: the walls and gates the stone's press moves finish moving before the
+      // current takes the block on (the user, 2026-11-29: the block went through a gate still sinking).
+      if (result.motions.length) {
+        await effects();
+        for (const [i, motion] of result.motions.entries()) {
+          if (scene !== this.scene) return;
+          await this.world.move(motion);
+          if (scene !== this.scene) return;
+          await Promise.all((result.held ?? []).filter((h) => h.after === i + 1).map((h) => this.world.hold(motion.to, h)));
+        }
+        return;
       }
       if (!riding || !quiet) await effects();
       return;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Motion, StepResult, blockCells, blockLength, bridgeOut, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isSluice, isWall, layerView, ringLocked, sluiceUp, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { Motion, StepResult, blockCells, blockLength, bridgeOut, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isWall, layerView, ringLocked, sluiceUp, tileAt as levelTileAt, wallUp } from '../game/rules';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
 import { ForestScenery } from './forest';
@@ -1040,12 +1040,12 @@ export class World {
       return g;
     }
 
-    if (tile === Tile.Water || isSluice(tile)) {
+    if (tile === Tile.Water || isSluice(tile) || tile === Tile.Arch) {
       // Water (stand-in look for Tide Lab, redone at the user's call 2026-11-27: "it should look like a
       // stream that pushes the block", not belts): a body of water filling the tile edge to edge, its top a
       // little under the banks, with two layers of pale streaks drifting downstream at different speeds,
       // so neighbouring tiles read as one current. Where a current runs off the board it pours over.
-      const dir = tile === Tile.Water ? group : group >> 2;
+      const dir = tile === Tile.Water || tile === Tile.Arch ? group : group >> 2;
       const mats = streamMaterials();
       const body = new THREE.Mesh(WATER_BODY, mats.body);
       body.position.y = WATER_TOP - 0.11;
@@ -1086,13 +1086,13 @@ export class World {
         // the rest of the edges, because the gate looks off"); null where there's none.
         const shore = (dx: number, dz: number): number | null => {
           const t = near(dx, dz);
-          if (t === Tile.Water || isSluice(t) || isPour(dx, dz) || fed(dx, dz)) return null;
+          if (isCurrent(t) || isPour(dx, dz) || fed(dx, dz)) return null;
           return BANK_STONE;
         };
         const bank = (dx: number, dz: number) => shore(dx, dz) !== null;
         const corner = (sx: number, sz: number): number | null => {
           const t = near(sx, sz);
-          return t === Tile.Water || isSluice(t) ? null : BANK_STONE;
+          return isCurrent(t) ? null : BANK_STONE;
         };
         g.add(waterBanks(shore, corner, bankMaterial));
         if (pour && isPour(pour.dx, pour.dy)) {
@@ -1141,6 +1141,54 @@ export class World {
         gate.add(slab, band);
         g.add(gate);
         this.walls.push({ layer, x, y, tile, group, pillar: gate, up: true });
+      }
+      if (tile === Tile.Arch) {
+        // A low arch, drawn as a pipe through the current (the user, 2026-11-29: "having the sides be closed
+        // off ... almost like a sewage pipe", in the banks' gray): solid sides down into the water, where
+        // the rules put its piers, under a rounded roof just clear of a lying block, open at both ends.
+        // Beside another arch the side between them is left out, one wide culvert over both lanes.
+        // Built with the flow along local z, then turned to the current.
+        const view = this.level ? layerView(this.level, layer) : null;
+        const alongX = dir === 2 || dir === 3;
+        const pipe = new THREE.Group();
+        pipe.rotation.y = alongX ? Math.PI / 2 : 0;
+        // Local +x is grid +x when the flow runs north-south, grid -y when it runs east-west.
+        const joined = (s: number) => !!view && levelTileAt(view, x + (alongX ? 0 : s), y + (alongX ? -s : 0)) === Tile.Arch;
+        const stone = bankMaterial(BANK_STONE);
+        // A flat roof (the user, 2026-11-29: "not be so rounded, more square"), dark underneath.
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1 + SLUICE_POST_T, PIPE_ROOF, PIPE_LEN), PIPE_OUTSIDE);
+        roof.position.y = PIPE_SPRING + PIPE_ROOF / 2;
+        const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(1 - SLUICE_POST_T, PIPE_LEN - 0.01), PIPE_INSIDE);
+        ceiling.rotation.x = -Math.PI / 2;
+        ceiling.position.y = PIPE_SPRING - 0.002;
+        pipe.add(roof, ceiling);
+        // Each side wall has two small square windows (the user, 2026-11-29: "tiny squares on the side of it
+        // to see inside a bit"), at a lying block's height: built as the strips around them.
+        const slab = (x0: number, y0: number, y1: number, z0: number, z1: number, mat: THREE.Material, t = SLUICE_POST_T) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(t, y1 - y0, z1 - z0), mat);
+          m.position.set(x0, (y0 + y1) / 2, (z0 + z1) / 2);
+          pipe.add(m);
+        };
+        const L = PIPE_LEN / 2;
+        const [w0, w1] = [PIPE_WINDOW_Y, PIPE_WINDOW_Y + PIPE_WINDOW];
+        const holes = PIPE_WINDOWS_Z.map((z) => [z - PIPE_WINDOW / 2, z + PIPE_WINDOW / 2]);
+        for (const side of [-1, 1]) {
+          if (joined(side)) continue;
+          const x0 = side * 0.5;
+          slab(x0, BANK_BOTTOM, w0, -L, L, stone);
+          slab(x0, w1, PIPE_SPRING, -L, L, stone);
+          const edges = [-L, ...holes.flat(), L];
+          for (let i = 0; i < edges.length; i += 2) slab(x0, w0, w1, edges[i], edges[i + 1], stone);
+          // The dark band down each open end of the wall.
+          for (const e of [-1, 1]) slab(x0, BANK_BOTTOM, PIPE_SPRING + PIPE_ROOF, e * (L - PIPE_BAND / 2) - PIPE_BAND / 2, e * (L - PIPE_BAND / 2) + PIPE_BAND / 2, PIPE_INSIDE_FRONT, SLUICE_POST_T + 0.006);
+        }
+        // ...and across the roof at each open end.
+        for (const e of [-1, 1]) {
+          const band = new THREE.Mesh(new THREE.BoxGeometry(1 + SLUICE_POST_T + 0.006, PIPE_ROOF + 0.006, PIPE_BAND), PIPE_INSIDE_FRONT);
+          band.position.set(0, PIPE_SPRING + PIPE_ROOF / 2, e * (L - PIPE_BAND / 2));
+          pipe.add(band);
+        }
+        g.add(pipe);
       }
       return g;
     }
@@ -2127,7 +2175,7 @@ export class World {
     const { dx, dy } = DIR_DELTA[DIRS[flows[wet]!]];
     const [wx, wy] = cells[wet];
     // Rings only slide past sides that are water: across a current, one side is the block's dry half.
-    const water = (x: number, y: number) => [Tile.Water, Tile.SluiceUp, Tile.SluiceDown].includes(levelTileAt(level, x, y));
+    const water = (x: number, y: number) => isCurrent(levelTileAt(level, x, y));
     this.waterRest = { dx, dz: dy, wet: cells[wet], sides: [water(wx + dy, wy - dx), water(wx - dy, wy + dx)] };
   }
 
@@ -3731,6 +3779,17 @@ const SHEET_OFFSET = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffs
 const SLUICE_POST_T = 0.014;
 const SLUICE_POST_D = 0.2;
 const SLUICE_POST_TOP = 0.94;
+/** A low arch's pipe: the roof's underside (just over a lying block), its thickness, length along the flow, inside. */
+const PIPE_SPRING = 1.06;
+const PIPE_ROOF = 0.16;
+const PIPE_LEN = 0.96;
+const PIPE_INSIDE = new THREE.MeshStandardMaterial({ color: 0x3c464b, roughness: 0.9, side: THREE.BackSide });
+const PIPE_INSIDE_FRONT = new THREE.MeshStandardMaterial({ color: 0x353e43, roughness: 0.9 });
+/** The dark band round each open end; the side windows' size, bottom and centres along the flow. */
+const PIPE_BAND = 0.08;
+const PIPE_WINDOW = 0.13;
+const PIPE_WINDOW_Y = 0.52;
+const PIPE_WINDOWS_Z = [-0.2, 0.2];
 /** A spring's spill across its lowered rim: nearly the basin's width. */
 const SPRING_SPILL = 0.58;
 /**
@@ -3745,6 +3804,7 @@ const BANK_BOTTOM = WATER_TOP - 0.22;
 const BANK_OUT = 0.505;
 const BANK_FILLET = 0.28;
 const BANK_STONE = 0x6f7d84;
+const PIPE_OUTSIDE = new THREE.MeshStandardMaterial({ color: BANK_STONE, roughness: 0.55 });
 let BANK_FILLET_GEOMETRY: THREE.ExtrudeGeometry | null = null;
 /** One bank material per color, made fresh with the stream's for each level. */
 let BANK_MATS = new Map<number, THREE.MeshStandardMaterial>();

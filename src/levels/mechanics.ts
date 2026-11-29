@@ -9,7 +9,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches';
 
 export interface Mechanic {
   id: MechanicId;
@@ -279,6 +279,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['S###o...', 'Y_____#G'], [], 0, 2, [], [], parseFlows('> > > >H >')),
     moves: moves('RDURLDR'),
   },
+  {
+    id: 'arches',
+    name: 'Low arches',
+    text: 'A low arch is a short pipe the water runs through, too low to pass standing. Carried into it standing, you stop against it, out in the water; roll toward it and you lie down under it, and the water carries you on. Lying, as a cube, or as a stone, you ride straight under. You can never stand beneath one.',
+    basic: false,
+    // Stood up in the stream: carried to the arch and held against it. Rolled forward, lying under it, and
+    // carried until half on the bank by the goal.
+    level: parseLevel(['.S.....', '.#.....', '.#.....', 'Y____#G'], [], 0, 2, [], [], parseFlows('> > >- >')),
+    moves: moves('DDRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -320,8 +330,9 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Dark) || tiles.includes(Tile.Lamp)) found.add('lights');
   // Tide Lab.
   if (level.stones?.length) found.add('stones');
-  if (tiles.some((t) => t === Tile.Water || t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('water');
+  if (tiles.some((t) => t === Tile.Water || t === Tile.Arch || t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('water');
   if (tiles.some((t) => t === Tile.SluiceUp || t === Tile.SluiceDown)) found.add('sluices');
+  if (tiles.includes(Tile.Arch)) found.add('arches');
   return [...found];
 }
 

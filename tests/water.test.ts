@@ -261,3 +261,55 @@ describe('water validation', () => {
     expect(waterErrors(lv(['SY#', '..#'], '')).some((e) => e.includes('pours into no current'))).toBe(true);
   });
 });
+
+describe('low arches (2026-11-29)', () => {
+  it('parse as `>-` in a flow line and print back', () => {
+    const level = lv(['S....', 'Y___#'], '> >- >');
+    expect(formatFlows(level)).toBe('> >- >');
+    expect(waterErrors(level)).toEqual([]);
+  });
+
+  it('hold a standing ride against an arch; rolling forward lays the block down under it, and it rides on', () => {
+    const level = lv(['.S.....', '.#.....', '.#.....', 'Y____#G'], '> > >- >');
+    const held = run(level, 'DD');
+    expect(held.last.outcome).toBe('ok');
+    expect(held.state.block).toEqual({ x: 2, y: 3, o: 'S' });
+    expect(held.last.held?.[0]).toMatchObject({ x: 3, y: 3 });
+    const under = run(level, 'R', held.state);
+    expect(under.state.block).toEqual({ x: 4, y: 3, o: 'X' });
+    expect(run(level, 'R', under.state).last.outcome).toBe('win');
+  });
+
+  it('let a lying block, a cube and a stone ride straight under', () => {
+    const level = lv(['S##.....', 'Y______#'], '> > >- > > >');
+    expect(step(level, { ...initialState(level), block: { x: 1, y: 0, o: 'X' } }, 'down').state.block).toEqual({ x: 6, y: 1, o: 'X' });
+    const cube = parseLevel(['.S......', 'Y______#'], [], 0, 1, [], [], parseFlows('> > >- > > >'));
+    expect(step(cube, initialState(cube), 'down').state.block).toMatchObject({ x: 7, y: 1, o: 'S' });
+    // A stone nudged in from the bank rides under the arch and onto the bank at the river's end.
+    const stones = lv(['.S......', '.B......', 'Y______#'], '> > >- > > >');
+    const r = step(stones, initialState(stones), 'down');
+    expect(r.nudged?.lost).toBe(false);
+    expect(r.state.stones).toEqual([2 * 8 + 7]);
+  });
+
+  it('bump a roll that would stand the block on an arch', () => {
+    // A river flowing north; lying on the bank north of it, in line, a roll south would stand on the arch.
+    const level = lv(['.S.', '.#.', '._.', '._.', '.Y.'], '^- ^');
+    expect(step(level, { ...initialState(level), block: { x: 1, y: 0, o: 'Y' } }, 'down').outcome).toBe('bump');
+  });
+
+  it('stop at its piers: no lying across one with a half on the bank, but across two side by side is fine', () => {
+    // An east-flowing arch at (2,1) with bank north of it: rolling south from standing on (2,0) would lie
+    // across the arch and the tile below, through the north pier.
+    const single = lv(['..S...', 'Y_____', '..#...'], '> >- > > >');
+    expect(step(single, initialState(single), 'down').outcome).toBe('bump');
+    // Two arches, one over each lane: lying north-south across both lanes, carried east under them.
+    const twin = lv(['........', '..S.....', 'Y______#', 'Y______#'], '> > >- > > > > > >- > > >');
+    expect(run(twin, 'D').state.block).toEqual({ x: 7, y: 2, o: 'Y' });
+    // An arch over one lane only: its south pier holds the block in front of it.
+    const one = lv(['........', '..S.....', 'Y______#', 'Y______#'], '> > >- > > > > > > > > >');
+    const held = run(one, 'D');
+    expect(held.last.outcome).toBe('ok');
+    expect(held.state.block).toEqual({ x: 2, y: 2, o: 'Y' });
+  });
+});

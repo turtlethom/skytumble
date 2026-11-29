@@ -240,7 +240,7 @@ function mixesWalls(level: Level): boolean {
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
 // Held switches since cay-11 (2026-11-29): a stone resting on one holds it, as the block does.
-const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Pad, Tile.Splitter, Tile.Spring]);
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring]);
 /** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
 const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring, Tile.HoldSwitch]);
 
@@ -249,7 +249,7 @@ const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Sp
  * water, since a ride round one would never end: a loop needs an eddy (sluices count as lowered).
  */
 export function waterErrors(level: Level): string[] {
-  const water = (t: Tile) => t === Tile.Water || t === Tile.SluiceUp || t === Tile.SluiceDown || t === Tile.Spring;
+  const water = (t: Tile) => t === Tile.Water || t === Tile.Arch || t === Tile.SluiceUp || t === Tile.SluiceDown || t === Tile.Spring;
   if (!level.tiles.some(water) && !level.ceiling?.tiles.some(water)) return [];
   const errors: string[] = [];
   if (level.ceiling) errors.push('water stays on one floor');
@@ -259,6 +259,7 @@ export function waterErrors(level: Level): string[] {
   const flow = (i: number): number | null => {
     const t = level.tiles[i];
     if (t === Tile.Water) return level.groups[i] === 4 ? null : level.groups[i];
+    if (t === Tile.Arch) return level.groups[i];
     return t === Tile.SluiceUp || t === Tile.SluiceDown ? level.groups[i] >> 2 : null;
   };
   const deltas = [[0, -1], [0, 1], [-1, 0], [1, 0]];

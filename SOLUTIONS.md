@@ -2375,3 +2375,31 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 11-15  → ↑ →● ↑ ↹↑≈●
 16-19  → → → →✔
 ```
+
+## `tidelab-14` Headroom
+
+```
+ 1- 4  ↓ ↓≈ ←≈ ←✔
+```
+
+## `tidelab-15` Culvert
+
+```
+ 1- 5  → ↑ → ↑◼● ←
+ 6-10  ↓ → ↑ ↑≈ ↓
+11-11  ↓✔
+```
+
+## `tidelab-16` Limbo
+
+```
+ 1- 5  → ↓≈ ←≈ ↑≈◼● ←≈
+ 6- 6  ←✔
+```
+
+## `tidelab-17` Twin Arches
+
+```
+ 1- 5  → ↓ ↓ → ↓≈
+ 6- 9  ↑● ← ↓≈ →✔
+```

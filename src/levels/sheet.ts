@@ -136,7 +136,7 @@ export function hollowSheet(): Level {
 
 /**
  * Coral Cay's tiles (world 8, `?sheet=lagoon`): currents with a bend, a whirlpool round a sand islet with its eddy,
- * two springs (one current pours off the board's edge), sluice gates raised (orange) and lowered (blue),
+ * two springs (one current pours off the board's edge, under a low arch), sluice gates raised (orange) and lowered (blue),
  * stones, then the pieces that share its levels: soft, heavy and held switches, timber walls raised and
  * sunk, low stone, bridges, a pad, a splitter, and the late ingredients (shape switches, a belt, a tube).
  * Not a puzzle: the two cubes a split makes can't be merged after a shape switch reshapes one (validation
@@ -161,6 +161,6 @@ export function lagoonSheet(): Level {
     2,
     [],
     [],
-    parseFlows('> >H > >i v > > > > > v > > v v ^ v ^ o <'),
+    parseFlows('> >H > >i v > > >- > > v > > v v ^ v ^ o <'),
   );
 }

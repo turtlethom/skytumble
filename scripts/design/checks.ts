@@ -5,7 +5,7 @@ import { Flow, Lamp, formatFlows, formatLevel, parseLevel } from '../../src/game
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
-import { blockCells, findGoal, flight, heldSwitches, initialState, isSluice, isSolid, landing, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
+import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { closest, explore, padArrow } from './explore';
@@ -17,11 +17,25 @@ import { closest, explore, padArrow } from './explore';
  */
 export function waterUses(level: Level, before: State, r: ReturnType<typeof play>): string[] {
   const view = layerView(level, before.layer ?? 0);
-  const wet = (b: State['block']) => blockCells(b).every(([x, y]) => tileAt(view, x, y) === Tile.Water || isSluice(tileAt(view, x, y)));
+  const wet = (b: State['block']) => blockCells(b).every(([x, y]) => isCurrent(tileAt(view, x, y)));
   const uses: string[] = [];
   if (r.nudged && wet(before.block)) uses.push('water nudge');
   if (!r.nudged && r.outcome === 'ok' && before.block.o !== 'S' && r.state.block.o === 'S' && r.held?.length && wet(r.state.block)) uses.push('brace');
+  // Low arches: carried under one, or held against one standing.
+  if (r.motions.some((m) => m.kind === 'ride' && rideCells(m.from, m.to).some(([x, y]) => tileAt(view, x, y) === Tile.Arch))) uses.push('under arch');
+  if (r.held?.some((h) => tileAt(view, h.x, h.y) === Tile.Arch)) uses.push('arch hold');
   return uses;
+}
+
+/** Every cell a block covers on a straight ride from one pose to the other. */
+export function rideCells(from: State['block'], to: State['block']): [number, number][] {
+  const out: [number, number][] = [];
+  const [sx, sy] = [Math.sign(to.x - from.x), Math.sign(to.y - from.y)];
+  for (let b = { ...from }; ; b = { ...b, x: b.x + sx, y: b.y + sy }) {
+    out.push(...blockCells(b));
+    if ((b.x === to.x && b.y === to.y) || (!sx && !sy)) break;
+  }
+  return out;
 }
 
 /** A level's switch groups in reading order, through the ground and then the ceiling, as a `switches:` line lists them. */
@@ -605,6 +619,9 @@ export function idleSpecials(l: Level): string[] {
       if (result.split && result.state.other) acted.add(`${result.state.other.x},${result.state.other.y}`);
       // A stone counts by where it started: stones are alike, so any nudge from its first cell is that stone's.
       if (result.nudged) acted.add(`stone ${result.nudged.from.x},${result.nudged.from.y}`);
+      // A low arch acts where something rides under it or a standing block is held against it.
+      for (const m of result.motions) if (m.kind === 'ride') rideCells(m.from, m.to).forEach(([x, y]) => acted.add(`arch ${x},${y}`));
+      result.held?.forEach((h) => acted.add(`arch ${h.x},${h.y}`));
     }
   }
   const out: string[] = [...leaks.values()];
@@ -614,6 +631,7 @@ export function idleSpecials(l: Level): string[] {
   }
   l.tiles.forEach((t, i) => {
     const [x, y] = [i % l.width, Math.floor(i / l.width)];
+    if (t === Tile.Arch && !acted.has(`arch ${x},${y}`)) out.push(`WARN: nothing ever rides under the low arch at ${x},${y} or is held against it, from any position the block can reach`);
     if (t === Tile.Splitter && !acted.has(`${x},${y}`)) out.push(`WARN: the splitter at ${x},${y} never splits from any position the block can reach`);
     if ((t === Tile.Tray || t === Tile.Gate || t === Tile.Wash) && !covered.has(`${x},${y}`)) out.push(`WARN: the ${t === Tile.Tray ? 'tray' : t === Tile.Wash ? 'wash' : 'gate'} at ${x},${y} is never ${t === Tile.Gate ? 'passed' : 'rested on'} from any position the block can reach`);
     if (t !== Tile.Conveyor && t !== Tile.Pad) return;

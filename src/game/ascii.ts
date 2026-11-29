@@ -102,6 +102,9 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           if (f.sluice) {
             tile = f.sluice.up ? Tile.SluiceUp : Tile.SluiceDown;
             group = f.sluice.color + 4 * f.dir;
+          } else if (f.arch) {
+            tile = Tile.Arch;
+            group = f.dir;
           } else {
             tile = Tile.Water;
             group = f.dir;
@@ -185,7 +188,7 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) return false;
         const j = ny * width + nx;
         const nt = layerTiles[j];
-        const flow = nt === Tile.Water ? layerGroups[j] : nt === Tile.SluiceUp || nt === Tile.SluiceDown ? layerGroups[j] >> 2 : -1;
+        const flow = nt === Tile.Water || nt === Tile.Arch ? layerGroups[j] : nt === Tile.SluiceUp || nt === Tile.SluiceDown ? layerGroups[j] >> 2 : -1;
         return flow === d;
       });
       layerGroups[i] = k < 0 ? -1 : k;
@@ -244,6 +247,8 @@ export function formatLamps(level: Level): string {
 export interface Flow {
   dir: number;
   sluice?: { color: number; up: boolean };
+  /** `>-`: a low arch over the current. */
+  arch?: boolean;
   /** `v*`: this flow for every water tile left. */
   rest?: boolean;
 }
@@ -268,8 +273,9 @@ function parseFlow(w: string): Flow {
   if (w === 'o') return { dir: 4 };
   const dir = FLOW_ARROWS.indexOf(w[0]);
   const wall = w.slice(1);
+  if (dir >= 0 && wall === '-') return { dir, arch: true };
   if (dir < 0 || wall.length > 1 || (wall && !WALLS_UP.includes(wall) && !WALLS_DOWN.includes(wall))) {
-    throw new Error(`expected a flow like >, v, o or >H (a sluice), got '${w}'`);
+    throw new Error(`expected a flow like >, v, o, >H (a sluice) or >- (a low arch), got '${w}'`);
   }
   if (!wall) return { dir };
   const up = WALLS_UP.includes(wall);
@@ -283,6 +289,7 @@ export function formatFlows(level: Level): string {
     l.tiles.forEach((t, i) => {
       const g = l.groups[i];
       if (t === Tile.Water) out.push(g === 4 ? 'o' : FLOW_ARROWS[g]);
+      else if (t === Tile.Arch) out.push(FLOW_ARROWS[g] + '-');
       else if (t === Tile.SluiceUp || t === Tile.SluiceDown) out.push(FLOW_ARROWS[g >> 2] + (t === Tile.SluiceUp ? WALLS_UP : WALLS_DOWN)[g & 3]);
     });
   }
@@ -317,6 +324,7 @@ const CHARS: Record<Tile, string> = {
   [Tile.Dark]: '?',
   [Tile.Lamp]: '*',
   [Tile.Water]: '_',
+  [Tile.Arch]: '_',
   [Tile.SluiceUp]: '_',
   [Tile.SluiceDown]: '_',
   [Tile.Spring]: 'Y',
