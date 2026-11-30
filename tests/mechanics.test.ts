@@ -244,6 +244,13 @@ describe('How To Play unlocks', () => {
     expect(results[2].outcome).toBe('win');
   });
 
+  it('show a ride ending on a belt that pushes the block into the next stream, all in one move', () => {
+    const results = run(entry('beltsWater'));
+    expect(results[1].motions.map((m) => m.kind)).toEqual(['ride', 'push', 'ride']);
+    expect(results[1].state.block).toEqual({ x: 3, y: 4, o: 'S' });
+    expect(results[3].outcome).toBe('win');
+  });
+
   it('show the block carried until it holds half on the bank, then carried to the bank', () => {
     const results = run(entry('water'));
     expect(results[2].motions.map((m) => m.kind)).toEqual(['ride']);

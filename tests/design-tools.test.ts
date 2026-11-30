@@ -328,6 +328,13 @@ describe('shapes in water uses', () => {
     // A split cube's rides aren't a cube ride.
     expect(usesOf('tidelab-13')).not.toContain('cube ride');
   });
+
+  it('name a push onto a current and a ride onto a belt, which is no bend', () => {
+    const uses = usesOf('tidelab-20');
+    expect(uses).toContain('belt→ride');
+    expect(uses).toContain('ride→belt');
+    expect(uses).not.toContain('bend turn');
+  });
 });
 
 describe('arch uses', () => {

@@ -351,3 +351,40 @@ describe('shapes in water (batch 3, 2026-11-29)', () => {
     expect(stoneErrors(shaped(['S#B..', 'Y__#G'], '> >', 3)).join(' ')).toContain('normal block');
   });
 });
+
+// Belts with water (2026-11-29, batch 4): a belt is to water as a launch pad is, in the motion loop.
+describe('belts and water', () => {
+  it('a push that leaves the block wholly on water rides at once', () => {
+    const level = lv(['Y____#', '..^^..', '..##.S'], '>*4');
+    // Lying along row 2, roll north onto the two belts: pushed north, lengthwise onto the river, carried east.
+    const r = step(level, { ...initialState(level), block: { x: 2, y: 2, o: 'X' } }, 'up');
+    expect(r.motions.map((m) => m.kind)).toEqual(['push', 'ride']);
+    expect(r.state.block).toEqual({ x: 4, y: 0, o: 'X' });
+  });
+
+  it('a ride that ends on a belt is pushed', () => {
+    const level = lv(['Y___v.', '.#..#.', '.#...S'], '>*3');
+    // Lying north-south, roll north: standing on the water, carried east onto the belt, pushed south.
+    const r = step(level, { ...initialState(level), block: { x: 1, y: 1, o: 'Y' } }, 'up');
+    expect(r.motions.map((m) => m.kind).slice(-2)).toEqual(['ride', 'push']);
+    expect(r.state.block).toEqual({ x: 4, y: 1, o: 'S' });
+  });
+
+  it('a belt pushes once per move, even after a ride', () => {
+    const level = lv(['Y__v..', '.^.v..', '.#.#.S'], '>*2');
+    // Standing south of the belt, roll north: lying on (1,0)-(1,1), half on water and half on a belt, so neither acts.
+    const r = step(level, { ...initialState(level), block: { x: 1, y: 2, o: 'S' } }, 'up');
+    expect(r.motions).toEqual([]);
+    const cube = parseLevel(['Y__v..', '.^.#..', '.#...S'], [], 0, 1, [], [], parseFlows('>*2'));
+    // The cube is pushed north onto the river, rides east onto the south belt, and stays: one push a move.
+    const r3 = step(cube, { ...initialState(cube), block: { x: 1, y: 2, o: 'S', n: 1 } }, 'up');
+    expect(r3.motions.map((m) => m.kind)).toEqual(['push', 'ride']);
+    expect(r3.state.block).toMatchObject({ x: 3, y: 0, o: 'S' });
+  });
+
+  it('validation lets belts into water levels and keeps them from stones', () => {
+    expect(waterErrors(lv(['Y____#', '..^^..', '..##.S'], '>*4'))).toEqual([]);
+    const stoned = parseLevel(['Y___#', '.^B.S'], [], 0, 2, [], [], parseFlows('>*3'));
+    expect(stoneErrors(stoned).join(' ')).toMatch(/stones only mix/);
+  });
+});

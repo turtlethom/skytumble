@@ -104,6 +104,9 @@ for (const arg of process.argv.slice(2)) {
     const each = unarched === undefined ? [] : archPars(level);
     const eachText = each.length > 1 ? ` (each: ${each.map((a) => `${a.x},${a.y} ${a.par ?? 'unsolvable'}`).join(' · ')})` : '';
     const archText = unarched === undefined ? '' : `  arches→water par: ${unarched ? unarched.moves.length : 'unsolvable'}${eachText}`;
+    // Belts in a water level as floor: whether the belts matter (a launch a roll could make lowers par by one at most).
+    const unbelted = level.tiles.includes(Tile.Conveyor) && level.tiles.some((t) => t === Tile.Water || t === Tile.Arch) ? solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[<>^v]/g, '#'))), switches, on, level.startShape ?? 2, undefined, [], [], parseFlows(formatFlows(level)))) : undefined;
+    const beltText = unbelted === undefined ? '' : `  belts→floor par: ${unbelted ? unbelted.moves.length : 'unsolvable'}`;
     const stoneText_ = unstoned === undefined ? '' : `  stones→floor par: ${unstoned ? unstoned.moves.length : 'unsolvable'}`;
     // Split cubes on belts: the par without a cube ever holding the other's push.
     const nb = level.tiles.includes(Tile.Splitter) && level.tiles.includes(Tile.Conveyor) ? noBackstopPar(level) : undefined;
@@ -117,7 +120,7 @@ for (const arg of process.argv.slice(2)) {
     console.log(
       `par ${sol.moves.length}  states ${sol.explored}  dead ends ${dead}/${ex.nodes.size}  ` +
         `uses [${[...u.uses, ...pads].join(', ')}]  pushes ${u.pushes}  presses [${pressed.join(' ')}]  ` +
-        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${backstopText}${stoneText_}${archText}${swapText}`,
+        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${backstopText}${stoneText_}${archText}${beltText}${swapText}`,
     );
     const seen = touched(level, sol.steps);
     console.log(rows.map((r, y) => [...r].map((c, x) => ('.-'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));

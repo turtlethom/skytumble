@@ -1749,6 +1749,16 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 21-25  → ↓ ↓ ← ↓✔
 ```
 
+## `cay-17` Slipway
+
+```
+ 1- 5  ↓ ← ↑ → ↑
+ 6-10  ← ↓ ↓≈ ↑● ↓
+11-15  ←≈ ←≈ ←≈ ↓ ↓
+16-20  ↓ → → ↑ ↑
+21-21  →✔
+```
+
 ## `lab-01` Glide
 
 ```
@@ -2467,4 +2477,10 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
  1- 5  → ↑ ↑ → ↓
  6-10  → ↑ ↓ ↓ ↓≈
 11-12  → →✔
+```
+
+## `tidelab-20` Boat Ramp
+
+```
+ 1- 4  ↓ ↓≈ ← ←✔
 ```

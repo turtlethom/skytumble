@@ -9,7 +9,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater';
 
 export interface Mechanic {
   id: MechanicId;
@@ -299,6 +299,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['S###....', 'Y_____#T'], [], 0, 3, [], [], parseFlows('>*5')),
     moves: moves('RDR'),
   },
+  {
+    id: 'beltsWater',
+    name: 'Belts and water',
+    text: 'A belt meets the water the way a launch pad does. Pushed onto the water, you ride on at once, in the same move. Carried onto a belt, you are pushed: standing (or as a cube) you end the ride wholly on it and it sends you on, but lying you stop half on it, and a belt only pushes what it wholly carries. Still one push a move.',
+    basic: false,
+    // Stood up in the first stream: carried onto the belt at its end, pushed into the second, carried
+    // home to the bank, and two rolls onto the goal.
+    level: parseLevel(['.S......', '.#......', '.#......', 'Y____v..', 'G###___Y'], [], 0, 2, [], [], parseFlows('>*4 < < <')),
+    moves: moves('DDLL'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -345,6 +355,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Arch)) found.add('arches');
   const shaped = !!level.startShape || tiles.some((t) => t === Tile.ShapeSwitch || t === Tile.ExtraHeavy);
   if (shaped && found.has('water')) found.add('shapesWater');
+  if (found.has('water') && tiles.includes(Tile.Conveyor)) found.add('beltsWater');
   return [...found];
 }
 

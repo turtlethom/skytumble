@@ -29,7 +29,11 @@ export function waterUses(level: Level, before: State, r: ReturnType<typeof play
   const rides = r.motions.filter((m) => m.kind === 'ride');
   if (rides.length && !before.other && before.block.n === 1) uses.push('cube ride');
   if (rides.length && before.block.n === 3) uses.push('tall ride');
-  if (rides.some((m, i) => i > 0 && m.from.o !== 'S' && m.dir !== rides[i - 1].dir)) uses.push('bend turn');
+  // A bend turns a ride straight into the next ride; a belt between two rides isn't a bend.
+  if (r.motions.some((m, i) => i > 0 && m.kind === 'ride' && r.motions[i - 1].kind === 'ride' && m.from.o !== 'S' && m.dir !== r.motions[i - 1].dir)) uses.push('bend turn');
+  // Belts and water (2026-11-29): a push straight onto a current, and a ride ending on belts that push.
+  if (r.motions.some((m, i) => m.kind === 'ride' && r.motions[i - 1]?.kind === 'push')) uses.push('belt→ride');
+  if (r.motions.some((m, i) => m.kind === 'push' && r.motions[i - 1]?.kind === 'ride')) uses.push('ride→belt');
   return uses;
 }
 
