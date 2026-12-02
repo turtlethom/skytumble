@@ -212,3 +212,13 @@ idea: Standing, the block rides the first stream to its end, where a belt waits:
 .###....
 Y____v..
 G###___Y
+
+=== tidelab-21
+par: 4
+name: Glass Lock
+flow: >*5
+idea: The stream runs into a glass tube. A tube takes whatever fits: a block lying along it, or a cube. Step onto the stream standing and it carries you to the tube's mouth and holds you there, out on the water. Tip over along the stream, and the water carries you in: through the tube, across the gap, and out lying on the far shore, a roll from the goal.
+Y_____==##G
+...#.......
+...#.......
+...S.......

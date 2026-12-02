@@ -247,7 +247,9 @@ const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch,
 // Belts joined 2026-11-29 (batch 4, the user: "go with your recommendations"): a belt is to water as a
 // pad is, in the motion loop: a push that leaves the block wholly on water rides at once, and a ride ending
 // on belts is pushed if nothing pushed that move. Stones and belts stay apart (STONE_TILES has no belt).
-const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring, Tile.HoldSwitch, Tile.ShapeSwitch, Tile.ExtraHeavy, Tile.Conveyor]);
+// Tubes joined the same day: a tube is its own tile, needing no ground, so it can cross a stream; a slide out
+// of its far end onto water rides, and a ride reaching a tube stops against it like a raised wall.
+const WATER_TILES = new Set([...STONE_TILES, Tile.WallUp, Tile.WallDown, Tile.Spring, Tile.HoldSwitch, Tile.ShapeSwitch, Tile.ExtraHeavy, Tile.Conveyor, Tile.Door]);
 
 /**
  * Water's checks (Tide Lab): one floor, the lab's pieces only (shapes since 2026-11-29), and no loop of flowing
@@ -258,7 +260,7 @@ export function waterErrors(level: Level): string[] {
   if (!level.tiles.some(water) && !level.ceiling?.tiles.some(water)) return [];
   const errors: string[] = [];
   if (level.ceiling) errors.push('water stays on one floor');
-  if (level.tiles.some((t) => !WATER_TILES.has(t))) errors.push('water only mixes with the basics, shapes, stones, walls and sluices, pads, splitters, held switches and belts, until its other meetings are settled');
+  if (level.tiles.some((t) => !WATER_TILES.has(t))) errors.push('water only mixes with the basics, shapes, stones, walls and sluices, pads, splitters, held switches, belts and tubes, until its other meetings are settled');
   const w = level.width;
   const flow = (i: number): number | null => {
     const t = level.tiles[i];

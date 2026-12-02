@@ -22,10 +22,10 @@ export interface Theme {
    * the board a shiny building set: reflections, rounded edges, snap-on plates and tread belts. `rail`
    * colors belt rails and bridge corners. `bridgeGhost` is how solid a retracted bridge's fill looks, if
    * this world's background needs it fainter than usual. `tube` colors a glass tube's frame (Toybox's
-   * toy blue by default). `iron` (The Hollow Deep) forges the goal's rim, held switches, splitters and
+   * toy blue by default); `bamboo` (Coral Cay) builds it of lashed bamboo canes instead. `iron` (The Hollow Deep) forges the goal's rim, held switches, splitters and
    * light badges in that color, and turns raised walls into iron gates in stone frames.
    */
-  finish: { iron?: number; tube?: number; switchBase?: number; wood?: boolean; snow?: number; iceSheen?: boolean; brass?: number; padVents?: boolean; plastic?: boolean; rail?: number; bridgeGhost?: number };
+  finish: { iron?: number; tube?: number; bamboo?: boolean; switchBase?: number; wood?: boolean; snow?: number; iceSheen?: boolean; brass?: number; padVents?: boolean; plastic?: boolean; rail?: number; bridgeGhost?: number };
   /**
    * Walls' stone, if not First Glade's dirt-grey brick. `ashlar` is big cut stones in uneven courses.
    * `snow` sits on the ledges, caps a raised wall's top and dusts low stone, but never the top of a
@@ -259,7 +259,9 @@ const LAGOON: Theme = {
   floor: { color: 0xdfb874, detail: [0xbf9150, 0xcfa564, 0xdfb874, 0xecca8c], style: 'sand' },
   earth: { soil: 0xb98a58, hanging: 0xa27548, style: 'rock' },
   fragile: { light: 0xcdb48c, dark: 0x9d8660, weathered: true },
-  finish: { switchBase: 0xe9dcc0 },
+  // A bamboo tube instead of blue glass and plastic (the user, 2026-11-29: "more in line with coral cay's
+  // biome. like a sand tube or something tropical").
+  finish: { switchBase: 0xe9dcc0, bamboo: true },
   wall: {
     style: 'timber',
     shades: ['#8b7559', '#7f6a50', '#957f62', '#74614a', '#887058', '#7b684f'],

@@ -1759,6 +1759,17 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 21-21  →✔
 ```
 
+## `cay-18` Bamboo Pipes
+
+```
+ 1- 5  ← ↓ ↓≈ ↑ →
+ 6-10  ↓ → ↑ ← ←≈
+11-15  → → ↑ ← ←
+16-20  ↓✂≈ ← ↹←≈ ← ↑
+21-25  ↑ →● ← ← ←
+26-26  ←✔
+```
+
 ## `lab-01` Glide
 
 ```
@@ -2483,4 +2494,10 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 
 ```
  1- 4  ↓ ↓≈ ← ←✔
+```
+
+## `tidelab-21` Glass Lock
+
+```
+ 1- 4  ↑ ↑≈ ←≈ →✔
 ```

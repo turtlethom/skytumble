@@ -1,7 +1,7 @@
 // Checks and transforms shared by the design tools: does each switch-wall color have to move, strip what
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
-import { Flow, Lamp, formatFlows, formatLevel, parseLevel } from '../../src/game/ascii';
+import { Flow, Lamp, formatFlows, formatLevel, parseFlows, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
@@ -34,6 +34,12 @@ export function waterUses(level: Level, before: State, r: ReturnType<typeof play
   // Belts and water (2026-11-29): a push straight onto a current, and a ride ending on belts that push.
   if (r.motions.some((m, i) => m.kind === 'ride' && r.motions[i - 1]?.kind === 'push')) uses.push('belt→ride');
   if (r.motions.some((m, i) => m.kind === 'push' && r.motions[i - 1]?.kind === 'ride')) uses.push('ride→belt');
+  // Tubes and water (2026-11-29): slid out of a tube onto a current, a ride held against a tube (a standing
+  // block, or one side on), and a ride carried through one.
+  if (r.motions.some((m, i) => m.kind === 'ride' && r.motions[i - 1]?.kind === 'slide' && blockCells(r.motions[i - 1].from).some(([x, y]) => tileAt(view, x, y) === Tile.Door))) uses.push('tube→ride');
+  if (r.held?.some((h) => tileAt(view, h.x, h.y) === Tile.Door)) uses.push('tube hold');
+  // Carried into a tube by the water and through it (2026-11-29: whatever fits, a cube or a block lying along it).
+  if (r.motions.some((m, i) => m.kind === 'slide' && r.motions[i - 1]?.kind === 'ride' && blockCells(m.from).some(([x, y]) => tileAt(view, x, y) === Tile.Door))) uses.push('ride→tube');
   return uses;
 }
 
@@ -280,7 +286,8 @@ export function strip(d: Draft, keep = ''): Draft {
     for (let y = 0; y < rows.length; y++) {
       for (let x = 0; x < rows[y].length; x++) {
         const c = rows[y][x];
-        if (c === '.' || c === 'S' || c === 'G' || c === '{' || keep.includes(c) || /^-+$/.test(rows[y].join(''))) continue;
+        // A spring stays: the solver doesn't need the basin, but validation fails a current without one.
+        if (c === '.' || c === 'S' || c === 'G' || c === '{' || c === 'Y' || keep.includes(c) || /^-+$/.test(rows[y].join(''))) continue;
         const k = switchIndex(rows, x, y);
         const saved = [...switches];
         if (k >= 0) switches.splice(k, 1);
@@ -404,7 +411,26 @@ export function flipNS(d: Draft): Draft {
     if (c === '{') gates.push(gateAt.get(`${x},${h - 1 - y}`)!);
     if (c === '*') lamps.push(lampAt.get(`${x},${h - 1 - y}`)!);
   }));
-  return { ...d, rows, switches, ...(d.gates ? { gates } : {}), ...(d.lamps ? { lamps } : {}) };
+  // Water's flow line goes in reading order too, and its north and south swap (it was left as it was until
+  // cay-18's search, 2026-11-29, so make dropped every flipped water candidate as invalid).
+  let flows = d.flows;
+  if (d.flows?.length) {
+    const level = tryLevel(d);
+    if (!level) return d;
+    const words = formatFlows(level).split(' ');
+    const flowAt = new Map<string, string>();
+    let w = 0;
+    level.tiles.forEach((t, i) => {
+      if (t === Tile.Water || t === Tile.Arch || t === Tile.SluiceUp || t === Tile.SluiceDown) flowAt.set(`${i % level.width},${Math.floor(i / level.width)}`, words[w++]);
+    });
+    const flipped: string[] = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < level.width; x++) {
+      const word = flowAt.get(`${x},${h - 1 - y}`);
+      if (word) flipped.push(word.replace(/^[v^]/, (c) => (c === 'v' ? '^' : 'v')));
+    }
+    flows = parseFlows(flipped.join(' '));
+  }
+  return { ...d, rows, switches, ...(d.gates ? { gates } : {}), ...(d.lamps ? { lamps } : {}), ...(flows ? { flows } : {}) };
 }
 
 /**

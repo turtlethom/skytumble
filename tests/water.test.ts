@@ -388,3 +388,40 @@ describe('belts and water', () => {
     expect(stoneErrors(stoned).join(' ')).toMatch(/stones only mix/);
   });
 });
+
+// Tubes with water (2026-11-29, batch 4).
+describe('tubes and water', () => {
+  const cubes = (rows: string[], flow: string) => parseLevel(rows, [], 0, 1, [], [], parseFlows(flow));
+  const crossing = () => cubes(['...Y...', 'S==_...', '..._...', '..._...', '...#...'], 'v*3');
+  it('a cube slid out of a tube onto water rides on in the same move', () => {
+    const level = crossing();
+    const r = step(level, initialState(level), 'right');
+    expect(r.motions.map((m) => m.kind)).toEqual(['slide', 'ride']);
+    expect(r.state.block).toMatchObject({ x: 3, y: 4, o: 'S' });
+  });
+
+  it('a ride takes whatever fits into a tube: a cube rides through, onto the next stream', () => {
+    // The first stream runs east into the tube; the second, past its far end, runs south.
+    const level = cubes(['Y___==_.', '.S....v.', '......#.'].map((r) => r.replace('v', '_')), '>*3 v v');
+    const r = step(level, initialState(level), 'up');
+    expect(r.motions.map((m) => m.kind)).toEqual(['ride', 'slide', 'ride']);
+    expect(r.state.block).toMatchObject({ x: 6, y: 2, o: 'S' });
+  });
+
+  it('a block lying along a tube rides in and shoots out wholly past the far end; standing, it is held', () => {
+    const level = lv(['Y____==___#', '.###.......', '..S........'], '>*4 >*3');
+    // Lying east-west on (1,1)-(2,1), roll north onto the stream: carried into the tube, through, and out
+    // onto the far stream, which carries it until half on the bank.
+    const lying = step(level, { ...initialState(level), block: { x: 1, y: 1, o: 'X' } }, 'up');
+    expect(lying.motions.map((m) => m.kind)).toEqual(['ride', 'slide', 'ride']);
+    expect(lying.state.block).toEqual({ x: 9, y: 0, o: 'X' });
+    // Lying north-south on (2,1)-(2,2), roll north: standing on the stream, carried to the tube and held.
+    const standing = step(level, { ...initialState(level), block: { x: 2, y: 1, o: 'Y' } }, 'up');
+    expect(standing.state.block).toEqual({ x: 4, y: 0, o: 'S' });
+    expect(standing.held?.map((h) => [h.x, h.y])).toEqual([[5, 0]]);
+  });
+
+  it('validation lets tubes into water levels', () => {
+    expect(waterErrors(crossing())).toEqual([]);
+  });
+});

@@ -521,12 +521,25 @@ function rideOn(level: Level, state: State, b: Block): { motions: Motion[]; bloc
     const d = rideDir(level, state, cur);
     if (!d) break;
     const next = shift(cur, d);
+    // A glass tube takes whatever fits it, as a roll or a belt would feed it in: a cube, or a block lying
+    // along it, is carried in and slides through, out past the far end (the user, 2026-11-29: "the lying
+    // down block riding into the tube from the water should fly through the tube as well"; "whatever fits").
+    // A standing block, or anything meeting the tube side on, is held against it (inTheWay's tube check).
     hit = inTheWay(level, state, cur, next, d);
     if (hit) break;
     const last = motions[motions.length - 1];
-    if (last && last.dir === d) last.to = next;
+    if (last && last.kind === 'ride' && last.dir === d) last.to = next;
     else motions.push({ kind: 'ride', dir: d, from: cur, to: next });
     cur = next;
+    if (inTube(level, cur)) {
+      const through = slide(level, state, cur, d);
+      motions.push({ kind: 'slide', dir: d, from: cur, to: through.block });
+      cur = through.block;
+      hit = through.hit;
+      // Out onto another current, the ride goes on (a split cube's or an idle cube's ride too).
+      if (hit || !supported(level, cur, state.bridges, state.hedges ?? 0)) break;
+      continue;
+    }
     if (!supported(level, cur, state.bridges, state.hedges ?? 0)) break;
   }
   return { motions, block: cur, hit };

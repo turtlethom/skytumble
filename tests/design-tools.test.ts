@@ -135,6 +135,18 @@ describe('design tools', () => {
     expect(strip(gated).rows[0]).toContain('{');
   });
 
+  it('flip a water level\'s flow line with it: reading order, and north and south swapped', () => {
+    const d: Draft = { ...draft(['Y__..', '..v..', 'S#_#G']), flows: parseFlows('> v v') };
+    const f = flipNS(d);
+    expect(f.rows).toEqual(['S#_#G', '..^..', 'Y__..']);
+    expect(block('t', f)).toContain('!flow ^ > ^');
+  });
+
+  it('strip never removes a spring, which the solver can do without but validation can\'t', () => {
+    const d: Draft = { ...draft(['Y___#', 'S#...', '....G']), flows: parseFlows('>*3') };
+    expect(strip(d).rows[0][0]).toBe('Y');
+  });
+
   it('see what a raised wall hides from the opening camera', () => {
     const level = toLevel(draft(['....G', 'S##v#', '...H.', '..o..']));
     expect(hidden(level)).toEqual(['belt at 3,1 is behind the orange wall at 3,2']);
@@ -334,6 +346,12 @@ describe('shapes in water uses', () => {
     expect(uses).toContain('belt→ride');
     expect(uses).toContain('ride→belt');
     expect(uses).not.toContain('bend turn');
+  });
+
+  it('name a standing block held against a tube and a lying one carried through it', () => {
+    const uses = usesOf('tidelab-21');
+    expect(uses).toContain('tube hold');
+    expect(uses).toContain('ride→tube');
   });
 });
 

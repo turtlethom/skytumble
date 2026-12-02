@@ -1320,7 +1320,9 @@ export class World {
       const joins = (dx: number, dy: number) =>
         !!view && levelTileAt(view, x + dx, y + dy) === Tile.Door && view.groups[(y + dy) * view.width + x + dx] === group;
       const [back, ahead] = group === 1 ? [joins(0, -1), joins(0, 1)] : [joins(-1, 0), joins(1, 0)];
-      const tube = makeTube(group, !!this.theme.finish.plastic, !back, !ahead, this.theme.finish.tube ?? TUBE_TRIM);
+      const tube = this.theme.finish.bamboo
+        ? makeBambooTube(group, !back, !ahead)
+        : makeTube(group, !!this.theme.finish.plastic, !back, !ahead, this.theme.finish.tube ?? TUBE_TRIM);
       g.add(tube);
       if (layer === 0) this.tubes.push({ x, y, mats: tube.userData.panels, fade: 1 });
       return g;
@@ -3638,6 +3640,81 @@ function makeTube(axis: number, plastic: boolean, startEnd: boolean, endEnd: boo
     if (!open) continue;
     for (const s of [-1, 1]) part(edge, height + edge, edge, ex, height / 2, s * half);
     for (const y of [-edge / 2, height]) part(edge, edge, 2 * half + edge, ex, y, 0);
+  }
+  return g;
+}
+
+/** Bamboo for Coral Cay's tubes: dry golden canes, greener ones, darker nodes, and coir rope lashings. */
+const BAMBOO = { cane: 0xc9b25c, green: 0xa9ad55, node: 0x8a7433, rope: 0x7b5a37 };
+
+/**
+ * Coral Cay's tube (2026-11-29): the glass tube's shape and clearances, built of bamboo. Each side is a wall of
+ * close-packed canes with a small window in the middle of the tile (the user: "the bamboo should be a bit
+ * thicker too on the sides, with little windows on the sides"); a slatted cane floor carries the block where
+ * there's no ground, and three canes roof it, so the block shows from above. A heavier lashed frame rings each
+ * open end (`startEnd`, `endEnd`), so the mouths read from afar. Each tile's canes merge into one mesh per
+ * material; the materials are listed as `panels`, to fade while the block is inside, like the glass tube's.
+ */
+function makeBambooTube(axis: number, startEnd: boolean, endEnd: boolean): THREE.Object3D {
+  const g = new THREE.Group();
+  const [half, height] = [0.53, 1.18];
+  const pivot = new THREE.Group();
+  pivot.rotation.y = axis === 1 ? Math.PI / 2 : 0;
+  g.add(pivot);
+  const mat = (color: number, roughness: number) => new THREE.MeshStandardMaterial({ color, roughness });
+  const mats = { cane: mat(BAMBOO.cane, 0.55), green: mat(BAMBOO.green, 0.6), node: mat(BAMBOO.node, 0.7), rope: mat(BAMBOO.rope, 0.95) };
+  g.userData.panels = Object.values(mats);
+  const parts: Record<keyof typeof mats, THREE.BufferGeometry[]> = { cane: [], green: [], node: [], rope: [] };
+  // A cane of radius r and length len, centred at (x, y, z), along x, y or z.
+  const piece = (m: keyof typeof mats, r: number, len: number, dir: 'x' | 'y' | 'z', x: number, y: number, z: number) => {
+    const geo = new THREE.CylinderGeometry(r, r, len, 8);
+    if (dir === 'x') geo.rotateZ(Math.PI / 2);
+    if (dir === 'z') geo.rotateX(Math.PI / 2);
+    parts[m].push(geo.translate(x, y, z));
+  };
+  // A cane along the tube from x0 to x1, with a node at each listed x inside it.
+  const along = (m: keyof typeof mats, r: number, y: number, z: number, x0 = -0.5, x1 = 0.5, nodes = [-0.25, 0.25]) => {
+    piece(m, r, x1 - x0, 'x', (x0 + x1) / 2, y, z);
+    for (const x of nodes) if (x > x0 + 0.03 && x < x1 - 0.03) piece('node', r * 1.15, 0.035, 'x', x, y, z);
+  };
+  // The sides: nine canes stacked from floor to roof, the middle three cut for a window.
+  const win = { x: 0.2, lo: 3, hi: 5 };
+  const canes = 9;
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < canes; i++) {
+      const y = (height * i) / (canes - 1);
+      const m = i % 3 === 1 ? 'green' : 'cane';
+      const z = s * (half - 0.01);
+      if (i >= win.lo && i <= win.hi) {
+        along(m, 0.072, y, z, -0.5, -win.x, [-0.38]);
+        along(m, 0.072, y, z, win.x, 0.5, [0.38]);
+      } else along(m, 0.072, y, z, -0.5, 0.5, [-0.38, 0.38]);
+    }
+    // The window's frame: an upright on each side of it, tied top and bottom.
+    const [lo, hi] = [(height * (win.lo - 1)) / (canes - 1), (height * (win.hi + 1)) / (canes - 1)];
+    for (const x of [-win.x - 0.02, win.x + 0.02]) {
+      piece('node', 0.05, hi - lo, 'y', x, (lo + hi) / 2, s * (half + 0.03));
+      for (const y of [lo, hi]) piece('rope', 0.062, 0.06, 'y', x, y, s * (half + 0.03));
+    }
+  }
+  // The floor's slats and the roof's canes.
+  for (const [i, z] of [-0.36, -0.18, 0, 0.18, 0.36].entries()) along(i % 2 ? 'green' : 'cane', 0.06, -0.01, z);
+  for (const [i, z] of [-0.26, 0, 0.26].entries()) along(i % 2 ? 'cane' : 'green', 0.06, height, z);
+  // A lashed frame round each open end: two uprights and a crossbar above and below, roped at the corners.
+  for (const [open, x] of [[startEnd, -0.5 + 0.08], [endEnd, 0.5 - 0.08]] as const) {
+    if (!open) continue;
+    const r = 0.085;
+    for (const s of [-1, 1]) piece('cane', r, height + 2 * r, 'y', x, height / 2, s * (half + 0.02));
+    for (const y of [0, height]) piece('cane', r, 2 * half + 2 * r, 'z', x, y, 0);
+    for (const s of [-1, 1]) for (const y of [0, height]) piece('rope', r * 1.3, 0.08, 'x', x, y, s * (half + 0.02));
+  }
+  for (const [k, list] of Object.entries(parts) as [keyof typeof mats, THREE.BufferGeometry[]][]) {
+    if (!list.length) continue;
+    const mesh = new THREE.Mesh(mergeGeometries(list)!, mats[k]);
+    for (const geo of list) geo.dispose();
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    pivot.add(mesh);
   }
   return g;
 }

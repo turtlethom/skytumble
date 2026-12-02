@@ -9,7 +9,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater';
 
 export interface Mechanic {
   id: MechanicId;
@@ -309,6 +309,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['.S......', '.#......', '.#......', 'Y____v..', 'G###___Y'], [], 0, 2, [], [], parseFlows('>*4 < < <')),
     moves: moves('DDLL'),
   },
+  {
+    id: 'tubesWater',
+    name: 'Tubes and water',
+    text: 'A glass tube takes whatever fits it. The water carries a cube, or a block lying along the tube, into its open end and through, out past the far end; over another stream, it rides on in the same move. A standing block doesn\'t fit: the water holds it against the tube, out on the stream, and so does a tube met side on. Tubes need no ground, so one can carry you across the sky.',
+    basic: false,
+    // tidelab-21: standing on the stream, held at the tube's mouth; tipped over along the stream, carried
+    // through and out lying on the far shore, a roll from the goal.
+    level: parseLevel(['Y_____==##G', '...#.......', '...#.......', '...S.......'], [], 0, 2, [], [], parseFlows('>*5')),
+    moves: moves('UULR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -356,6 +366,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   const shaped = !!level.startShape || tiles.some((t) => t === Tile.ShapeSwitch || t === Tile.ExtraHeavy);
   if (shaped && found.has('water')) found.add('shapesWater');
   if (found.has('water') && tiles.includes(Tile.Conveyor)) found.add('beltsWater');
+  if (found.has('water') && tiles.includes(Tile.Door)) found.add('tubesWater');
   return [...found];
 }
 
