@@ -598,7 +598,8 @@ kbd {
 }
 
 /* Under the score: the level's numbers, then the next five moves as the keys that make them now. */
-.dev {
+/* By id: dev mode also puts the class `dev` on the body, which this would shrink, sky and all. */
+#dev {
   position: fixed;
   z-index: 5;
   top: 96px;
