@@ -18,7 +18,7 @@ export interface Scenery {
    * turns, and the corners of the box it frames (the board), so scenery can settle where it never shows
    * beside the board from any turn, instead of hiding while the view turns.
    */
-  frame?(views: THREE.Camera[], board: THREE.Vector3[]): void;
+  frame?(views: THREE.PerspectiveCamera[], board: THREE.Vector3[]): void;
 }
 
 /**

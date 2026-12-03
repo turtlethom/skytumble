@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Scenery, intoTheSky, seeded, softDot } from './scenery';
+import { Box, GULL_MIN, settle } from './settle';
 
 /**
  * Coral Cay's surroundings (world 8): the board floats high over a bright lagoon. The sea lies far below,
@@ -39,25 +40,13 @@ const BASE = 10;
 const SEA_Y = -60;
 const SEA_RADIUS = 340;
 /**
- * The islands: how many are built (more than show), their size, and where `frame` may put them. The camera
- * looks steeply down (about 48°), so there's no horizon: far off and low, an island shows in the band
- * above the board.
+ * How many islands are built (more than show); settle.ts has where they may go. The camera looks steeply
+ * down (about 48°), so there's no horizon: far off and low, an island shows in the band above the board.
  */
 const ISLANDS = 8;
-const ISLAND_DISTS = [26, 32, 38, 44, 50, 56, 62, 68, 75, 82, 90, 99, 110];
-const ISLAND_TOPS = [-14, -20, -25, -30, -35, -40, -46, -52];
-/** The sizes an island may take, biggest first: it shrinks where a turn has little room. */
-/** Gulls round a small island keep to a circle this much smaller at least. */
-const GULL_MIN = 0.5;
 /** A gull's size round a full-size island; smaller round smaller ones. */
 const GULL_SIZE = 1.1;
-const SIZES = [1.1, 0.95, 0.8, 0.68, 0.56, 0.46, 0.38];
-/** Where on screen (NDC) a framed island must keep: off the edges, under the thin band of sky. */
-const FRAME_X = 0.92;
-const FRAME_TOP = 0.86;
-const FRAME_BOTTOM = -0.8;
 /** Routes at sea: boats sail round loops, rays and fish swim round theirs, dolphins leap along theirs. */
-const SEA_DISTS = [80, 92, 104, 118, 132, 148, 165];
 const BOATS = 3;
 const RAY_SCHOOLS = 2;
 const RAYS_PER_SCHOOL = 7;
@@ -67,19 +56,9 @@ const PODS = 2;
 const PER_POD = 3;
 const SPARKLES = 260;
 const LEAP_SECONDS = 1.5;
-/** How much of the drop to the sea a waterfall may pour, longest first, and the least it may (base units). */
-const FALL_REACH = [1, 0.7, 0.5, 0.35, 0.25];
-const MIN_FALL = 6;
 /** How far a waterfall leans out from the island as it drops, in radians, so it clears the rock. */
 const FALL_LEAN = 0.06;
-/** Up to where on screen (NDC) the sea is solid, before it fades into the sky (makeSea fades from 0.9 of the height). */
-const SEA_SOLID = 0.72;
-/** How far from the board's outline on screen anything keeps, in screen halves (NDC). */
-const MARGIN = 0.08;
-/** An island's top (sand and palms) keeps this far off the board's outline on screen; its rock may go behind the board. */
-const TOP_MARGIN = 0.03;
 
-type Box = { x0: number; x1: number; y0: number; y1: number };
 type Uniforms = { uHeight: { value: number }; uHaze: { value: THREE.Color } };
 
 /**
@@ -523,7 +502,6 @@ export class LagoonScenery implements Scenery {
   private sparkles: THREE.Points[] = [];
   private center = new THREE.Vector3();
   private scale = 1;
-  private probe = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
   constructor() {
@@ -551,199 +529,33 @@ export class LagoonScenery implements Scenery {
     }
   }
 
-  /**
-   * Settle every island and route where it shows clear of the board from all four resting turns. Islands
-   * go round the turns in order, each taking the clear spot that shows it biggest and whole from its turn;
-   * then the routes at sea, the same way. Whatever finds no room stays out for this level.
-   */
-  frame(views: THREE.Camera[], board: THREE.Vector3[]): void {
-    const rects = views.map((cam) => {
-      const r = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
-      for (const c of board) {
-        const p = this.probe.copy(c).project(cam);
-        r.x0 = Math.min(r.x0, p.x);
-        r.x1 = Math.max(r.x1, p.x);
-        r.y0 = Math.min(r.y0, p.y);
-        r.y1 = Math.max(r.y1, p.y);
-      }
-      return r;
+  /** Settle every island and route where it shows clear of the board from all four resting turns (settle.ts). */
+  frame(views: THREE.PerspectiveCamera[], board: THREE.Vector3[]): void {
+    const routes = [...this.boats.map(() => 11), ...this.schools.map(() => 9), ...this.pods.map(() => 8), ...this.shoals.map(() => 4)];
+    const spots = settle({ views, board, center: this.center, scale: this.scale, seaY: SEA_Y, islands: this.islands, routes, hud: this.hudBoxes() });
+    this.islands.forEach((isle, i) => {
+      const spot = spots.islands[i];
+      isle.group.visible = !!spot;
+      if (spot) this.settle(isle, spot.x, spot.top, spot.z, spot.k, spot.reach);
     });
-    // How deep the board's far side lies from each turn (NDC depth), for islands that may stand behind it.
-    const farSide = views.map((cam) => Math.max(...board.map((c) => this.probe.copy(c).project(cam).z)));
-    const world = (x: number, y: number, z: number) => this.probe.set(this.center.x + x * this.scale, y * this.scale, this.center.z + z * this.scale);
-    /** Whether these local points stay clear of the board on screen at every turn. */
-    const clear = (pts: number[][], margin = MARGIN) =>
-      views.every((cam, v) => {
-        const r = rects[v];
-        return pts.every(([x, y, z]) => {
-          const p = world(x, y, z).project(cam);
-          if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return true;
-          return p.x < r.x0 - margin || p.x > r.x1 + margin || p.y < r.y0 - margin || p.y > r.y1 + margin;
-        });
-      });
-    /**
-     * Whether these local points, wherever they meet the board on screen from any turn, lie behind it: the
-     * board may cover part of an island, never the other way round.
-     */
-    const behind = (pts: number[][]) =>
-      views.every((cam, v) => {
-        const r = rects[v];
-        return pts.every(([x, y, z]) => {
-          const p = world(x, y, z).project(cam);
-          if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return true;
-          const off = p.x < r.x0 - MARGIN || p.x > r.x1 + MARGIN || p.y < r.y0 - MARGIN || p.y > r.y1 + MARGIN;
-          return off || p.z > farSide[v];
-        });
-      });
-    /** Whether, from every turn, the fall's lower points show only where its top (and its island) shows too. */
-    const sourced = (top: number[], lower: number[][]) =>
-      views.every((cam) => {
-        const on = ([x, y, z]: number[]) => {
-          const p = world(x, y, z).project(cam);
-          return p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
-        };
-        const topSeen = (() => {
-          const p = world(top[0], top[1], top[2]).project(cam);
-          return p.z < 1 && Math.abs(p.x) < 0.97 && p.y < 0.9;
-        })();
-        return topSeen || !lower.some(on);
-      });
-    /** Whether these points stay low enough on screen, from every turn, to be over the sea, not where it fades into the sky. */
-    const underSky = (pts: number[][]) =>
-      views.every((cam) =>
-        pts.every(([x, y, z]) => {
-          const p = world(x, y, z).project(cam);
-          return p.z > 1 || Math.abs(p.x) > 1 || p.y < SEA_SOLID;
-        }),
-      );
-    /** How well these points show from one turn: the share on screen, times how wide they spread. */
-    const shows = (pts: number[][], cam: THREE.Camera) => {
-      let [inside, x0, x1] = [0, Infinity, -Infinity];
-      for (const [x, y, z] of pts) {
-        const p = world(x, y, z).project(cam);
-        if (p.z > 1) continue;
-        x0 = Math.min(x0, p.x);
-        x1 = Math.max(x1, p.x);
-        if (Math.abs(p.x) < 0.96 && p.y < 0.93 && p.y > -0.95) inside++;
-      }
-      const share = inside / pts.length;
-      return share < 0.999 ? share * share * 0.25 * (x1 - x0) : x1 - x0;
-    };
-    const ring = (x: number, y: number, z: number, r: number, n: number) =>
-      Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * r, y, z + Math.sin((i / n) * Math.PI * 2) * r]);
-    const taken: { x: number; z: number; r: number }[] = [];
-    const free = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r);
-
-    // Islands. Each turn should frame its own: an island counts for a turn only when it shows whole there,
-    // clear of the HUD and of the other islands shown there; it shrinks (SIZES) where room is tight.
-    const hud = this.hudBoxes();
-    const boxes: Box[][] = [[], [], [], []];
-    const boxIn = (pts: number[][], cam: THREE.Camera): Box | null => {
-      const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
-      let on = false;
-      for (const [x, y, z] of pts) {
-        const p = world(x, y, z).project(cam);
-        if (p.z > 1) continue;
-        b.x0 = Math.min(b.x0, p.x);
-        b.x1 = Math.max(b.x1, p.x);
-        b.y0 = Math.min(b.y0, p.y);
-        b.y1 = Math.max(b.y1, p.y);
-        // Just past the edge counts: an island's edge shows before its outline's points do.
-        if (Math.abs(p.x) < 1.15 && Math.abs(p.y) < 1.15) on = true;
-      }
-      return on ? b : null;
-    };
-    const meets = (a: Box, b: Box, pad = 0) => a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.y0 < b.y1 + pad && a.y1 > b.y0 - pad;
-    const framed = (b: Box) => b.x0 > -FRAME_X && b.x1 < FRAME_X && b.y0 > FRAME_BOTTOM && b.y1 < FRAME_TOP && !hud.some((h) => meets(b, h, 0.02));
-    let next = 0;
-    for (const isle of this.islands) isle.group.visible = false;
-    for (let round = 0; round < 2; round++) {
-      for (let v = 0; v < 4 && next < this.islands.length; v++) {
-        const isle = this.islands[next];
-        let best: { score: number; x: number; z: number; top: number; k: number; reach: number; seen: (Box | null)[] } | null = null;
-        for (let deg = 0; deg < 360; deg += 5) {
-          const a = (deg * Math.PI) / 180;
-          for (const dist of ISLAND_DISTS) {
-            const [x, z] = [Math.cos(a) * dist, Math.sin(a) * dist];
-            if (!free(x, z, isle.radius + 14)) continue;
-            for (const top of ISLAND_TOPS) {
-              // The biggest size that frames whole from this turn.
-              for (const k of SIZES) {
-                const [r, d] = [isle.radius * k, isle.depth * k];
-                // Its top (sand, pool, palms) has to show; its rock may tuck behind the board.
-                const crown = [...ring(x, top, z, r, 12), ...ring(x, top + 7 * k, z, r * 0.5, 4)];
-                const shape = [...crown, [x, top - d, z]];
-                const here = boxIn(shape, views[v]);
-                if (!here || !framed(here)) continue;
-                const score = here.x1 - here.x0;
-                if (best && score <= best.score) break;
-                // Clear of the board from every turn (sand, palms, gulls, rock, the fall), its fall only
-                // where its top shows, and off the islands already shown at any turn it shows at.
-                const out = isle.fallAt * k + 1;
-                const [fx, fz] = [x + Math.cos(isle.fallAngle) * out, z + Math.sin(isle.fallAngle) * out];
-                // Gulls wheel up to 12 out and 10 up, by their island's size (fly).
-                const g = Math.max(k, GULL_MIN);
-                const body = [...shape, ...ring(x, top + 11 * g, z, 13 * g, 8), ...ring(x, top + 5 * g, z, 13 * g, 8), ...ring(x, top - d * 0.5, z, r * 0.5, 6)];
-                if (!clear(crown, TOP_MARGIN) || !behind(body)) continue;
-                // The fall pours as far down as it can without coming in front of the board, fading to mist
-                // where it stops short of the sea (FALL_REACH).
-                const reach = FALL_REACH.find((f) => {
-                  const fall = [0.15, 0.4, 0.75, 1].map((g) => [fx, top + (SEA_Y - top) * f * g, fz]);
-                  return (SEA_Y - top) * -f >= MIN_FALL && behind(fall) && sourced([fx, top, fz], fall);
-                });
-                if (reach === undefined) continue;
-                // From every turn it shows whole or not at all (never cut off at an edge), off the others there.
-                const seen = views.map((cam) => boxIn(shape, cam));
-                if (seen.some((b) => b && !framed(b))) continue;
-                if (seen.some((b, w) => b && boxes[w].some((o) => meets(b, o, 0.03)))) continue;
-                best = { score, x, z, top, k, reach, seen };
-                break;
-              }
-            }
-          }
-        }
-        if (!best) continue;
-        next++;
-        taken.push({ x: best.x, z: best.z, r: isle.radius * best.k + 4 });
-        best.seen.forEach((b, w) => b && boxes[w].push(b));
-        this.settle(isle, best.x, best.top, best.z, best.k, best.reach);
-      }
-    }
     for (const g of this.gulls) g.group.visible = this.islands[g.island].group.visible;
-
-    // Routes at sea, kept off the islands' water and each other.
-    const route = (radius: number, v: number, speed: number): Route | null => {
-      let best: { score: number; x: number; z: number } | null = null;
-      for (let deg = 0; deg < 360; deg += 6) {
-        const a = (deg * Math.PI) / 180;
-        for (const dist of SEA_DISTS) {
-          const [x, z] = [Math.cos(a) * dist, Math.sin(a) * dist];
-          if (!free(x, z, radius + 3)) continue;
-          const loop = ring(x, SEA_Y, z, radius + 2, 12);
-          const score = shows(loop, views[v]);
-          if (best && score <= best.score) continue;
-          if (views.some((cam, w) => w !== v && shows(loop, cam) > score)) continue;
-          if (clear(loop) && underSky(loop)) best = { score, x, z };
-        }
-      }
-      if (!best) return null;
-      taken.push({ x: best.x, z: best.z, r: radius + 3 });
-      return { x: best.x, z: best.z, radius, angle: Math.random() * Math.PI * 2, speed };
+    let next = 0;
+    const route = (radius: number, speed: number): Route | null => {
+      const spot = spots.routes[next++];
+      return spot && { ...spot, radius, angle: Math.random() * Math.PI * 2, speed };
     };
-    let turn = 1;
-    const nextTurn = () => turn++ % 4;
     for (const b of this.boats) {
-      const r = route(11, nextTurn(), (Math.random() < 0.5 ? -1 : 1) * 0.05);
+      const r = route(11, (Math.random() < 0.5 ? -1 : 1) * 0.05);
       b.mesh.visible = !!r;
       if (r) b.route = r;
     }
     for (const s of this.schools) {
-      const r = route(9, nextTurn(), (Math.random() < 0.5 ? -1 : 1) * 0.1);
+      const r = route(9, (Math.random() < 0.5 ? -1 : 1) * 0.1);
       s.mesh.visible = !!r;
       if (r) s.route = r;
     }
     for (const p of this.pods) {
-      const r = route(8, nextTurn(), 0.12);
+      const r = route(8, 0.12);
       for (const d of p.dolphins) d.mesh.visible = d.splash.visible = false;
       p.leaping = false;
       p.t = 1 + Math.random() * 3;
@@ -751,7 +563,7 @@ export class LagoonScenery implements Scenery {
       else p.t = Infinity;
     }
     for (const s of this.shoals) {
-      const r = route(4, nextTurn(), 0.35);
+      const r = route(4, 0.35);
       s.points.visible = !!r;
       if (r) s.route = r;
     }
