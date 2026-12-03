@@ -91,8 +91,11 @@ export function noise2(seed: number): (x: number, y: number) => number {
   const at = (x: number, y: number) => table[((y & 255) << 8) | (x & 255)];
   const ease = (t: number) => t * t * (3 - 2 * t);
   return (x, y) => {
-    const [ix, iy] = [Math.floor(x), Math.floor(y)];
-    const [u, v] = [ease(x - ix), ease(y - iy)];
+    // Called hundreds of thousands of times while a world is built, so nothing here makes an array (nor in `fbm`).
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const u = ease(x - ix);
+    const v = ease(y - iy);
     const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * u;
     const bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * u;
     return top + (bottom - top) * v;
@@ -100,7 +103,9 @@ export function noise2(seed: number): (x: number, y: number) => number {
 }
 
 export function fbm(n: (x: number, y: number) => number, x: number, y: number, octaves: number): number {
-  let [sum, amp, total] = [0, 0.5, 0];
+  let sum = 0;
+  let amp = 0.5;
+  let total = 0;
   for (let i = 0; i < octaves; i++) {
     sum += n(x, y) * amp;
     total += amp;

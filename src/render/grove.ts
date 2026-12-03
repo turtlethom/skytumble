@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Part, mergeParts, movePart, movePositions, partGeometry, setShade, vertexNormals } from './parts';
 import { fbm, intoTheSky, noise2, seeded } from './scenery';
 
 /** First Glade's landmarks and small life: grassy hills crowned with old trees around the board, and butterflies beyond its edges. */
@@ -34,10 +34,16 @@ const MEDIUM: Quality = { depth: 3, segments: 7, sides: 8, padAround: 14, padDow
 const SIMPLE: Quality = { depth: 2, segments: 7, sides: 8, padAround: 14, padDown: 9, extraPads: 2, padSize: 1.55 };
 
 const barkNoise = noise2(83);
+const { smoothstep } = THREE.MathUtils;
+const toColors = (hexes: number[]) => hexes.map((c) => new THREE.Color(c));
+const BARK_COLORS = toColors(BARK);
+const LEAF_PAD_COLORS = toColors([LEAF_SHADE, LEAF_MID, LEAF_LIT]);
+const GRASS_COLORS = toColors(GRASS);
+const matrix = new THREE.Matrix4();
 
 /** One limb: a ring swept along a wandering path, tapering, with knots and furrows in its surface. Grows its children, and leaf pads at its tips. */
 function growBranch(
-  parts: THREE.BufferGeometry[],
+  parts: Part[],
   tips: THREE.Vector3[],
   rnd: () => number,
   start: THREE.Vector3,
@@ -49,11 +55,12 @@ function growBranch(
 ): void {
   const { segments, sides } = quality;
   const isTrunk = depth === quality.depth;
-  const positions: number[] = [];
-  const colors: number[] = [];
+  const row = sides + 1;
+  const position = new Float32Array((segments + 1) * row * 3);
+  const color = new Float32Array(position.length);
   const index: number[] = [];
-  const [dark, mid, light] = BARK.map((c) => new THREE.Color(c));
-  const color = new THREE.Color();
+  const [dark, mid, light] = BARK_COLORS;
+  let v = 0;
   const at = start.clone();
   const dir = heading.clone().normalize();
   // Carried along the limb and kept square to it. Worked out afresh from a near-vertical heading, it flips, twisting the limb into spikes.
@@ -76,14 +83,14 @@ function growBranch(
       const furrows = 0.07 * Math.sin(a * 7 + u * 3 + start.x);
       const knots = 0.16 * (fbm(barkNoise, a * 1.4 + start.x, u * 6 + start.y, 2) - 0.5) * 2;
       const rr = r * (1 + roots + furrows + knots);
-      positions.push(
-        at.x + (side.x * Math.cos(a) + across.x * Math.sin(a)) * rr,
-        at.y + (side.y * Math.cos(a) + across.y * Math.sin(a)) * rr,
-        at.z + (side.z * Math.cos(a) + across.z * Math.sin(a)) * rr,
-      );
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      position[v] = at.x + (side.x * cos + across.x * sin) * rr;
+      position[v + 1] = at.y + (side.y * cos + across.y * sin) * rr;
+      position[v + 2] = at.z + (side.z * cos + across.z * sin) * rr;
       const tone = 0.5 + 0.5 * Math.sin(a * 7 + u * 3 + start.x) + (knots / 0.16) * 0.4;
-      color.copy(dark).lerp(mid, THREE.MathUtils.smoothstep(tone, 0.1, 0.6)).lerp(light, THREE.MathUtils.smoothstep(tone, 0.7, 1.2));
-      colors.push(color.r, color.g, color.b);
+      setShade(color, v, dark, mid, light, smoothstep(tone, 0.1, 0.6), smoothstep(tone, 0.7, 1.2));
+      v += 3;
     }
     spots.push(at.clone());
     if (i < segments) {
@@ -93,19 +100,14 @@ function growBranch(
       at.addScaledVector(dir, length / segments);
     }
   }
-  const row = sides + 1;
   for (let i = 0; i < segments; i++) {
     for (let j = 0; j < sides; j++) {
-      const [p, q, r, t] = [i * row + j, i * row + j + 1, (i + 1) * row + j, (i + 1) * row + j + 1];
-      index.push(p, r, q, q, r, t);
+      const p = i * row + j;
+      const r = p + row;
+      index.push(p, r, p + 1, p + 1, r, r + 1);
     }
   }
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geom.setIndex(index);
-  geom.computeVertexNormals();
-  parts.push(geom);
+  parts.push({ position, normal: vertexNormals(position, index), color, index });
 
   if (depth === 0) {
     tips.push(at.clone());
@@ -123,38 +125,69 @@ function growBranch(
   }
 }
 
+/** A round ball to make leaf pads from, and the lumpy ones already made of it: pads with the same seed differ only in size. */
+interface Ball {
+  position: Float32Array;
+  index: ArrayLike<number>;
+  lumpy: Map<number, { position: Float32Array; dapple: Float64Array }>;
+}
+const balls = new Map<string, Ball>();
+
+function ballFor(around: number, down: number): Ball {
+  const key = `${around} ${down}`;
+  let ball = balls.get(key);
+  if (!ball) {
+    const geom = new THREE.SphereGeometry(1, around, down);
+    ball = { position: geom.attributes.position.array as Float32Array, index: geom.index!.array, lumpy: new Map() };
+    balls.set(key, ball);
+  }
+  return ball;
+}
+
+function lumpyBall(ball: Ball, seed: number): { position: Float32Array; dapple: Float64Array } {
+  let lumpy = ball.lumpy.get(seed);
+  if (!lumpy) {
+    const position = new Float32Array(ball.position.length);
+    const dapple = new Float64Array(position.length / 3);
+    const rnd = seeded(Math.floor(seed * 100) + 3);
+    for (let i = 0; i < position.length; i += 3) {
+      const px = ball.position[i];
+      const py = ball.position[i + 1];
+      const pz = ball.position[i + 2];
+      const clumps = 0.13 * Math.sin(px * 6 + seed) * Math.sin(py * 5 + seed * 2) * Math.sin(pz * 6 - seed) + 0.05 * Math.sin(px * 15 + pz * 13 + seed);
+      const k = 1 + clumps;
+      position[i] = px * k;
+      position[i + 1] = py * k;
+      position[i + 2] = pz * k;
+      dapple[i / 3] = (rnd() - 0.5) * 0.22;
+    }
+    lumpy = { position, dapple };
+    ball.lumpy.set(seed, lumpy);
+  }
+  return lumpy;
+}
+
 /** A pad of foliage: a flattened lumpy dome, dark underneath and sunlit on top, in layers like a very old tree's crown. */
-function leafPad(x: number, y: number, z: number, sx: number, sy: number, sz: number, seed: number, around: number, down: number): THREE.BufferGeometry {
-  const geom = new THREE.SphereGeometry(1, around, down);
-  geom.deleteAttribute('uv');
-  const { position } = geom.attributes;
-  for (let v = 0; v < position.count; v++) {
-    const [px, py, pz] = [position.getX(v), position.getY(v), position.getZ(v)];
-    const clumps = 0.13 * Math.sin(px * 6 + seed) * Math.sin(py * 5 + seed * 2) * Math.sin(pz * 6 - seed) + 0.05 * Math.sin(px * 15 + pz * 13 + seed);
-    const k = 1 + clumps;
-    position.setXYZ(v, px * k, py * k, pz * k);
+function leafPad(x: number, y: number, z: number, sx: number, sy: number, sz: number, seed: number, around: number, down: number): Part {
+  const ball = ballFor(around, down);
+  const { position: lumps, dapple } = lumpyBall(ball, seed);
+  const position = lumps.slice();
+  movePositions(position, matrix.makeScale(sx, sy, sz));
+  const color = new Float32Array(position.length);
+  const pad = { position, normal: vertexNormals(position, ball.index), color, index: ball.index };
+  movePart(pad, matrix.makeTranslation(x, y, z));
+  const [shade, mid, lit] = LEAF_PAD_COLORS;
+  for (let v = 0; v < dapple.length; v++) {
+    const up = pad.normal[v * 3 + 1] + dapple[v];
+    setShade(color, v * 3, shade, mid, lit, smoothstep(up, -0.35, 0.3), smoothstep(up, 0.45, 1));
   }
-  geom.scale(sx, sy, sz);
-  geom.computeVertexNormals();
-  geom.translate(x, y, z);
-  const { normal } = geom.attributes;
-  const colors = new Float32Array(position.count * 3);
-  const [shade, mid, lit] = [LEAF_SHADE, LEAF_MID, LEAF_LIT].map((c) => new THREE.Color(c));
-  const color = new THREE.Color();
-  const dapple = seeded(Math.floor(seed * 100) + 3);
-  for (let v = 0; v < position.count; v++) {
-    const up = normal.getY(v) + (dapple() - 0.5) * 0.22;
-    color.copy(shade).lerp(mid, THREE.MathUtils.smoothstep(up, -0.35, 0.3)).lerp(lit, THREE.MathUtils.smoothstep(up, 0.45, 1));
-    colors.set([color.r, color.g, color.b], v * 3);
-  }
-  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geom;
+  return pad;
 }
 
 /** One tree on its own, foot at the origin. */
-function treeGeometry(seed: number, quality: Quality): THREE.BufferGeometry {
+function makeTree(seed: number, quality: Quality): Part {
   const rnd = seeded(seed);
-  const parts: THREE.BufferGeometry[] = [];
+  const parts: Part[] = [];
   const tips: THREE.Vector3[] = [];
   growBranch(parts, tips, rnd, new THREE.Vector3(), new THREE.Vector3(0.05, 1, 0.02), TRUNK_LENGTH, TRUNK_RADIUS, quality.depth, quality);
   const { padAround: around, padDown: down, extraPads, padSize } = quality;
@@ -169,7 +202,7 @@ function treeGeometry(seed: number, quality: Quality): THREE.BufferGeometry {
       parts.push(leafPad(tip.x + Math.cos(a) * r, tip.y - 0.4 + rnd() * 1.2, tip.z + Math.sin(a) * r, small, small * 0.55, small, i * 2.3 + k + 1, around, down));
     }
   });
-  return mergeGeometries(parts)!;
+  return mergeParts(parts);
 }
 
 /** Across and back from the hill's top, how big, its own shape, and how finely it's built. */
@@ -223,7 +256,7 @@ function hillHeight(g: Grove, x: number, z: number): number {
   return g.height * (Math.exp(-r * r * 2.6) - 1 + shoulder + lump * Math.max(1 - r, 0)) - under;
 }
 
-function hillGeometry(g: Grove): THREE.BufferGeometry {
+function makeHill(g: Grove): Part {
   const RINGS = 28;
   const AROUND = 56;
   const edge = g.clearing + HILL_EDGE_PAST_CLEARING;
@@ -245,35 +278,30 @@ function hillGeometry(g: Grove): THREE.BufferGeometry {
       index.push(a, b, c, b, d, c);
     }
   }
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setIndex(index);
-  geom.computeVertexNormals();
-  const { position, normal } = geom.attributes;
-  const colors = new Float32Array(position.count * 3);
-  const [shade, mid, lit] = GRASS.map((c) => new THREE.Color(c));
+  const position = Float32Array.from(positions);
+  const normal = vertexNormals(position, index);
+  const color = new Float32Array(position.length);
+  const [shade, mid, lit] = GRASS_COLORS;
   const depths = new THREE.Color(FOREST_DEPTHS);
-  const color = new THREE.Color();
-  for (let v = 0; v < position.count; v++) {
-    const dapple = fbm(barkNoise, position.getX(v) * 0.5 + g.x + 40, position.getZ(v) * 0.5 + g.z, 2) - 0.5;
-    const up = normal.getY(v) + dapple * 0.5;
-    color.copy(shade).lerp(mid, THREE.MathUtils.smoothstep(up, 0.55, 0.85)).lerp(lit, THREE.MathUtils.smoothstep(up, 0.9, 1.15));
-    color.lerp(depths, THREE.MathUtils.smoothstep(-position.getY(v), HILL_SHADE[0], HILL_SHADE[1]));
-    colors.set([color.r, color.g, color.b], v * 3);
+  const tint = new THREE.Color();
+  for (let i = 0; i < position.length; i += 3) {
+    const dapple = fbm(barkNoise, position[i] * 0.5 + g.x + 40, position[i + 2] * 0.5 + g.z, 2) - 0.5;
+    const up = normal[i + 1] + dapple * 0.5;
+    tint.copy(shade).lerp(mid, smoothstep(up, 0.55, 0.85)).lerp(lit, smoothstep(up, 0.9, 1.15));
+    tint.lerp(depths, smoothstep(-position[i + 1], HILL_SHADE[0], HILL_SHADE[1])).toArray(color, i);
   }
-  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geom;
+  return { position, normal, color, index };
 }
 
 /** One hill with its trees and bushes, in coordinates relative to the board's middle. */
 function groveGeometry(g: Grove): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [hillGeometry(g)];
+  const parts: Part[] = [makeHill(g)];
   for (const [x, z, size, seed, quality] of g.trees) {
-    const tree = treeGeometry(seed, quality);
-    tree.scale(size, size, size);
-    tree.rotateY(seed);
+    const tree = makeTree(seed, quality);
+    movePart(tree, matrix.makeScale(size, size, size));
+    movePart(tree, matrix.makeRotationY(seed));
     // Sunk in a little, so the roots grow out of the grass.
-    tree.translate(x, hillHeight(g, x, z) - 0.25, z);
+    movePart(tree, matrix.makeTranslation(x, hillHeight(g, x, z) - 0.25, z));
     parts.push(tree);
   }
   const rnd = seeded(Math.floor(g.x * 7 + g.z * 3) + 200);
@@ -285,9 +313,9 @@ function groveGeometry(g: Grove): THREE.BufferGeometry {
     const size = 0.7 + rnd() * 0.6;
     parts.push(leafPad(x, hillHeight(g, x, z) + size * 0.2, z, size, size * 0.6, size, i * 3.1, 8, 5));
   }
-  const merged = mergeGeometries(parts)!;
-  merged.translate(g.x, HILL_TOP + canopyRoll(g.x, g.z), g.z);
-  return merged;
+  const merged = mergeParts(parts);
+  movePart(merged, matrix.makeTranslation(g.x, HILL_TOP + canopyRoll(g.x, g.z), g.z));
+  return partGeometry(merged);
 }
 
 /** Every grove, one mesh each, so the ones out of view aren't drawn. */
@@ -314,6 +342,7 @@ export function makeGroves(uniforms: Record<string, THREE.IUniform>): THREE.Grou
     mesh.renderOrder = -0.5;
     group.add(mesh);
   }
+  balls.clear();
   return group;
 }
 
