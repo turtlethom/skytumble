@@ -20,6 +20,8 @@ export function waterUses(level: Level, before: State, r: ReturnType<typeof play
   const wet = (b: State['block']) => blockCells(b).every(([x, y]) => isCurrent(tileAt(view, x, y)));
   const uses: string[] = [];
   if (r.nudged && wet(before.block)) uses.push('water nudge');
+  // A stone that came to rest on top of a lodged one (a filled calm spot), pushed on from there (High Tide).
+  if (r.nudged && before.lodged?.includes(r.nudged.from.y * level.width + r.nudged.from.x)) uses.push('off lodged');
   if (!r.nudged && r.outcome === 'ok' && before.block.o !== 'S' && r.state.block.o === 'S' && r.held?.length && wet(r.state.block)) uses.push('brace');
   // Low arches: carried under one, or held against one standing.
   if (r.motions.some((m) => m.kind === 'ride' && rideCells(m.from, m.to).some(([x, y]) => tileAt(view, x, y) === Tile.Arch))) uses.push('under arch');

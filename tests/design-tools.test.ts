@@ -348,6 +348,10 @@ describe('shapes in water uses', () => {
     expect(uses).not.toContain('bend turn');
   });
 
+  it('name a stone pushed on from on top of a lodged one', () => {
+    expect(usesOf('cay-20')).toContain('off lodged');
+  });
+
   it('name a standing block held against a tube and a lying one carried through it', () => {
     const uses = usesOf('tidelab-21');
     expect(uses).toContain('tube hold');

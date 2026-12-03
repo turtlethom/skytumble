@@ -269,3 +269,17 @@ idea: A canal lock: two gates on one held color, always opposite. Resting on eit
 ###..#O.......
 S##...........
 ###...........
+
+=== cay-20
+par: 44
+name: High Tide
+switches: 1 0
+flow: > > > > o >H > > > > v ^ v ^ v ^ v ^ < < < < < <
+idea: Two whirlpools, a lock between them, and three stones that look alike, each with a different job. The lock stays open only while something rests on the far west switch, and the goal's wall stays down only while something rests on the switch at the end of the second whirlpool. The first whirlpool ends in a calm spot that swallows the first stone to reach it, for good. So: one stone goes west along the south shore onto the lock's switch. One goes south off the island in the middle, rides round and fills the calm spot. The last goes west off the island, rides the same water and comes to rest on top of the filled spot. Ride up behind it lying down, stand up in the water, and push: it goes through the open lock and round to the far switch. Roll back to lie along the water and forward again to stand in the lock, and you're carried round after it, stopped by that stone right beside the goal's island. Send the shore stone north into the water instead, and it's the one the calm spot swallows: the two on the island can never reach the lock's switch.
+..___________
+.._####.###._
+#S_##B#.#I#G_
+.._##B#.###._
+##____Y..O___
+O##B##.......
+####.........

@@ -52,7 +52,7 @@ prefix (`wind-`) for a whole chapter, so playtest notes can be acted on directly
 ```
 npm run -s analyze -- <file|id>...        # templates read as all-open; par, states, dead ends, pad/ice uses, untouched tiles (*)
                                           #   and special pieces the solution never touches (UNUSED);
-                                          #   held→floor par: what keeping a hand on held switches costs; `water nudge` and `brace` (stood up held on the water), `under arch` and `arch hold`, `cube ride`, `tall ride` and `bend turn` in uses; `belt→ride` and `ride→belt`, and belts→floor par in a water level; `tube hold`, `ride→tube` and `tube→ride`; arches→water par (and each arch alone);
+                                          #   held→floor par: what keeping a hand on held switches costs; `water nudge` and `brace` (stood up held on the water), `off lodged` (a stone resting on a lodged one, pushed on), `under arch` and `arch hold`, `cube ride`, `tall ride` and `bend turn` in uses; `belt→ride` and `ride→belt`, and belts→floor par in a water level; `tube hold`, `ride→tube` and `tube→ride`; arches→water par (and each arch alone);
                                           #   backstop→off par: par if an idle cube may never hold a belt's push;
                                           #   unsolvable → diagnosis. TRACE=1 moves · DIAG=1 diagnosis
                                           #   always · BLOCK=1 print as a design block (copy to a draft)

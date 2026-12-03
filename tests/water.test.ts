@@ -221,6 +221,21 @@ describe('stones in water', () => {
     expect(r.state.lodged).toEqual([3]);
   });
 
+  it('rest on a lodged stone, live, and can be pushed on from the water (High Tide)', () => {
+    const level = lv(['SB_____#'], '> o >h > >');
+    const filled = { ...initialState(level), lodged: [3] };
+    const second = step(level, filled, 'right');
+    expect(second.nudged?.lodged).toBeFalsy();
+    expect(second.state.stones).toEqual([3]);
+    expect(second.state.lodged).toEqual([3]);
+    // The block, held standing in the water behind it, pushes it through the lowered sluice and rides up after it.
+    const behind = { ...second.state, block: { x: 2, y: 0, o: 'S' as const } };
+    const pushed = step(level, behind, 'right');
+    expect(pushed.nudged).toMatchObject({ from: { x: 3, y: 0 }, to: { x: 7, y: 0 } });
+    expect(pushed.state.stones).toEqual([7]);
+    expect(pushed.state.block).toEqual({ x: 3, y: 0, o: 'S' });
+  });
+
   it('give the block a foothold the solver uses', () => {
     // A stone pushed south into the east-flowing water lodges against the wall at the end; then the
     // block crosses the water on it.
