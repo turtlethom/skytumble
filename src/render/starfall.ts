@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { COAST, LAND, cloudPixels, moonPixels, worldPixels } from './globes';
 import { Scenery, SceneryTiles, canvas, fbm, noise2, seeded, softDot } from './scenery';
 
 /**
@@ -37,23 +38,12 @@ const ORBIT_MARGIN = 5;
 const ORBIT_TUBE = 0.045;
 const SATELLITE_SPEED = 1.1;
 
-const step = (t: number, lo: number, hi: number) => THREE.MathUtils.smoothstep(t, lo, hi);
-const blend = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
-
-/** Fill a texture pixel by pixel, in coordinates running −1 to 1 across the cap of the sphere. Colors are 0–255, with alpha. */
-function capTexture(paint: (x: number, y: number) => number[], size = CAP): [THREE.CanvasTexture, CanvasRenderingContext2D] {
+/** A square texture of these pixels (globes.ts), and its canvas, to draw more on. */
+function capTexture(pixels: Uint8ClampedArray): [THREE.CanvasTexture, CanvasRenderingContext2D] {
+  const size = Math.sqrt(pixels.length / 4);
   const [c, ctx] = canvas(size);
   const image = ctx.createImageData(size, size);
-  for (let py = 0; py < size; py++) {
-    for (let px = 0; px < size; px++) {
-      const [r, g, b, a = 255] = paint((px / size) * 2 - 1, (py / size) * 2 - 1);
-      const i = (py * size + px) * 4;
-      image.data[i] = r;
-      image.data[i + 1] = g;
-      image.data[i + 2] = b;
-      image.data[i + 3] = a;
-    }
-  }
+  image.data.set(pixels);
   ctx.putImageData(image, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -62,35 +52,9 @@ function capTexture(paint: (x: number, y: number) => number[], size = CAP): [THR
 }
 
 /** How high the land stands at a spot on the home world; above COAST it's land. */
-const COAST = 0.51;
 function worldHeight(): (x: number, y: number) => number {
-  const land = noise2(11);
-  return (x, y) => fbm(land, x * 7 + 4, y * 7 + 4, 4);
-}
-
-/** A picture-book globe: deep dusky seas with a paler shore, and land in two soft greens. Flat shapes, clean edges. */
-function worldSurface(): THREE.CanvasTexture {
-  const height = worldHeight();
-  const tone = noise2(23);
-  const [deep, shore, low, high] = [[27, 58, 112], [38, 84, 136], [44, 104, 90], [66, 128, 100]];
-  return capTexture((x, y) => {
-    const h = height(x, y);
-    const sea = blend(deep, shore, step(h, COAST - 0.05, COAST - 0.04));
-    const ground = blend(low, high, step(fbm(tone, x * 12 + 2, y * 12, 2), 0.5, 0.53));
-    return blend(sea, ground, step(h, COAST - 0.004, COAST + 0.004));
-  })[0];
-}
-
-/** Soft swirls of pale cloud, on a clear layer that turns a little faster than the ground. */
-function worldClouds(): THREE.CanvasTexture {
-  const cloud = noise2(53);
-  const warp = noise2(71);
-  return capTexture((x, y) => {
-    // Warped so the clouds swirl instead of lying in blobs.
-    const w = fbm(warp, x * 5, y * 5, 2) * 1.6;
-    const c = fbm(cloud, x * 9 + w, y * 9 - w, 3);
-    return [150, 170, 208, step(c, 0.6, 0.66) * 175];
-  }, CAP / 2)[0];
+  const land = noise2(LAND.seed);
+  return (x, y) => fbm(land, x * LAND.scale + LAND.offset, y * LAND.scale + LAND.offset, LAND.octaves);
 }
 
 /** Small warm lights on the land. */
@@ -123,14 +87,7 @@ function worldLights(): THREE.Points {
 
 /** A picture-book moon: muted silver, soft darker seas, and round craters with a lit rim. */
 function moonSurface(): THREE.CanvasTexture {
-  const seas = noise2(7);
-  const grain = noise2(19);
-  const [ground, sea] = [[104, 110, 136], [84, 90, 116]];
-  const [tex, ctx] = capTexture((x, y) => {
-    const base = blend(ground, sea, step(fbm(seas, x * 2.2 + 3, y * 2.2, 4), 0.5, 0.56));
-    const speck = (fbm(grain, x * 26, y * 26, 2) - 0.5) * 12;
-    return base.map((v) => v + speck);
-  });
+  const [tex, ctx] = capTexture(moonPixels(CAP));
   const rnd = seeded(83);
   for (let i = 0; i < 170; i++) {
     const r = (4 + rnd() ** 3 * 26) * (CAP / 1024);
@@ -362,9 +319,9 @@ export class StarfallScenery implements Scenery {
     const worldAt = -(WORLD_DEPTH + RADIUS);
     const moonAt = MOON_HEIGHT + RADIUS;
 
-    this.world = new THREE.Mesh(dome(1), new THREE.MeshBasicMaterial({ map: worldSurface() }));
+    this.world = new THREE.Mesh(dome(1), new THREE.MeshBasicMaterial({ map: capTexture(worldPixels(CAP))[0] }));
     this.world.add(worldLights());
-    this.clouds = new THREE.Mesh(dome(1, 1.004), new THREE.MeshBasicMaterial({ map: worldClouds(), transparent: true, depthWrite: false }));
+    this.clouds = new THREE.Mesh(dome(1, 1.004), new THREE.MeshBasicMaterial({ map: capTexture(cloudPixels(CAP / 2))[0], transparent: true, depthWrite: false }));
     this.moon = new THREE.Mesh(dome(-1), new THREE.MeshBasicMaterial({ map: moonSurface() }));
     const air = glow(0x7fb6ff, 0.7, 1);
     const shine = glow(0xc9d2ee, 0.42, -1);

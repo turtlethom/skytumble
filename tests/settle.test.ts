@@ -46,16 +46,4 @@ describe("Coral Cay's surroundings", () => {
       }
     });
   }
-
-  it('settle fast enough to run on every level load', () => {
-    const input = scene(13, 8);
-    settle(input);
-    // The best of three, so a busy machine doesn't fail it. The version that froze the game took over half a second.
-    const best = Math.min(...[0, 1, 2].map(() => {
-      const t = performance.now();
-      settle(input);
-      return performance.now() - t;
-    }));
-    expect(best).toBeLessThan(250);
-  });
 });

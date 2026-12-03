@@ -79,11 +79,15 @@ export function softDot(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** The random values `noise2` runs smoothly between: 256 by 256, repeating. */
+export function noiseTable(seed: number): Float32Array {
+  const rnd = seeded(seed);
+  return Float32Array.from({ length: 256 * 256 }, () => rnd());
+}
+
 /** Smooth random values over a plane. */
 export function noise2(seed: number): (x: number, y: number) => number {
-  const size = 256;
-  const rnd = seeded(seed);
-  const table = Float32Array.from({ length: size * size }, () => rnd());
+  const table = noiseTable(seed);
   const at = (x: number, y: number) => table[((y & 255) << 8) | (x & 255)];
   const ease = (t: number) => t * t * (3 - 2 * t);
   return (x, y) => {
