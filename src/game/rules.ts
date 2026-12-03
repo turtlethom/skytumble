@@ -54,6 +54,11 @@ export interface StepResult {
   splitRide?: Motion[];
   /** The idle cube, left on flowing water, rode on once the way was clear, after the move. */
   idleRide?: Motion[];
+  /**
+   * Switches that moved before a stretch of the idle cube's ride (a press, or a held switch taken or let
+   * go): from `idleRide[after]` on, it rides with the colors set like `bridges`.
+   */
+  idleGates?: { after: number; bridges: number }[];
   /** A press took the floor from under the idle cube, which fell from this cell. */
   dropped?: { x: number; y: number };
   /** Trays the block came to rest on, which painted it. */
@@ -972,39 +977,55 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   // An idle cube left on flowing water (held behind the other, or against a wall) rides on as soon
   // as the way is clear, at the end of the other's move. The moving cube stands in its way like a wall.
   let idleRide: Motion[] | undefined;
-  if (waiting && !split) {
+  const idleGates: NonNullable<StepResult['idleGates']> = [];
+  /** Carries the idle cube as far as the water takes it now; true if it went off the edge and is lost. */
+  const rideIdle = (): boolean => {
+    if (!waiting || split) return false;
     const cube: Block = { x: waiting.x, y: waiting.y, o: 'S', n: 1 };
     const around: State = { ...state, bridges, other: { x: block.x, y: block.y } };
-    if (rideDir(view, around, cube)) {
-      const r = rideOn(view, around, cube);
-      if (r.motions.length) {
-        idleRide = r.motions;
-        const end = r.motions[r.motions.length - 1].to;
-        waiting = { x: end.x, y: end.y };
-      }
-      // Whatever stops it holds it there, on the water (2026-11-29; it used to sink at anything but a
-      // sluice or the other cube). Off the edge it's lost.
-      const lost = !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0);
-      if (lost) return { ...fell(bridges), state: { ...fell(bridges).state, other: waiting }, pressed, ...(idleRide ? { idleRide } : {}), dropped: { ...waiting } };
-      if (idleRide && tileAt(view, waiting.x, waiting.y) === Tile.SoftSwitch) {
-        bridges ^= 1 << groupAt(view, waiting.x, waiting.y);
-        pressed.push({ ...waiting });
-      }
+    if (!rideDir(view, around, cube)) return false;
+    const r = rideOn(view, around, cube);
+    if (!r.motions.length) return false;
+    const before = idleGates[idleGates.length - 1]?.bridges ?? state.bridges;
+    if (bridges !== before) idleGates.push({ after: idleRide?.length ?? 0, bridges });
+    idleRide = [...(idleRide ?? []), ...r.motions];
+    const end = r.motions[r.motions.length - 1].to;
+    waiting = { x: end.x, y: end.y };
+    // Whatever stops it holds it there, on the water (2026-11-29; it used to sink at anything but a
+    // sluice or the other cube). Off the edge it's lost.
+    if (!isSolid(view, end.x, end.y, bridges, state.hedges ?? 0)) return true;
+    if (tileAt(view, end.x, end.y) === Tile.SoftSwitch) {
+      bridges ^= 1 << groupAt(view, end.x, end.y);
+      pressed.push({ x: end.x, y: end.y });
     }
-  }
-  const pair: { other?: { x: number; y: number }; otherPaint?: Paint } = waiting ? { other: waiting, ...(waitingPaint ? { otherPaint: waitingPaint } : {}) } : {};
+    return false;
+  };
+  const idleLost = (): StepResult => ({
+    ...fell(bridges),
+    state: { ...fell(bridges).state, other: waiting },
+    pressed,
+    ...(idleRide ? { idleRide } : {}),
+    ...(idleGates.length ? { idleGates } : {}),
+    dropped: { ...waiting! },
+  });
+  if (rideIdle()) return idleLost();
 
   // Held switches follow whatever rests on them now, after any split; leaving one can retract the
-  // bridge under the block or the idle cube.
-  const holding = applyHolds(level, layer, block, waiting, bridges, stones);
-  if (holding !== bridges) {
+  // bridge under the block or the idle cube. A gate this lowers lets an idle cube held behind it ride on,
+  // in the same move, as a pressed one does (2026-12-02, for Lock Keeper: it used to wait a move); where
+  // that ride ends can hold or let go another, so this goes round until nothing changes.
+  for (let i = 0; i < 4; i++) {
+    const holding = applyHolds(level, layer, block, waiting, bridges, stones);
+    if (holding === bridges) break;
     bridges = holding;
     const after = settleStones(view, stones, bridges, state.hedges ?? 0);
     stones = after.stones;
     sank = [...sank, ...after.sank];
     if (!supported(view, block, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed };
     if (waiting && !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, dropped: { ...waiting } };
+    if (rideIdle()) return idleLost();
   }
+  const pair: { other?: { x: number; y: number }; otherPaint?: Paint } = waiting ? { other: waiting, ...(waitingPaint ? { otherPaint: waitingPaint } : {}) } : {};
 
   // The goal takes a standing block of its shape: normal unless the goal is marked (group = length).
   const goalShape = (x: number, y: number) => (groupAt(view, x, y) > 0 ? groupAt(view, x, y) : 2);
@@ -1026,6 +1047,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     ...(split ? { split } : {}),
     ...(splitRide?.length ? { splitRide } : {}),
     ...(idleRide ? { idleRide } : {}),
+    ...(idleGates.length ? { idleGates } : {}),
     ...(coated.length ? { painted: coated } : {}),
     ...(washed.length ? { washed } : {}),
     ...(sank.length ? { sank } : {}),

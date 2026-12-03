@@ -632,8 +632,16 @@ class Game {
       this.world.pressSwitches(result.pressed.filter(atRideEnd));
     }
     // The idle cube, held on a current, rides on once the move has cleared its way.
-    if (result.idleRide) {
-      await this.world.rideTwin(result.idleRide);
+    // A gate the move lowered (a press, or a held switch taken or let go) sinks before the cube goes through.
+    for (const [i, motion] of (result.idleRide ?? []).entries()) {
+      const gates = result.idleGates?.find((g) => g.after === i);
+      if (gates) {
+        const now: State = { ...result.state, bridges: gates.bridges, other: { x: motion.from.x, y: motion.from.y } };
+        this.world.setHolds(now);
+        await Promise.all([this.world.setBridges(gates.bridges), this.world.setWalls(now)]);
+        if (scene !== this.scene) return;
+      }
+      await this.world.rideTwin([motion]);
       if (scene !== this.scene) return;
     }
     this.world.setGates(result.state);

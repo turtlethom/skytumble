@@ -147,6 +147,18 @@ describe('split cubes in water', () => {
     expect(on.state.other).toEqual({ x: 3, y: 0 });
   });
 
+  it('ride on in the move that takes or lets go of a held switch lowering their gate (2026-12-02)', () => {
+    // A lock: holding the switch at (1,1) lowers the first gate and raises the second.
+    const level = parseLevel(['Y______#', '.O#.....', '.S......'], [0], 0, 2, [], [], parseFlows('> > >H > >h >'));
+    const start: State = { ...initialState(level), block: { x: 2, y: 1, o: 'S', n: 1 }, other: { x: 2, y: 0 } };
+    const on = step(level, start, 'left');
+    expect(on.state.other).toEqual({ x: 4, y: 0 });
+    expect(on.idleGates).toEqual([{ after: 0, bridges: on.state.bridges }]);
+    const off = step(level, on.state, 'right');
+    expect(off.state.other).toEqual({ x: 7, y: 0 });
+    expect(off.state.bridges).toBe(level.bridgesOn);
+  });
+
   it('hold the idle cube against a wall that stops its ride (2026-11-29)', () => {
     // Waiting at (1,0) behind the other cube; once that steps off, it rides to (2,0) and stops at the wall.
     const level = lv(['S__H', '####'], '> >');
