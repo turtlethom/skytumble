@@ -320,20 +320,19 @@ export function lavaRuns(group: number, bridges: number, startBridges: number): 
 }
 
 /**
- * Whether there's lava at a cell (2026-12-04): its source runs and no stone has cooled there. Lava coming
- * back waits on the tiles the block and the idle cube rest on, and fills them as they leave; that needs no
- * state of its own, since nothing ever comes to rest on running lava.
+ * Whether there's lava at a cell (2026-12-04): its source runs and no stone has cooled there. Lava let back
+ * onto the tiles the block or the idle cube rests on burns it (the user, 2026-12-04: lying on the bed as it
+ * came back used to be safe, "that doesn't even make sense"), so nothing ever rests on running lava.
  */
 export function lavaAt(level: Level, state: State, x: number, y: number): boolean {
   if (tileAt(level, x, y) !== Tile.Lava) return false;
   return lavaRuns(groupAt(level, x, y), state.bridges, level.bridgesOn) && !state.lodged?.includes(y * level.width + x);
 }
 
-/** The cells where a block arriving at `to` touches lava. A tile it was already on (`from`) is dry under it. */
-function burns(level: Level, state: State, from: Block, to: Block): { x: number; y: number }[] {
-  const on = blockCells(from);
+/** The cells where a block at `to` touches lava. */
+function burns(level: Level, state: State, to: Block): { x: number; y: number }[] {
   return blockCells(to)
-    .filter(([x, y]) => lavaAt(level, state, x, y) && !on.some(([fx, fy]) => fx === x && fy === y))
+    .filter(([x, y]) => lavaAt(level, state, x, y))
     .map(([x, y]) => ({ x, y }));
 }
 
@@ -925,11 +924,11 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   const other = state.other;
   const motions: Motion[] = [];
   // Any part on lava burns, wherever a roll, a push or a flight puts it down.
-  let burned = burns(view, state, state.block, rolled);
+  let burned = burns(view, state, rolled);
   const moveTo = (kind: Motion['kind'], d: Dir, to: Block) => {
     if (to.x === block.x && to.y === block.y) return;
     motions.push({ kind, dir: d, from: block, to });
-    burned = burns(view, state, block, to);
+    burned = burns(view, state, to);
     block = to;
   };
   // Hedges stay absent until one falls, so a level without any compares as it always has; lodged stones too.
@@ -1183,6 +1182,17 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     if (!supported(view, block, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, ...late };
     if (waiting && !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, ...late, dropped: { ...waiting } };
     if (rideIdle()) return idleLost();
+  }
+  // Lava the move lets back burns whatever rests where it comes: the block, or the idle cube.
+  {
+    const now: State = { ...state, bridges, ...lodged };
+    const late = pours.length ? { pours } : {};
+    burned = burns(view, now, block);
+    if (burned.length) return { ...fell(bridges), pressed, ...late };
+    if (waiting && lavaAt(view, now, waiting.x, waiting.y)) {
+      burned = [{ ...waiting }];
+      return { ...fell(bridges), pressed, ...late, dropped: { ...waiting } };
+    }
   }
   const pair: { other?: { x: number; y: number }; otherPaint?: Paint } = waiting ? { other: waiting, ...(waitingPaint ? { otherPaint: waitingPaint } : {}) } : {};
 

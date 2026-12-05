@@ -96,20 +96,16 @@ describe('lava', () => {
     expect(lavaAt(off, run(off, 'R').state, 1, 1)).toBe(true);
   });
 
-  it('waits only under the block when it comes back, and fills as the block leaves', () => {
-    // Off the held switch onto the bed: the lava is back round the block at once.
+  it('burns the block when it comes back onto it', () => {
+    // Off the held switch onto the bed: the lava is back at once, under the block too (the user, 2026-12-04).
     const level = lv(['.O##.', 'E$$$$', '.###G', 'S....'], '@H >*4', [0]);
     const held = at(level, { x: 1, y: 0, o: 'S' }, { bridges: 1 });
     expect(lavaAt(level, held, 2, 1)).toBe(false);
-    const on = step(level, held, 'down');
-    // Lying on 1,1 and 1,2, half on the bed: safe there, and lava everywhere else.
-    expect(on.outcome).toBe('ok');
-    expect(on.state.block).toEqual({ x: 1, y: 1, o: 'Y' });
-    expect(lavaAt(level, on.state, 2, 1)).toBe(true);
-    expect(step(level, on.state, 'right').burned).toEqual([{ x: 2, y: 1 }]);
-    // Off it, and there's no way back over the same tile.
-    const off = step(level, on.state, 'down');
+    const off = step(level, held, 'down');
     expect(off.outcome).toBe('fall');
+    expect(off.burned).toEqual([{ x: 1, y: 1 }]);
+    // Off it along the bank instead, nothing burns.
+    expect(step(level, held, 'right').outcome).toBe('ok');
   });
 
   it('carries a stone off its bed when it comes back', () => {
@@ -141,14 +137,12 @@ describe('lava', () => {
     expect(r.state.bridges).toBe(0b11);
   });
 
-  it('stops a stone against the block out on the bed, which stays dry under it', () => {
+  it('burns the block that lets it back while partly on the bed', () => {
     const level = lv(['...S..', '...o..', 'E$$$$$'], '@h >*5', [0]);
-    const loaded: State = { ...initialState(level), stones: [13] };
-    // Lying on the switch and the dry bed: the press lets the lava back in round the block.
-    const r = step({ ...level, stones: [{ x: 1, y: 2 }] }, loaded, 'down');
-    expect(r.outcome).toBe('ok');
-    expect(r.pours![0].stones).toEqual([{ path: [{ x: 1, y: 2 }, { x: 2, y: 2 }], lost: false, lodged: true }]);
-    expect(r.state.lodged).toEqual([14]);
+    // Lying on the switch and the dry bed: the press lets the lava back in, onto the block.
+    const r = step(level, initialState(level), 'down');
+    expect(r.outcome).toBe('fall');
+    expect(r.burned).toEqual([{ x: 3, y: 2 }]);
   });
 
   it('is refused where streams meet, loop, or come from nowhere, or with pieces not settled yet', () => {

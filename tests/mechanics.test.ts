@@ -209,7 +209,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -227,7 +227,7 @@ describe('How To Play unlocks', () => {
     expect(mechanicsIn(findLevel('lavalab-02')!.level)).toEqual(expect.arrayContaining(['lava', 'lavaStones', 'stones']));
   });
 
-  it('show one switch color swapping two streams, then lava coming back round the block', () => {
+  it('show one switch color swapping two streams, then a stone holding a river cut', () => {
     const cut = entry('lavaCut');
     // Where each stream crosses the path: 4,1 and 7,1.
     const lava = (r: ReturnType<typeof run>[number]) => [4, 7].map((x) => lavaAt(cut.level, r.state, x, 1));
@@ -238,14 +238,26 @@ describe('How To Play unlocks', () => {
     expect(swaps[5].outcome).toBe('win');
     const back = entry('lavaBack');
     const rolls = run(back);
-    // Out on the bed, lying along it: the streams pour again, and nothing has burned.
-    expect(rolls[2].state.block).toEqual({ x: 4, y: 1, o: 'X' });
-    expect(lavaAt(back.level, rolls[2].state, 4, 2)).toBe(true);
-    expect(rolls[5].outcome).toBe('win');
+    // The stone on the held switch keeps the river cut while the block is out on its bed.
+    expect(rolls[0].nudged?.to).toEqual({ x: 2, y: 0 });
+    expect(rolls[2].state.block).toEqual({ x: 5, y: 2, o: 'S' });
+    expect(lavaAt(back.level, rolls[2].state, 6, 2)).toBe(false);
+    expect(rolls[4].outcome).toBe('win');
     expect(mechanicsIn(findLevel('lavalab-02')!.level)).not.toContain('lavaCut');
     expect(mechanicsIn(findLevel('lavalab-03')!.level)).toContain('lavaCut');
     expect(mechanicsIn(findLevel('lavalab-03')!.level)).not.toContain('lavaBack');
     expect(mechanicsIn(findLevel('lavalab-04')!.level)).toEqual(expect.arrayContaining(['lavaCut', 'lavaBack', 'hold']));
+  });
+
+  it('show a stone loaded onto a dry bed and launched by the lava let back', () => {
+    const launch = entry('lavaLaunch');
+    const rolls = run(launch);
+    // Nudged onto the bed, where it lies loose; the press lets the lava back and it cools against the low wall.
+    expect(rolls[0].nudged?.to).toEqual({ x: 1, y: 2 });
+    expect(rolls[2].state.lodged).toEqual([2 * launch.level.width + 4]);
+    expect(rolls[4].outcome).toBe('win');
+    expect(mechanicsIn(findLevel('lavalab-04')!.level)).not.toContain('lavaLaunch');
+    expect(mechanicsIn(findLevel('lavalab-05')!.level)).toEqual(expect.arrayContaining(['lavaCut', 'lavaLaunch', 'lavaStones']));
   });
 
   it('show a ride held at a raised sluice, then carried over it once a press lowers it', () => {

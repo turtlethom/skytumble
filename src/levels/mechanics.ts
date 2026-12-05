@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch';
 
 export interface Mechanic {
   id: MechanicId;
@@ -351,11 +351,20 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'lavaBack',
     name: 'Lava coming back',
-    text: 'Lava that\'s let back fills its bed at once, except right under you: the tiles you rest on stay dry until you leave them. So you can roll out onto the bed off a held switch, have the lava close in all round, and roll out the other side. Any roll onto another tile of the bed burns.',
+    text: 'Lava that\'s let back fills its whole bed at once, and anything resting there burns, the block too. Off a held switch, the lava is back the moment you step off, so step off onto its bed and you burn. A stone resting on the switch holds it for you while you cross.',
     basic: false,
-    // Off the held switch onto a river two tiles wide: the lava is back round the block, which stands up on the far bank.
-    level: parseLevel(['....EE....', 'S##O$$###G', '....$$....'], [0], 0, 2, [], [], parseFlows('@H @H v*4')),
-    moves: moves('RRRRRR'),
+    // The stone nudged onto the held switch keeps the river cut, so the block can cross its dry bed.
+    level: parseLevel(['..O..EE..', '..B..$$..', '..S##$$#G', '.....$$..'], [0], 0, 2, [], [], parseFlows('@H @H v*6')),
+    moves: moves('URRRR'),
+  },
+  {
+    id: 'lavaLaunch',
+    name: 'Launching a stone',
+    text: 'A stone pushed onto a dry bed lies there loose. Let the lava back and it carries the stone off downstream, until something stops it, and the stone cools there as floor: a way to get a stone where you could never push one.',
+    basic: false,
+    // Nudge the stone onto the dry bed, press: the lava carries it to the low wall, where it cools, and the block crosses on it.
+    level: parseLevel(['.S##o.', '.B..#.', 'E$$$$K', '....G.'], [0], 0, 2, [], [], parseFlows('@h >*4')),
+    moves: moves('DRRDD'),
   },
 ];
 
@@ -412,6 +421,10 @@ export function mechanicsIn(level: Level): MechanicId[] {
   sources.delete(null);
   if (sources.size) found.add('lavaCut');
   if (tiles.some((t, i) => t === Tile.HoldSwitch && sources.has(groups[i]))) found.add('lavaBack');
+  // A stone where a press can let a stream back can be loaded and launched. A stream only held cut
+  // (lavalab-04) wants its stone on the switch instead.
+  const pressed = tiles.some((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy) && sources.has(groups[i]));
+  if (pressed && level.stones?.length) found.add('lavaLaunch');
   return [...found];
 }
 

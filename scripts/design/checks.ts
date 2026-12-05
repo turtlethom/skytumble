@@ -5,7 +5,7 @@ import { Flow, Lamp, formatFlows, formatLevel, parseFlows, parseLevel } from '..
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
-import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, lavaAt, lavaOf, lavaRuns, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
+import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, lavaOf, lavaRuns, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { closest, explore, padArrow } from './explore';
@@ -49,7 +49,7 @@ export function waterUses(level: Level, before: State, r: ReturnType<typeof play
  * What a move did with lava (2026-12-04): `pool cool` and `stream cool`, a nudged stone that became floor in
  * still lava or down a stream; `stone loaded`, one left lying on a cut stream's dry bed, and `launch`, lava
  * coming back under one; `cut` and `let back`, a source stopped or started; `on the bed`, the block resting on
- * a dry bed, and `lava waits`, resting there with the lava back all round it.
+ * a dry bed (lava let back onto it burns it, so it never rests on lava).
  */
 export function lavaUses(level: Level, before: State, r: ReturnType<typeof play>): string[] {
   if (!level.tiles.includes(Tile.Lava)) return [];
@@ -65,7 +65,7 @@ export function lavaUses(level: Level, before: State, r: ReturnType<typeof play>
     if (was !== is) uses.push(is ? 'let back' : 'cut');
   });
   const bed = r.outcome === 'fall' ? [] : blockCells(r.state.block).filter(([x, y]) => lava(x, y) && !r.state.lodged?.includes(y * w + x));
-  if (bed.length) uses.push(bed.some(([x, y]) => lavaAt(level, r.state, x, y)) ? 'lava waits' : 'on the bed');
+  if (bed.length) uses.push('on the bed');
   return uses;
 }
 

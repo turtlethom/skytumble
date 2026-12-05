@@ -37,16 +37,28 @@ E$$$$$$$$...
 ...G#$$$$$$E
 
 === lavalab-04
-par: 25
-name: Close Behind
+par: 22
+name: Dead Weight
 flow: <*7 @I <*7 @I
-switches: 1 1 0
-idea: The river is cut only while you hold a switch down. Step off and it's back at once, everywhere but under you: lying across the dry bed with lava all round, you can still roll out the far side. Cross over for the bridge switch, then do it again to come home.
-....###..
-....###S.
-G#0###O..
+switches: 1 0
+idea: The river is cut only while something rests on the switch, and stepping off onto its bed burns you. So the stone keeps it down: go round behind it and nudge it east along the bank twice, onto the switch (nudge it south and it cools in the river, too small to cross on). Then cross the dry bed lying, press the far switch for the bridge, and come back over the bed to the goal.
+...####..
+...####..
+G#0#BSO#.
 .$$$$$$$E
 .$$$$$$$E
-...O####.
-...####x.
 ...#####.
+...####x.
+
+=== lavalab-05
+par: 23
+name: Loaded
+flow: @H >*7
+switches: 0
+idea: The stream is the only way across, and the only stone sits on an islet you can reach over the dry bed alone. Cut the stream, push the stone onto the bed, then let the lava back: it carries the stone down to the crossing, where it cools. The same switch raises a wall at the crossing whenever the stream is cut, so you cross with it pouring.
+S###......
+##o#####..
+########..
+E$$$$$$$K.
+..B##..h..
+..###..G..

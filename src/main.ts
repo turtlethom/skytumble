@@ -544,7 +544,8 @@ class Game {
       // A fall beside a dark tile while its light is out rewinds to when the light went out.
       const keep = darkRewind(level, this.history[0]?.state ?? from, this.played());
       this.rewindTo = keep;
-      if (result.burned) await this.world.burn(result.state.block);
+      // An idle cube the lava came back onto goes as a lost cube does: no lava level splits yet (2026-12-04).
+      if (result.burned && !result.dropped) await this.world.burn(result.state.block);
       else if (result.dropped) await this.world.dropTwin();
       else await this.world.fall(level, result.state.block, result.broke);
       if (scene !== this.scene) return;

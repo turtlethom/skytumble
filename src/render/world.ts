@@ -1935,7 +1935,7 @@ export class World {
     this.clearSmoke();
     for (const v of this.lavas) {
       v.turn = (v.turn ?? 0) + 1;
-      v.on = this.lavaShows(v, state, true);
+      v.on = this.lavaShows(v, state);
       v.lava.visible = v.on;
       v.lava.position.y = 0;
     }
@@ -2101,18 +2101,14 @@ export class World {
     });
   }
 
-  /** Whether a lava tile's lava shows: its source runs, and the block or the idle cube isn't keeping it off. */
-  private lavaShows(v: LavaView, state: State, landed: boolean): boolean {
-    if (!this.level || !lavaRuns(v.group, state.bridges, this.level.bridgesOn)) return false;
-    // A block burning on lava that's already there doesn't push it away.
-    if (v.on && !landed) return true;
-    const on = blockCells(state.block).some(([x, y]) => x === v.x && y === v.y);
-    return !on && !(state.other?.x === v.x && state.other.y === v.y);
+  /** Whether a lava tile's lava shows: its source runs. Let back onto the block, it comes in round it, and the block burns. */
+  private lavaShows(v: LavaView, state: State): boolean {
+    return !!this.level && lavaRuns(v.group, state.bridges, this.level.bridgesOn);
   }
 
   /** Drain the streams this state has cut and fill the ones it lets run, all along their length at once. */
   private setLava(state: State): Promise<void> {
-    const changes = this.lavas.filter((v) => v.on !== this.lavaShows(v, state, false));
+    const changes = this.lavas.filter((v) => v.on !== this.lavaShows(v, state));
     if (changes.length === 0) return Promise.resolve();
     const from = new Map<LavaView, number>();
     for (const v of changes) {
