@@ -12,7 +12,7 @@ import { parseColors, parsePaint } from '../../src/levels/format';
  *   !paint red     the block's paint at the start (a color, or two words: bottom then top)
  *   !gates red purple  gate colors in reading order
  *   !lamps 6 held/1    light switches in reading order (a timer or `held`, then `/color`)
- *   !flow > > v o >H   each water tile's flow in reading order (`o` an eddy, `>H` a sluice gate)
+ *   !flow > > v o >H   each water tile's flow in reading order (`o` an eddy, `>H` a sluice gate; lava too, `@`, `@H`, `@h` its sources)
  */
 export function parseBlock(lines: string[]): { rows: string[]; switches: number[]; on: number[]; shape: number; paint?: [Paint, Paint]; gates?: number[]; lamps?: Lamp[]; flows?: Flow[] } {
   const opt = (k: string) =>

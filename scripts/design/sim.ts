@@ -2,10 +2,11 @@
 //   Moves are letters (`RRDL`, spaces allowed). With a design file holding several blocks, name the one
 //   to use (default: the first). Prints each move's result and the board at the end, with the block
 //   drawn as @ (standing) or = (lying), switched-off bridges as ',', walls in capitals when
-//   raised, stones as B where they stand now, and fallen hedges (their own tile and any gap they bridged) as '_'. SHOW=1 draws the board after
+//   raised, stones as B where they stand now, and fallen hedges (their own tile and any gap they bridged) and a cut
+//   lava stream's dry bed as '_'. SHOW=1 draws the board after
 //   every move. Stops at the first fall or win. Use it to check a route you have in mind, or to replay
 //   a playtester's moves.
-import { blockCells, hedgeFell, initialState, isBridge, isBridged, isSolid, isWall, layerView, play, stoneAt, tileAt, wallUp } from '../../src/game/rules';
+import { blockCells, hedgeFell, initialState, isBridge, isBridged, isSolid, isWall, lavaAt, layerView, play, stoneAt, tileAt, wallUp } from '../../src/game/rules';
 import { Level, State, Tile } from '../../src/game/types';
 import { describeMotions, loadDesigns, paintText, parseMoves, stoneText } from './lib';
 
@@ -36,6 +37,8 @@ function board(rows: string[], full: Level, s: State): string {
           if (c === 'B') return '#';
           if (layer === 0 && s.lodged?.includes(y * full.width + x)) return 'L';
           const t = tileAt(level, x, y);
+          // A cut stream's dry bed.
+          if (t === Tile.Lava && !lavaAt(level, s, x, y)) return '_';
           const g = level.groups[y * level.width + x];
           if (isBridge(t) && !isSolid(level, x, y, s.bridges)) return ',';
           if (isWall(t)) return wallUp(t, g, s.bridges, level.bridgesOn) ? c.toUpperCase() : c.toLowerCase();

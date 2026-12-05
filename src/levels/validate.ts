@@ -1,4 +1,4 @@
-import { blockCells, blockLength, findGoal, initialState, isRing, isSolid, isWall, layerView, play, ringLocked, tileAt } from '../game/rules';
+import { blockCells, blockLength, findGoal, initialState, isRing, isSolid, isWall, lavaOf, layerView, play, ringLocked, tileAt } from '../game/rules';
 import { solve } from '../game/solver';
 import { lampOf } from '../game/ascii';
 import { Level, Move, State, Tile } from '../game/types';
@@ -240,7 +240,7 @@ function mixesWalls(level: Level): boolean {
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
 // Held switches since cay-11 (2026-11-29): a stone resting on one holds it, as the block does.
-const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring]);
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring, Tile.Lava, Tile.Vent]);
 /** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
 // Shapes joined 2026-11-29 (batch 3): a cube and a standing tall block ride like the standing block; a
 // lying tall block rides only wholly on flowing water. Stones still meet only the normal block.
@@ -310,6 +310,42 @@ export function waterErrors(level: Level): string[] {
   });
   return errors;
 }
+/** The tiles lava shares a level with so far: the basics, stones, walls, held switches and pads (splitters, shapes, belts and tubes come with the world's batches). */
+const LAVA_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Pad, Tile.Lava, Tile.Vent]);
+
+/** Lava's checks (2026-12-04): one floor, its settled partners only, and every stream from one source, never meeting another or itself. */
+export function lavaErrors(level: Level): string[] {
+  const lava = (t: Tile) => t === Tile.Lava || t === Tile.Vent;
+  if (!level.tiles.some(lava) && !level.ceiling?.tiles.some(lava)) return [];
+  const errors: string[] = [];
+  if (level.ceiling) errors.push('lava stays on one floor');
+  if (level.startShape) errors.push('lava only meets the normal block so far');
+  if (level.tiles.some((t) => !LAVA_TILES.has(t))) errors.push('lava only mixes with the basics, stones, walls, held switches and pads, until its other meetings are settled');
+  const w = level.width;
+  const deltas = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  const flow = (i: number) => (lava(level.tiles[i]) ? lavaOf(level.groups[i]).dir : 4);
+  const feeders = (i: number) => {
+    const [x, y] = [i % w, Math.floor(i / w)];
+    return deltas.flatMap(([dx, dy], d) => {
+      const [fx, fy] = [x - dx, y - dy];
+      const j = fy * w + fx;
+      return fx >= 0 && fy >= 0 && fx < w && fy < level.height && flow(j) === d ? [j] : [];
+    });
+  };
+  level.tiles.forEach((t, i) => {
+    const at = `${i % w},${Math.floor(i / w)}`;
+    if (t === Tile.Vent && flow(i) === 4) errors.push(`the lava source at ${at} pours into no stream: put a stream ($) flowing away from it beside it`);
+    if (t !== Tile.Lava || flow(i) === 4) return;
+    const fed = feeders(i);
+    if (fed.length > 1) errors.push(`two lava streams meet at ${at}: every stream has one source, so a switch works the whole of it`);
+    // Up the stream to its source; a loop never gets there.
+    let up = i;
+    for (let k = 0; k <= level.tiles.length && level.tiles[up] === Tile.Lava; k++) up = feeders(up)[0] ?? -1;
+    if (up < 0 || level.tiles[up] !== Tile.Vent) errors.push(`the lava stream at ${at} comes from no source: put a source (E) just upstream of its first tile`);
+  });
+  return errors;
+}
+
 /** At most this many stones: each is a decision, and every stone's cell is in the solver's key. */
 export const MAX_STONES = 3;
 
@@ -322,7 +358,7 @@ export function stoneErrors(level: Level): string[] {
   if (level.startShape) errors.push('stones only meet the normal block, until shapes with stones are settled');
   // Walls, moving or not (Coral Cay, 2026-11-27): a raised wall stops a stone like anything standing, and
   // a wall that comes up under a resting stone waits until the stone is nudged off, as under the block.
-  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown)) errors.push('stones only mix with the basics (floor, switches, bridges), held switches, walls, water, sluices, pads and splitters, until their other meetings are settled');
+  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown)) errors.push('stones only mix with the basics (floor, switches, bridges), held switches, walls, water, lava, sluices, pads and splitters, until their other meetings are settled');
   return errors;
 }
 
@@ -351,7 +387,7 @@ export function lightErrors(level: Level): string[] {
 }
 
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
-  const errors: string[] = [...lightErrors(h.level), ...stoneErrors(h.level), ...waterErrors(h.level)];
+  const errors: string[] = [...lightErrors(h.level), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');

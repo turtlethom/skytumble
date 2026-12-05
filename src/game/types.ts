@@ -79,6 +79,17 @@ export enum Tile {
    * is held against it like a raised wall, and never stands on it.
    */
   Arch = 30,
+  /**
+   * Lava (Lava Lab, 2026-12-04): any part of the block touching it burns, which counts as a fall. Group =
+   * the way it flows + 5 × its source's setting (`lavaOf`), or 4 for a still pool. A stream carries stones,
+   * and a stone cools into floor where the lava stops it. While its source is cut the bed is dry, safe floor.
+   */
+  Lava = 31,
+  /**
+   * A lava source (group as for lava: the way it pours + 5 × its setting): the solid vent a stream pours
+   * out of. A press of its color cuts the whole stream or lets it run again.
+   */
+  Vent = 32,
 }
 
 /**
@@ -155,7 +166,7 @@ export interface State {
    * alike, so the order is fixed. A lost stone is gone from the list. Absent in levels without stones.
    */
   stones?: number[];
-  /** Water cells where a carried stone lodged and is floor now, ascending. Absent until one lodges. */
+  /** Water cells where a carried stone lodged, and lava cells where one cooled: floor now, ascending. Absent until one does. */
   lodged?: number[];
 }
 

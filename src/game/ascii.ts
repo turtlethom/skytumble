@@ -46,6 +46,10 @@ const MAX_HEDGES = 9;
  *   Y  spring: the stone block a current pours out of, beside the current's first tile; solid like a wall
  *   _  water: its flow from `flows` in reading order (`>` `v` `<` `^`, `o` an eddy, or an arrow and a
  *      wall letter like `>H` for a sluice gate of that wall's color and starting state)
+ *   z  still lava: burns the block; a stone that reaches it cools into floor there
+ *   $  a lava stream: its flow from `flows` in reading order, as for water (never an eddy)
+ *   E  lava source, solid, beside its stream's first tile. It has an entry in `flows` too: `@` always
+ *      pours, `@H` starts pouring and `@h` starts cut, both worked by that wall letter's color
  *   , ; ' "  dark floor in light color 0 / 1 / 2 / 3: unseen until lit, floor to the rules
  *   *  light switch: color and timer from `lamps` in reading order (`6` lights color 0 for six
  *      moves after a press, `held/1` lights color 1 while anything rests on it)
@@ -99,6 +103,7 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           const f = flows[flowIndex] ?? (flows[flows.length - 1]?.rest ? flows[flows.length - 1] : undefined);
           if (!f?.rest) flowIndex++;
           if (!f) throw new Error(`the water at ${x},${y} has no flow: add one to the flow line (reading order)`);
+          if (f.vent) throw new Error(`the flow line gives the water at ${x},${y} a lava source's entry`);
           if (f.sluice) {
             tile = f.sluice.up ? Tile.SluiceUp : Tile.SluiceDown;
             group = f.sluice.color + 4 * f.dir;
@@ -109,6 +114,25 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
             tile = Tile.Water;
             group = f.dir;
           }
+        }
+        else if (c === 'z') {
+          tile = Tile.Lava;
+          group = 4;
+        } else if (c === '$' || c === 'E') {
+          const last = flows[flows.length - 1];
+          const f = flows[flowIndex] ?? (last?.rest ? last : undefined);
+          if (!f) throw new Error(`the lava ${c === 'E' ? 'source' : 'stream'} at ${x},${y} has no entry in the flow line (reading order)`);
+          if (c === 'E') {
+            // `>*` fills the rest with that flow; a source past it always pours.
+            if (!f.vent && !f.rest) throw new Error(`the lava source at ${x},${y} needs an entry like @, @H or @h in the flow line`);
+            tile = Tile.Vent;
+            group = 5 * (f.vent?.setting ?? 0);
+          } else {
+            if (f.vent || f.sluice || f.arch || f.dir > 3) throw new Error(`the lava stream at ${x},${y} needs an arrow in the flow line (still lava is z)`);
+            tile = Tile.Lava;
+            group = f.dir;
+          }
+          if (!f.rest) flowIndex++;
         }
         else if (c === '+') tile = Tile.Flip;
         else if (c === '=' || c === '|') {
@@ -177,7 +201,8 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
 
   const { tiles, groups } = grid(groundRows, true);
   const ceiling = ceilingRows ? grid(ceilingRows, false) : undefined;
-  if (flowIndex < flows.filter((f) => !f.rest).length) throw new Error(`the flow line has ${flows.length} entries for ${flowIndex} water tiles`);
+  if (flowIndex < flows.filter((f) => !f.rest).length) throw new Error(`the flow line has ${flows.length} entries for ${flowIndex} water or lava tiles`);
+  settleVents(width, height, tiles, groups);
   // A spring pours into the neighbor whose flow leads away from it (the first in DIRS order), once flows are known.
   for (const [layerTiles, layerGroups] of [[tiles, groups], ...(ceiling ? [[ceiling.tiles, ceiling.groups]] : [])] as [Tile[], number[]][]) {
     layerTiles.forEach((t, i) => {
@@ -208,6 +233,30 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
     ...(stones.length ? { stones } : {}),
     ...(startShape !== 2 ? { startShape: startShape as 1 | 3 } : {}),
   };
+}
+
+/**
+ * Each lava source pours into the neighbor whose flow leads away from it, and every tile downstream takes
+ * the source's setting, so a tile alone says whether it runs. A source that pours nowhere gets flow 4
+ * (validation reports it, and streams that meet).
+ */
+function settleVents(width: number, height: number, tiles: Tile[], groups: number[]): void {
+  const next = (i: number, d: number): number => {
+    const [x, y] = [(i % width) + [0, 0, -1, 1][d], Math.floor(i / width) + [-1, 1, 0, 0][d]];
+    return x >= 0 && y >= 0 && x < width && y < height ? y * width + x : -1;
+  };
+  const stream = (i: number) => i >= 0 && tiles[i] === Tile.Lava && groups[i] % 5 !== 4;
+  tiles.forEach((t, v) => {
+    if (t !== Tile.Vent) return;
+    const setting = Math.floor(groups[v] / 5);
+    const d = DIRS.findIndex((_, k) => stream(next(v, k)) && groups[next(v, k)] % 5 === k);
+    groups[v] = (d < 0 ? 4 : d) + 5 * setting;
+    const seen = new Set<number>();
+    for (let i = d < 0 ? -1 : next(v, d); stream(i) && !seen.has(i); i = next(i, groups[i] % 5)) {
+      seen.add(i);
+      groups[i] = (groups[i] % 5) + 5 * setting;
+    }
+  });
 }
 
 /** Shape switch characters by the block length they set, and marked goals by the length they take. */
@@ -249,6 +298,8 @@ export interface Flow {
   sluice?: { color: number; up: boolean };
   /** `>-`: a low arch over the current. */
   arch?: boolean;
+  /** `@`, `@H`, `@h`: a lava source. Setting 0 always pours, 1-4 start pouring in color 0-3, 5-8 start cut. */
+  vent?: { setting: number };
   /** `v*`: this flow for every water tile left. */
   rest?: boolean;
 }
@@ -271,6 +322,11 @@ export function parseFlows(text: string): Flow[] {
 
 function parseFlow(w: string): Flow {
   if (w === 'o') return { dir: 4 };
+  if (w[0] === '@') {
+    const [up, down] = [WALLS_UP.indexOf(w.slice(1)), WALLS_DOWN.indexOf(w.slice(1))];
+    if (w.length > 2 || (w.length === 2 && up < 0 && down < 0)) throw new Error(`expected a lava source like @, @H (starts pouring) or @h (starts cut), got '${w}'`);
+    return { dir: 4, vent: { setting: w.length === 1 ? 0 : up >= 0 ? 1 + up : 5 + down } };
+  }
   const dir = FLOW_ARROWS.indexOf(w[0]);
   const wall = w.slice(1);
   if (dir >= 0 && wall === '-') return { dir, arch: true };
@@ -282,13 +338,15 @@ function parseFlow(w: string): Flow {
   return { dir, sluice: { color: (up ? WALLS_UP : WALLS_DOWN).indexOf(wall), up } };
 }
 
-/** The `flow:` line for a level's water, in reading order (ground, then ceiling). */
+/** The `flow:` line for a level's water or lava, in reading order (ground, then ceiling). */
 export function formatFlows(level: Level): string {
   const out: string[] = [];
   for (const l of [level, ...(level.ceiling ? [level.ceiling] : [])]) {
     l.tiles.forEach((t, i) => {
       const g = l.groups[i];
       if (t === Tile.Water) out.push(g === 4 ? 'o' : FLOW_ARROWS[g]);
+      else if (t === Tile.Lava && g % 5 !== 4) out.push(FLOW_ARROWS[g % 5]);
+      else if (t === Tile.Vent) out.push('@' + ['', ...WALLS_UP, ...WALLS_DOWN][Math.floor(g / 5)]);
       else if (t === Tile.Arch) out.push(FLOW_ARROWS[g] + '-');
       else if (t === Tile.SluiceUp || t === Tile.SluiceDown) out.push(FLOW_ARROWS[g >> 2] + (t === Tile.SluiceUp ? WALLS_UP : WALLS_DOWN)[g & 3]);
     });
@@ -328,6 +386,8 @@ const CHARS: Record<Tile, string> = {
   [Tile.SluiceUp]: '_',
   [Tile.SluiceDown]: '_',
   [Tile.Spring]: 'Y',
+  [Tile.Lava]: '$',
+  [Tile.Vent]: 'E',
 };
 
 export function formatLevel(level: Level): string {
@@ -351,6 +411,7 @@ export function formatLevel(level: Level): string {
         else if (t === Tile.Flip && l.groups[i] >= 0) row += RINGS_OPEN[l.groups[i]];
         else if (t === Tile.Conveyor) row += CONVEYOR_CHARS[DIRS[l.groups[i]]];
         else if (t === Tile.Pad) row += PAD_CHARS[DIRS[l.groups[i]]];
+        else if (t === Tile.Lava && l.groups[i] === 4) row += 'z';
         else if (t === Tile.Splitter) row += SPLITTER_CHARS[DIRS[l.groups[i]]];
         else if (t === Tile.Tray) row += TRAY_CHARS[l.groups[i] - 1];
         else if (t === Tile.Dark) row += DARK_CHARS[l.groups[i]];

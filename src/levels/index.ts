@@ -21,6 +21,7 @@ import paintlab from './paintlab.txt?raw';
 import chasmlab from './chasmlab.txt?raw';
 import tidelab from './tidelab.txt?raw';
 import cay from './cay.txt?raw';
+import lavalab from './lavalab.txt?raw';
 
 /** Every chapter: the Tutorial, then the campaign in play order, then the labs. Add a chapter by adding its .txt file here. */
 export const CHAPTERS: Chapter[] = [
@@ -60,10 +61,13 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('paintlab', paintlab),
   // Dark tiles, lights and held switches, for the Chasm's lab playtest (world 7).
   parseChapter('chasmlab', chasmlab),
+  // Pushable stones and water, for world 8's lab playtests.
   parseChapter('tidelab', tidelab),
+  // Lava, streams a switch cuts and stones that cool in them, for world 9's lab playtest.
+  parseChapter('lavalab', lavalab),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;

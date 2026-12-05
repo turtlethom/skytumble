@@ -9,7 +9,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones';
 
 export interface Mechanic {
   id: MechanicId;
@@ -18,7 +18,7 @@ export interface Mechanic {
   /** Always shown; the others open once a level using them has been reached. */
   basic: boolean;
   level: Level;
-  /** Rolls, and `swap` (Tab) between split cubes. */
+  /** Rolls, and `swap` (Tab) between split cubes. A roll that burns the block is shown, then taken back. */
   moves: Move[];
 }
 
@@ -319,6 +319,25 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['Y_____==##G', '...#.......', '...#.......', '...S.......'], [], 0, 2, [], [], parseFlows('>*5')),
     moves: moves('UULR'),
   },
+  {
+    id: 'lava',
+    name: 'Lava',
+    text: 'Lava burns the block if any part of it touches, even half of it lying down. Burning counts as a fall: [Z] takes the move back. Along the edge of a pool, mind which way the block will tip.',
+    basic: false,
+    // Down too soon: half of the block lands on lava and it burns. The move is taken back, and a roll further
+    // along both halves land on floor.
+    level: parseLevel(['S#####z', 'zz####G', 'zzzz##z']),
+    moves: moves('RDRRDR'),
+  },
+  {
+    id: 'lavaStones',
+    name: 'Stones in lava',
+    text: 'A stone pushed into lava cools into floor, safe to stand on. In a still pool it cools right where you push it. A stream carries it along first, until a wall or anything else solid stops it; the lava runs on past it. Wait for it to settle: until then the lava still burns. Carried off the edge, it\'s gone.',
+    basic: false,
+    // Carried down the stream to the low wall, where it cools into the crossing; the second cools in the pool.
+    level: parseLevel(['S######...', '###B###...', 'E$$$$$$K..', '......#...', '......#BzG'], [], 0, 2, [], [], parseFlows('@ >*6')),
+    moves: moves('RRDRDRDDRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -367,6 +386,9 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (shaped && found.has('water')) found.add('shapesWater');
   if (found.has('water') && tiles.includes(Tile.Conveyor)) found.add('beltsWater');
   if (found.has('water') && tiles.includes(Tile.Door)) found.add('tubesWater');
+  // Lava Lab.
+  if (tiles.includes(Tile.Lava)) found.add('lava');
+  if (found.has('lava') && level.stones?.length) found.add('lavaStones');
   return [...found];
 }
 

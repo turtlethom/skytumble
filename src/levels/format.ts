@@ -20,7 +20,9 @@ import { Level, PAINT_NAMES, Paint } from '../game/types';
  *   lamps: 6 held/1               optional: light switches in reading order, a timer or `held`, then
  *                                 `/color` (0-3, default 0); the default lamp is `6`
  *   flow: > > v o >H <*3          optional: each water tile's flow in reading order (`o` an eddy,
- *                                 an arrow and a wall letter a sluice gate, `*3` repeats)
+ *                                 an arrow and a wall letter a sluice gate, `*3` repeats). Lava streams
+ *                                 and sources share the line: `@` always pours, `@H` / `@h` starts
+ *                                 pouring / cut and answers that wall letter's color
  *   S~~~~#G                       grid rows, in the format of game/ascii.ts
  *
  * Grid rows never contain ':', so any "key: value" line is a field.

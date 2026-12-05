@@ -2528,3 +2528,20 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ```
  1- 4  ↑ ↑≈ ←≈ →✔
 ```
+
+## `lavalab-01` Hot Coals
+
+```
+ 1- 5  → ↓ → → ↓
+ 6-10  ← ↑ ← ↓ →
+11-13  → → →✔
+```
+
+## `lavalab-02` Cooling Off
+
+```
+ 1- 5  → → ↓◼ → ↓
+ 6-10  → ↓ ↓ ← ↓
+11-15  → →◼ ↑ → ↓
+16-17  → →✔
+```

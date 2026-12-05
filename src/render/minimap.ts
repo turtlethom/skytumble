@@ -1,5 +1,5 @@
 // A flat SVG drawing of a level's grid: the level index cards and the campaign map's preview.
-import { bridgeOut, isBridge, isWall, wallUp } from '../game/rules';
+import { bridgeOut, isBridge, isWall, lavaOf, lavaRuns, wallUp } from '../game/rules';
 import { DIRS, Level, Tile } from '../game/types';
 import { CONVEYOR_COLORS, cssColor } from './palette';
 
@@ -28,6 +28,8 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.SluiceDown]: '#3fb8c9',
   [Tile.Spring]: '#8a8478',
   [Tile.Arch]: '#3fb8c9',
+  [Tile.Lava]: '#e8521a',
+  [Tile.Vent]: '#4b4144',
 };
 export const PAD_ARROW = '#2fa8e8';
 /** Arrow glyph rotation per DIRS entry (up, down, left, right), for a "→" drawn pointing right. */
@@ -71,7 +73,10 @@ export function miniMap(level: Level): string {
         parts.push(`<rect x="${px + 1}" y="${py + 1}" width="${CELL - 2}" height="${CELL - 2}" rx="2" fill="#2b2838" stroke="${GROUP_COLORS[g % 4]}" stroke-dasharray="2 1.5"/>`);
         continue;
       }
-      parts.push(`<rect x="${px + 0.5}" y="${py + 0.5}" width="${CELL - 1}" height="${CELL - 1}" rx="2" fill="${FILL[t]}"/>`);
+      if (t === Tile.Lava && !lavaRuns(g, level.bridgesOn, level.bridgesOn)) {
+        // A stream that starts cut: its dry bed, outlined in lava.
+        parts.push(`<rect x="${px + 1}" y="${py + 1}" width="${CELL - 2}" height="${CELL - 2}" rx="2" fill="#3a3335" stroke="${FILL[t]}" stroke-dasharray="2 1.5"/>`);
+      } else parts.push(`<rect x="${px + 0.5}" y="${py + 0.5}" width="${CELL - 1}" height="${CELL - 1}" rx="2" fill="${FILL[t]}"/>`);
       const cx = px + CELL / 2;
       const cy = py + CELL / 2;
       if (t === Tile.Goal) {
@@ -108,6 +113,11 @@ export function miniMap(level: Level): string {
         parts.push(`<rect x="${cx - 1.5}" y="${py}" width="3" height="${CELL}" fill="#8d877d" transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`);
       } else if (t === Tile.Water) {
         parts.push(`<circle cx="${cx}" cy="${cy}" r="3.5" stroke="#eafcff" stroke-width="1.2" fill="none"/>`);
+      } else if (t === Tile.Lava || t === Tile.Vent) {
+        // Streams point the way they flow; a source has its lava in a ring of its switch's color.
+        const { dir, color } = lavaOf(g);
+        if (t === Tile.Vent) parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="${FILL[Tile.Lava]}" stroke="${color === null ? '#8a8478' : GROUP_COLORS[color]}" stroke-width="2"/>`);
+        else if (dir !== 4) parts.push(`<path d="M${cx - 2} ${cy - 3}L${cx + 2} ${cy}L${cx - 2} ${cy + 3}" stroke="#ffe27a" stroke-width="1.4" fill="none" transform="rotate(${ARROW_DEG[dir]} ${cx} ${cy})"/>`);
       } else if (t === Tile.Conveyor) {
         parts.push(
           `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +

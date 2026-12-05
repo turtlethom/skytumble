@@ -80,6 +80,26 @@ export interface StepResult {
   };
   /** Stones that fell when a bridge under them went in, and are gone. */
   sank?: { x: number; y: number }[];
+  /** The block touched lava at these cells and burned, which is a fall. */
+  burned?: { x: number; y: number }[];
+  /**
+   * Lava that came back carried off stones lying on its bed, in rounds: the stones of a round ride together,
+   * with the colors set like `bridges`, and what they press (also in `pressed`) can start the next round.
+   */
+  pours?: Pour[];
+}
+
+export interface Pour {
+  bridges: number;
+  stones: CarriedStone[];
+  pressed: { x: number; y: number }[];
+}
+
+/** A stone's ride: the tiles it passes from where it lay; `lost` over an edge, `lodged` if it ended as floor. */
+export interface CarriedStone {
+  path: { x: number; y: number }[];
+  lost: boolean;
+  lodged: boolean;
 }
 
 export interface Held {
@@ -287,6 +307,130 @@ export function isEddy(level: Level, state: State, x: number, y: number): boolea
   return tileAt(level, x, y) === Tile.Water && groupAt(level, x, y) === 4 && !state.lodged?.includes(y * level.width + x);
 }
 
+/** A lava tile's or source's group: the way it flows (4 still), and the color that works its source, if any. */
+export function lavaOf(group: number): { dir: number; color: number | null; startsOn: boolean } {
+  const setting = Math.floor(group / 5);
+  return { dir: group % 5, color: setting === 0 ? null : (setting - 1) % 4, startsOn: setting <= 4 };
+}
+
+/** Whether lava with this group runs while the colors are set like `bridges`: still lava and plain sources always do. */
+export function lavaRuns(group: number, bridges: number, startBridges: number): boolean {
+  const { color, startsOn } = lavaOf(group);
+  return color === null || startsOn !== ((((bridges ^ startBridges) >> color) & 1) === 1);
+}
+
+/**
+ * Whether there's lava at a cell (2026-12-04): its source runs and no stone has cooled there. Lava coming
+ * back waits on the tiles the block and the idle cube rest on, and fills them as they leave; that needs no
+ * state of its own, since nothing ever comes to rest on running lava.
+ */
+export function lavaAt(level: Level, state: State, x: number, y: number): boolean {
+  if (tileAt(level, x, y) !== Tile.Lava) return false;
+  return lavaRuns(groupAt(level, x, y), state.bridges, level.bridgesOn) && !state.lodged?.includes(y * level.width + x);
+}
+
+/** The cells where a block arriving at `to` touches lava. A tile it was already on (`from`) is dry under it. */
+function burns(level: Level, state: State, from: Block, to: Block): { x: number; y: number }[] {
+  const on = blockCells(from);
+  return blockCells(to)
+    .filter(([x, y]) => lavaAt(level, state, x, y) && !on.some(([fx, fy]) => fx === x && fy === y))
+    .map(([x, y]) => ({ x, y }));
+}
+
+/** Which way a stone at a cell is carried, by water or lava, or null if it lies still. */
+function carryAt(level: Level, state: State, x: number, y: number): number | null {
+  const water = flowAt(level, state, x, y);
+  if (water !== null) return water;
+  if (!lavaAt(level, state, x, y)) return null;
+  const { dir } = lavaOf(groupAt(level, x, y));
+  return dir === 4 ? null : dir;
+}
+
+/**
+ * A stone on a current or a lava stream rides until it's off it, over an edge (lost), or against something
+ * standing (the block too), the goal or nothing that flows: there it lodges in the water, or cools in the
+ * lava, as floor. An eddy and still lava take it as well. `state.stones` leaves this stone out.
+ */
+function rideStone(level: Level, state: State, b: Block, from: { x: number; y: number }): CarriedStone {
+  const path = [from];
+  const hedges = state.hedges ?? 0;
+  let { x, y } = from;
+  const blocks = (nx: number, ny: number) =>
+    standsUp(level, nx, ny, state) || tileAt(level, nx, ny) === Tile.Goal || blockCells(b).some(([bx, by]) => bx === nx && by === ny);
+  if (!isSolid(level, x, y, state.bridges, hedges)) return { path, lost: true, lodged: false };
+  for (let i = 0; i < level.width * level.height * 2; i++) {
+    const f = carryAt(level, state, x, y);
+    if (f === null) break;
+    const d = DIR_DELTA[DIRS[f]];
+    if (blocks(x + d.dx, y + d.dy)) return { path, lost: false, lodged: true };
+    x += d.dx;
+    y += d.dy;
+    path.push({ x, y });
+    if (!isSolid(level, x, y, state.bridges, hedges)) return { path, lost: true, lodged: false };
+  }
+  return { path, lost: false, lodged: isEddy(level, state, x, y) || lavaAt(level, state, x, y) };
+}
+
+/** What lava can move: the colors, the loose stones and those cooled in it, in the middle of a move. */
+interface Loose {
+  bridges: number;
+  stones?: number[];
+  lodged?: number[];
+}
+
+/**
+ * Lava that has come back carries off every stone on its bed at once (the user took Claude's pick,
+ * 2026-12-03): the furthest downstream goes first, so none runs into one that's leaving too. Their presses
+ * count once they've all arrived. Null if no stone lies on running lava.
+ */
+function pourRound(level: Level, state: State, b: Block, other: { x: number; y: number } | undefined, loose: Loose): { next: Loose; pour: Pour } | null {
+  const w = level.width;
+  const { other: _idle, stones: _s, lodged: _l, ...rest } = state;
+  let stones = [...(loose.stones ?? [])];
+  let lodged = [...(loose.lodged ?? [])];
+  const now = (without: number): State => ({ ...rest, ...(other ? { other } : {}), bridges: loose.bridges, stones: stones.filter((i) => i !== without), lodged });
+  let afloat = stones.filter((i) => lavaAt(level, now(i), i % w, Math.floor(i / w)));
+  if (!afloat.length) return null;
+  const pour: Pour = { bridges: loose.bridges, stones: [], pressed: [] };
+  const arrived: number[] = [];
+  while (afloat.length) {
+    /** Whether another stone still to ride lies downstream of this one. */
+    const behind = (i: number) => {
+      let [x, y] = [i % w, Math.floor(i / w)];
+      for (let k = 0; k < w * level.height; k++) {
+        const f = carryAt(level, now(i), x, y);
+        if (f === null) return false;
+        x += DIR_DELTA[DIRS[f]].dx;
+        y += DIR_DELTA[DIRS[f]].dy;
+        if (inGrid(level, x, y) && afloat.includes(y * w + x)) return true;
+      }
+      return false;
+    };
+    const i = afloat.find((s) => !behind(s)) ?? afloat[0];
+    afloat = afloat.filter((s) => s !== i);
+    const ride = rideStone(level, now(i), b, { x: i % w, y: Math.floor(i / w) });
+    const end = ride.path[ride.path.length - 1];
+    const at = end.y * w + end.x;
+    stones = stones.filter((s) => s !== i);
+    if (ride.lodged) lodged = [...lodged, at].sort((p, q) => p - q);
+    else if (!ride.lost) {
+      stones = [...stones, at].sort((p, q) => p - q);
+      arrived.push(at);
+    }
+    pour.stones.push(ride);
+  }
+  let bridges = loose.bridges;
+  for (const at of arrived) {
+    if (level.tiles[at] !== Tile.SoftSwitch && level.tiles[at] !== Tile.HeavySwitch) continue;
+    bridges ^= 1 << level.groups[at];
+    pour.pressed.push({ x: at % w, y: Math.floor(at / w) });
+  }
+  return { next: { bridges, stones, ...(lodged.length ? { lodged } : {}) }, pour };
+}
+
+/** How many rounds of stones pressing switches that move more lava one move plays out: a guard, never met in play. */
+const MAX_POURS = 8;
+
 /**
  * Which way the water carries the block, or null if it isn't wholly on flowing water. A lying block whose
  * halves point different ways (a bend) follows its downstream half, the one the other points at; halves
@@ -386,7 +530,7 @@ function standsUp(level: Level, x: number, y: number, state: State): boolean {
   const t = tileAt(level, x, y);
   if (isWall(t)) return wallUp(t, groupAt(level, x, y), state.bridges, level.bridgesOn);
   if (isSluice(t)) return sluiceUp(t, groupAt(level, x, y), state.bridges, level.bridgesOn);
-  if (t === Tile.Spring) return true;
+  if (t === Tile.Spring || t === Tile.Vent) return true;
   return t === Tile.Hedge && !hedgeFell(groupAt(level, x, y), state.hedges ?? 0);
 }
 
@@ -780,14 +924,17 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   let paint = start;
   const other = state.other;
   const motions: Motion[] = [];
+  // Any part on lava burns, wherever a roll, a push or a flight puts it down.
+  let burned = burns(view, state, state.block, rolled);
   const moveTo = (kind: Motion['kind'], d: Dir, to: Block) => {
     if (to.x === block.x && to.y === block.y) return;
     motions.push({ kind, dir: d, from: block, to });
+    burned = burns(view, state, block, to);
     block = to;
   };
   // Hedges stay absent until one falls, so a level without any compares as it always has; lodged stones too.
   const hedges = state.hedges ? { hedges: state.hedges } : {};
-  const lodged = state.lodged ? { lodged: state.lodged } : {};
+  let lodged: { lodged?: number[] } = state.lodged ? { lodged: state.lodged } : {};
   const idle = other ? { other, ...(state.otherPaint ? { otherPaint: state.otherPaint } : {}) } : {};
   const fell = (bridges: number, extra: Partial<StepResult> = {}): StepResult => ({
     state: { block, bridges, layer, ...hedges, ...idle, ...painted(paint), ...(state.stones ? { stones: state.stones } : {}), ...lodged },
@@ -797,6 +944,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     toggled: state.bridges ^ bridges,
     pressed: [],
     ...(held.length ? { held } : {}),
+    ...(burned.length ? { burned } : {}),
     ...extra,
   });
 
@@ -806,7 +954,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     moveTo('slide', d, to);
     if (hit) held.push({ ...hit, dir: d, belt: false, after: motions.length });
   };
-  const still = () => supported(view, block, state.bridges, state.hedges ?? 0);
+  const still = () => !burned.length && supported(view, block, state.bridges, state.hedges ?? 0);
   if (still()) slideOn(dir);
   // Then belts, pads and flip tiles act wherever the block rests, until none does. At most one
   // belt push per move, and each pad or flip tile fires at most once, so every move ends.
@@ -946,7 +1094,8 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     const { dx, dy } = DIR_DELTA[DIRS[groupAt(view, block.x, block.y)]];
     const [sx, sy] = [block.x + dx, block.y + dy];
     const after = { ...state, bridges };
-    if (isSolid(view, sx, sy, bridges, state.hedges ?? 0) && !standsUp(view, sx, sy, after)) {
+    // Toward lava it won't split either, as toward a gap.
+    if (isSolid(view, sx, sy, bridges, state.hedges ?? 0) && !standsUp(view, sx, sy, after) && !lavaAt(view, after, sx, sy)) {
       split = { x: sx, y: sy };
       waiting = { x: block.x, y: block.y };
       block = withLength({ ...block, x: sx, y: sy }, 1);
@@ -1014,15 +1163,25 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   // bridge under the block or the idle cube. A gate this lowers lets an idle cube held behind it ride on,
   // in the same move, as a pressed one does (2026-12-02, for Lock Keeper: it used to wait a move); where
   // that ride ends can hold or let go another, so this goes round until nothing changes.
-  for (let i = 0; i < 4; i++) {
+  // Lava the move lets back in carries off the stones on its bed, which can press and hold switches too.
+  const pours: Pour[] = [];
+  for (let i = 0; i < MAX_POURS; i++) {
     const holding = applyHolds(level, layer, block, waiting, bridges, stones);
-    if (holding === bridges) break;
+    const poured = pourRound(view, state, block, waiting, { bridges: holding, stones, ...lodged });
+    if (holding === bridges && !poured) break;
     bridges = holding;
+    if (poured) {
+      pours.push(poured.pour);
+      pressed.push(...poured.pour.pressed);
+      ({ bridges, stones } = poured.next);
+      lodged = poured.next.lodged ? { lodged: poured.next.lodged } : {};
+    }
     const after = settleStones(view, stones, bridges, state.hedges ?? 0);
     stones = after.stones;
     sank = [...sank, ...after.sank];
-    if (!supported(view, block, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed };
-    if (waiting && !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, dropped: { ...waiting } };
+    const late = pours.length ? { pours } : {};
+    if (!supported(view, block, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, ...late };
+    if (waiting && !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, ...late, dropped: { ...waiting } };
     if (rideIdle()) return idleLost();
   }
   const pair: { other?: { x: number; y: number }; otherPaint?: Paint } = waiting ? { other: waiting, ...(waitingPaint ? { otherPaint: waitingPaint } : {}) } : {};
@@ -1051,6 +1210,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     ...(coated.length ? { painted: coated } : {}),
     ...(washed.length ? { washed } : {}),
     ...(sank.length ? { sank } : {}),
+    ...(pours.length ? { pours } : {}),
   };
 }
 
@@ -1075,56 +1235,42 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
   const hedges = state.hedges ?? 0;
   const w = view.width;
   const others = (state.stones ?? []).filter((i) => i !== at.y * w + at.x);
-  // A stone nudged into a current rides it (Tide Lab): until it's off the water, or against something
-  // standing (the block too), where it lodges and is floor from then on; an eddy lodges it as well.
-  let [ex, ey] = [tx, ty];
-  let lost = !isSolid(view, tx, ty, state.bridges, hedges);
-  let lodged = false;
-  const ride: { x: number; y: number }[] = [];
+  // A stone nudged into a current or a lava stream rides it (Tide Lab, Lava Lab): see `rideStone`.
   const without: State = { ...state, stones: others };
-  const blocks = (x: number, y: number) =>
-    standsUp(view, x, y, without) || tileAt(view, x, y) === Tile.Goal || blockCells(b).some(([bx, by]) => bx === x && by === y);
-  if (!lost && flowAt(view, without, ex, ey) !== null) {
-    ride.push({ x: ex, y: ey });
-    for (let i = 0; i < w * view.height * 2; i++) {
-      const f = flowAt(view, without, ex, ey);
-      if (f === null) break;
-      const d = DIR_DELTA[DIRS[f]];
-      const [nx, ny] = [ex + d.dx, ey + d.dy];
-      if (blocks(nx, ny)) {
-        lodged = true;
-        break;
-      }
-      [ex, ey] = [nx, ny];
-      ride.push({ x: ex, y: ey });
-      if (!isSolid(view, ex, ey, state.bridges, hedges)) {
-        lost = true;
-        break;
-      }
-    }
-  }
-  if (!lost && !lodged && isEddy(view, without, ex, ey)) lodged = true;
+  const went = rideStone(view, without, b, { x: tx, y: ty });
+  const { lost } = went;
+  const end = went.path[went.path.length - 1];
+  const endCell = end.y * w + end.x;
+  const ride = carryAt(view, without, tx, ty) !== null ? went.path : [];
   const moved = [...others];
-  if (!lost && !lodged) moved.push(ey * w + ex);
+  if (!lost && !went.lodged) moved.push(endCell);
   moved.sort((p, q) => p - q);
-  const lodgedCells = lodged ? { lodged: [...(state.lodged ?? []), ey * w + ex].sort((p, q) => p - q) } : {};
   let bridges = state.bridges;
   const pressed: { x: number; y: number }[] = [];
-  const t = tileAt(view, ex, ey);
-  if (!lost && !lodged && (t === Tile.SoftSwitch || t === Tile.HeavySwitch)) {
-    bridges ^= 1 << groupAt(view, ex, ey);
-    pressed.push({ x: ex, y: ey });
+  const t = tileAt(view, end.x, end.y);
+  if (!lost && !went.lodged && (t === Tile.SoftSwitch || t === Tile.HeavySwitch)) {
+    bridges ^= 1 << groupAt(view, end.x, end.y);
+    pressed.push(end);
   }
   let { stones, sank } = settleStones(view, moved, bridges, hedges);
+  let lodged = went.lodged ? [...(state.lodged ?? []), endCell].sort((p, q) => p - q) : state.lodged;
   const layer = state.layer ?? 0;
-  const holding = applyHolds(level, layer, b, state.other, bridges, stones);
-  if (holding !== bridges) {
+  const pours: Pour[] = [];
+  for (let i = 0; i < MAX_POURS; i++) {
+    const holding = applyHolds(level, layer, b, state.other, bridges, stones);
+    const poured = pourRound(view, state, b, state.other, { bridges: holding, stones, ...(lodged ? { lodged } : {}) });
+    if (holding === bridges && !poured) break;
     bridges = holding;
+    if (poured) {
+      pours.push(poured.pour);
+      pressed.push(...poured.pour.pressed);
+      ({ bridges, stones, lodged } = poured.next);
+    }
     const after = settleStones(view, stones, bridges, hedges);
     stones = after.stones;
     sank = [...sank, ...after.sank];
   }
-  const next: State = { ...state, bridges, stones: stones ?? [], ...lodgedCells };
+  const next: State = { ...state, bridges, stones: stones ?? [], ...(lodged ? { lodged } : {}) };
   const result: StepResult = {
     state: next,
     outcome: 'ok',
@@ -1132,8 +1278,9 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
     motions: [],
     toggled: state.bridges ^ bridges,
     pressed,
-    nudged: { from: { x: at.x, y: at.y }, to: { x: ex, y: ey }, lost, ...(ride.length ? { ride } : {}), ...(lodged ? { lodged } : {}) },
+    nudged: { from: { x: at.x, y: at.y }, to: end, lost, ...(ride.length ? { ride } : {}), ...(went.lodged ? { lodged: true } : {}) },
     ...(sank.length ? { sank } : {}),
+    ...(pours.length ? { pours } : {}),
   };
   // The stone's press can pull the bridge from under the block or the idle cube.
   if (!supported(view, b, bridges, hedges)) return { ...result, outcome: 'fall' };

@@ -10,7 +10,7 @@ import { build } from '../scripts/design/block';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
 import { check, layout, layoutCount, parseTemplate, wanted } from '../scripts/design/slots';
-import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, noBackstopPar, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
+import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, lavaUses, noBackstopPar, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
 
 const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switches, on: [], shape: 2 });
 
@@ -392,5 +392,37 @@ describe('each arch needed', () => {
     expect(wanted(shortcut, ['arches'])).toBe(true);
     expect(wanted(shortcut, ['arches:6'])).toBe(false);
     expect(wanted({ ...base, archPars: [{ at: '5,3', par: 35 }] }, ['arches'])).toBe(false);
+  });
+});
+
+describe('lava in the tools', () => {
+  // A stone loaded on the dry bed, launched by the press, then crossed where it cooled.
+  const rows = ['.S##o##', '.B#####', 'E$$$$K.', '....G..'];
+  const launch: Draft = { rows, switches: [0], on: [], shape: 2, flows: parseFlows('@h >*4') };
+  const level = toLevel(launch);
+
+  it('name what a move did with lava', () => {
+    let s = initialState(level);
+    const uses: string[][] = [];
+    for (const m of solve(level)!.steps) {
+      const r = play(level, s, m);
+      uses.push(lavaUses(level, s, r));
+      s = r.state;
+    }
+    expect(uses[0]).toEqual(['stone loaded']);
+    expect(uses.flat()).toEqual(expect.arrayContaining(['launch', 'let back']));
+  });
+
+  it('count a source among what its color moves, and keep lava when stripping', () => {
+    // Cut for good, the bed is a shorter way: this level never needs its lava to move, and the check says so.
+    expect(wallColors(level)).toEqual([expect.objectContaining({ group: 0, vents: 1, allDown: 4, allUp: 5, moves: false })]);
+    expect(lint(launch).join('\n')).toContain('the lava source at 0,2 is orange, starting cut');
+    expect(strip(launch).rows.join('')).toContain('E$$$$');
+    expect(solve(toLevel(flipNS(launch)))!.moves).toHaveLength(solve(level)!.moves.length);
+  });
+
+  it('warn about a source no switch works', () => {
+    const none: Draft = { rows: ['S####', 'E$$#G'], switches: [], on: [], shape: 2, flows: parseFlows('@h >*2') };
+    expect(lint(none).join('\n')).toMatch(/WARN: the lava source at 0,1 is orange but no orange switch/);
   });
 });

@@ -14,7 +14,8 @@ function run(m: Mechanic): StepResult[] {
       continue;
     }
     const result = step(m.level, state, move);
-    state = result.state;
+    // A burn is shown, then taken back.
+    if (!result.burned) state = result.state;
     results.push(result);
   }
   return results;
@@ -26,7 +27,7 @@ describe('How To Play scenes', () => {
   for (const m of MECHANICS) {
     it(`${m.id}: plays through without a fall and ends in a win`, () => {
       const results = run(m);
-      expect(results.slice(0, -1).map((r) => r.outcome)).not.toContain('fall');
+      expect(results.slice(0, -1).filter((r) => !r.burned).map((r) => r.outcome)).not.toContain('fall');
       expect(results.slice(0, -1).map((r) => r.outcome)).not.toContain('win');
       expect(results[results.length - 1].outcome).toBe('win');
     });
@@ -208,12 +209,22 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
     expect(mechanicsIn(findLevel('tidelab-11')!.level)).toContain('sluices');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).not.toContain('sluices');
+  });
+
+  it('show half a lying block burning, then a stone cooling down a stream and one in a pool', () => {
+    const burn = run(entry('lava'));
+    expect(burn[1].burned).toEqual([{ x: 1, y: 1 }]);
+    expect(burn[1].state.block).toEqual({ x: 1, y: 1, o: 'X' });
+    const stones = run(entry('lavaStones')).flatMap((r) => (r.nudged ? [r.nudged] : []));
+    expect(stones.map((n) => [!!n.lodged, !!n.ride])).toEqual([[true, true], [true, false]]);
+    expect(mechanicsIn(findLevel('lavalab-01')!.level)).toEqual(['lava']);
+    expect(mechanicsIn(findLevel('lavalab-02')!.level)).toEqual(expect.arrayContaining(['lava', 'lavaStones', 'stones']));
   });
 
   it('show a ride held at a raised sluice, then carried over it once a press lowers it', () => {

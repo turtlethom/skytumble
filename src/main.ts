@@ -1,9 +1,9 @@
 import './style.css';
 import { randomSeed } from './game/rng';
-import { initialState, rollPaint, step, swap } from './game/rules';
+import { blockCells, initialState, rollPaint, step, swap } from './game/rules';
 import { Solution, reachStats, solve } from './game/solver';
 import { Played, darkRewind, lightingAt } from './game/lights';
-import { Block, DIRS, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
+import { Block, DIRS, DIR_DELTA, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
 import { CAMPAIGN, LABS, TUTORIAL, chapterOf, findLevel, lessonUnlocked, nextOnTrack, prevOnTrack, trackOf } from './levels';
 import { isLesson, lessonDone, lessonPrompt } from './levels/lessons';
 import { Chapter, HandmadeLevel } from './levels/format';
@@ -38,9 +38,13 @@ const MENU_REST_MS = 450;
 const MENU_VIEW_SHIFT = 0.17;
 /** How To Play's scenes go slowly enough to follow, and rest longer between runs. */
 const HOWTO_ROLL_GAP_MS = 240;
+/** A move onto the way of a stone this close to settling waits for it; any further off, the block stays put. */
+const STONE_WAIT_MS = 700;
 const HOWTO_REST_MS = 800;
 /** An extension's Esc can arrive as both a key and a lost focus: count them once. */
 const ESC_REPEAT_MS = 200;
+const BURNED_DETAIL = 'Lava burns the block if any part of it touches. Take back the last move, or try the island again.';
+const BURNED_EARLY_DETAIL = 'The stone hadn\'t got there yet: until it settles, the lava still burns. Take back the last move, or try the island again.';
 const FELL_DETAIL = 'Take back the last move, or try the island again.';
 /** A fall in the dark (the Chasm): undo goes back to when the light went out, not one move. */
 const DARK_FELL_DETAIL = 'Lost in the dark. Undo takes you back to when the light went out, or try the island again.';
@@ -61,6 +65,25 @@ const KEY_DIRS: Record<string, number> = {
   ArrowDown: 2, KeyS: 2,
   ArrowLeft: 3, KeyA: 3,
 };
+
+/** The cells a move meets: where the block rolls and is carried, the stone it pushes and that stone's way, and the other cube's. */
+function cellsMet(r: ReturnType<typeof step>): [number, number][] {
+  const swept = (a: Block, b: Block): [number, number][] => {
+    const cells = [...blockCells(a), ...blockCells(b)];
+    const [xs, ys] = [cells.map((c) => c[0]), cells.map((c) => c[1])];
+    const out: [number, number][] = [];
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x++) for (let y = Math.min(...ys); y <= Math.max(...ys); y++) out.push([x, y]);
+    return out;
+  };
+  const motions = [...r.motions, ...(r.splitRide ?? []), ...(r.idleRide ?? [])];
+  const stone = r.nudged ? [r.nudged.from, r.nudged.to, ...(r.nudged.ride ?? [])] : r.bumped ? [r.bumped] : [];
+  return [
+    ...(r.bumped || r.nudged ? [] : blockCells(r.rolled)),
+    // A flight passes over what's under it.
+    ...motions.flatMap((m) => (m.kind === 'fly' ? blockCells(m.to) : swept(m.from, m.to))),
+    ...stone.map((c): [number, number] => [c.x, c.y]),
+  ];
+}
 
 class Game {
   private world = new World($('stage'));
@@ -147,6 +170,10 @@ class Game {
   private forceLit = false;
   private status: Status = 'loading';
   private queued: Dir | 'swap' | null = null;
+  /** Whether the move being shown is waiting for a stone to finish its ride. */
+  private awaitingStones = false;
+  /** The board as the last finished move left it, for a stone still riding when play goes on. */
+  private shown: State | null = null;
   private requestId = 0;
   private toastTimer = 0;
   /** Counts what the world has been asked to show, so work overtaken by a newer request can stop. */
@@ -195,7 +222,7 @@ class Game {
       [0, 1, 2, 3].find((k) => this.world.gridDirForScreen(k) === d) ?? -1;
     // Whether the game would take a move now: no animation running and none queued. The driver waits
     // for this before each key, since a flip's camera turn changes which arrow rolls which way.
-    (window as unknown as { skytumbleIdle: () => boolean }).skytumbleIdle = () => this.status !== 'busy' && this.queued === null;
+    (window as unknown as { skytumbleIdle: () => boolean }).skytumbleIdle = () => this.status !== 'busy' && this.queued === null && this.world.stonesSettled();
     // Frames the scene has drawn, for the driver's frame-rate check (FRAMERATE=1).
     (window as unknown as { skytumbleFrames: () => number }).skytumbleFrames = () => this.world.drawn;
     // Left alone, the scene stops drawing; the page's drifting clouds pause with it.
@@ -376,7 +403,18 @@ class Game {
         const result = step(level, state, dir);
         this.animating = this.animateStep(state, result, dir, scene);
         await this.animating;
+        // A scene has nobody in a hurry: a stone's whole ride is part of what it shows.
+        if (result.nudged) await this.world.stoneArrival();
         if (scene !== this.scene) return;
+        // A scene can show a burn: the block goes up in flames, then the move is taken back, as in play.
+        if (result.burned) {
+          this.animating = this.world.burn(result.state.block);
+          await this.animating;
+          await pause(rollGap);
+          if (scene !== this.scene) return;
+          this.world.syncState(state);
+          continue;
+        }
         state = result.state;
         played.push({ state, roll: true });
         light(played, state);
@@ -438,6 +476,7 @@ class Game {
     this.showHint(false);
     if (this.status === 'busy') {
       this.queued = dir;
+      if (this.awaitingStones) this.world.rushStones();
       return;
     }
     if (this.status !== 'playing') return;
@@ -449,6 +488,7 @@ class Game {
     if (!this.level || !this.state.other) return;
     if (this.status === 'busy') {
       this.queued = 'swap';
+      if (this.awaitingStones) this.world.rushStones();
       return;
     }
     if (this.status !== 'playing') return;
@@ -463,7 +503,19 @@ class Game {
   private async playMove(level: Level, dir: Dir): Promise<void> {
     const scene = this.scene;
     const from = this.state;
-    const result = step(level, from, dir);
+    const early = this.burnsEarly(level, from, dir);
+    const result = early ?? step(level, from, dir);
+    if (!early && this.world.stonesInWay(cellsMet(result)) > STONE_WAIT_MS) {
+      // Nothing else crosses a stone's way until it has settled (the user, 2026-12-04): the block leans and stays. Not a move.
+      const { dx, dy } = DIR_DELTA[dir];
+      const [x, y] = blockCells(from.block).reduce((a, b) => (b[0] * dx + b[1] * dy > a[0] * dx + a[1] * dy ? b : a));
+      this.status = 'busy';
+      await this.world.bump(from.block, { x: x + dx, y: y + dy }, dir, false);
+      if (scene !== this.scene) return;
+      this.status = 'playing';
+      this.drainQueue();
+      return;
+    }
     if (result.outcome === 'bump') {
       // Not a move: nothing to count or undo.
       this.status = 'busy';
@@ -482,7 +534,7 @@ class Game {
     this.world.showSlidePreviews([]);
     this.renderChrome();
 
-    await this.animateStep(from, result, dir, scene);
+    await this.animateStep(from, result, dir, scene, !early);
     if (scene !== this.scene) return;
     this.state = result.state;
     if (result.outcome !== 'fall') this.refreshLights();
@@ -492,7 +544,8 @@ class Game {
       // A fall beside a dark tile while its light is out rewinds to when the light went out.
       const keep = darkRewind(level, this.history[0]?.state ?? from, this.played());
       this.rewindTo = keep;
-      if (result.dropped) await this.world.dropTwin();
+      if (result.burned) await this.world.burn(result.state.block);
+      else if (result.dropped) await this.world.dropTwin();
       else await this.world.fall(level, result.state.block, result.broke);
       if (scene !== this.scene) return;
       // Keys pressed while the block fell were queued as moves (the status was busy): drop them, or the
@@ -501,7 +554,8 @@ class Game {
       this.status = 'fallen';
       // In the Tutorial the panel says what went wrong, in place of the prompt.
       const id = this.lessonId();
-      $('fell-detail').innerHTML = id ? keysIn(lessonPrompt(id, { level, state: result.state, before: from, last: result, moves: this.moves })) : keep !== null ? DARK_FELL_DETAIL : FELL_DETAIL;
+      $('fell-detail').innerHTML = id ? keysIn(lessonPrompt(id, { level, state: result.state, before: from, last: result, moves: this.moves })) : keep !== null ? DARK_FELL_DETAIL : early && step(level, from, dir).outcome !== 'fall' ? BURNED_EARLY_DETAIL : result.burned ? BURNED_DETAIL : FELL_DETAIL;
+      $('fell-title').textContent = result.burned ? 'You burned up!' : 'You fell!';
       this.showPrompt('');
       $('fell').classList.remove('hidden');
       this.renderDev();
@@ -542,30 +596,56 @@ class Game {
     this.world.setLights(all, this.forceLit ? left.map((n) => n || 3) : left, this.state, !$('hint').classList.contains('hidden'), animate);
   }
 
+  /**
+   * The move as it goes if it takes the block into lava a stone is still on its way to (the user, 2026-12-04): the
+   * rules have the stone there already, but until it arrives the lava burns. Null if the move doesn't, or if the
+   * stone itself is in the way there.
+   */
+  private burnsEarly(level: Level, from: State, dir: Dir): ReturnType<typeof step> | null {
+    if (this.world.stonesSettled()) return null;
+    const awaited = this.world.stonesAwaited().map((c) => c.y * level.width + c.x);
+    const r = step(level, { ...from, lodged: from.lodged?.filter((c) => !awaited.includes(c)) }, dir);
+    if (!r.burned || this.world.stoneRidingOn(r.burned)) return null;
+    return { ...r, state: { ...r.state, ...(from.lodged ? { lodged: from.lodged } : {}) } };
+  }
+
   /** Show one move: the roll, whatever carries the block after it, and the switches it presses. */
-  private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number): Promise<void> {
-    // A stone still riding from an earlier nudge rides on through plain rolls (the user, 2026-11-28),
-    // but gets where it ends before anything that could meet it: a slide, a flight, a ride, a bump or
-    // another nudge.
-    if (result.motions.length || result.nudged || result.bumped || result.joined || result.split) await this.world.settleStones();
+  private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait = true): Promise<void> {
+    await this.showStep(from, result, dir, scene, wait);
+    if (scene === this.scene) this.shown = result.state;
+  }
+
+  private async showStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait: boolean): Promise<void> {
+    // A stone still riding from an earlier nudge rides on at its own pace while play goes on. A move onto its way
+    // waits for it to settle (`playMove` turns the move down if that's a while off).
+    if (wait && this.world.stonesInWay(cellsMet(result))) await this.world.stoneArrival();
     if (scene !== this.scene) return;
+    // A press that changes the streams can't leave a stone riding one that's been cut.
+    if (result.toggled || result.pours) this.world.rushStones();
     if (result.joined) return this.world.joinCubes(result.state);
+    // A press by a stone the lava carried off shows when it gets there.
+    const poured = (c: { x: number; y: number }) => !!result.pours?.some((p) => p.pressed.some((q) => q.x === c.x && q.y === c.y));
     if (result.bumped) return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
     if (result.nudged) {
+      this.shown = result.state;
       const effects = async () => {
         if (scene !== this.scene) return;
-        this.world.pressSwitches(result.pressed);
+        this.world.pressSwitches(result.pressed.filter((c) => !poured(c)));
         if (result.sank) this.world.sinkStones(result.sank);
-        // A stone landing on a switch moves its walls in the same move, as the block does.
-        this.world.setHolds(result.state);
-        await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+        await this.playPours(result, scene);
+        if (scene !== this.scene) return;
+        // A stone landing on a switch moves its walls in the same move, as the block does. One that rode on
+        // while play went on shows the board as it is by now, not as it was when it was pushed.
+        const now = quiet ? this.shown ?? result.state : result.state;
+        this.world.setHolds(now);
+        await Promise.all([result.toggled || result.pours ? this.world.setBridges(now.bridges) : null, this.world.setWalls(now)]);
       };
       // A ride that ends on a switch moves walls the next roll may meet, so that one still waits.
       // Nudged from the water, the block then rides on, once the stone has got where it's going.
-      const quiet = !result.motions.length && !result.pressed.length && !result.sank?.length && result.state.bridges === from.bridges;
+      const quiet = !result.motions.length && !result.pressed.length && !result.sank?.length && !result.pours && result.state.bridges === from.bridges;
       const riding = await this.world.nudge(from.block, result.nudged, dir, quiet ? () => void effects() : undefined);
       if (scene !== this.scene) return;
-      if (riding && !quiet) await this.world.stoneArrival();
+      if (riding && !quiet) await this.stonesArrive(this.world.stoneArrival());
       // Nudged from the water: the walls and gates the stone's press moves finish moving before the
       // current takes the block on (the user, 2026-11-29: the block went through a gate still sinking).
       if (result.motions.length) {
@@ -610,7 +690,7 @@ class Game {
     // A press where a split cube's ride ends shows when the cube gets there.
     const rideEnd = result.splitRide?.[result.splitRide.length - 1]?.to;
     const atRideEnd = (c: { x: number; y: number }) => !!rideEnd && c.x === rideEnd.x && c.y === rideEnd.y;
-    this.world.pressSwitches(result.pressed.filter((c) => !atRideEnd(c)));
+    this.world.pressSwitches(result.pressed.filter((c) => !atRideEnd(c) && !poured(c)));
     if (result.sank) this.world.sinkStones(result.sank);
     if (result.reshaped) {
       const before = result.motions.length ? result.motions[result.motions.length - 1].to : result.rolled;
@@ -645,8 +725,34 @@ class Game {
       if (scene !== this.scene) return;
     }
     this.world.setGates(result.state);
+    await this.playPours(result, scene);
+    if (scene !== this.scene) return;
+    // From here on this is the board, also for a stone that arrives while the walls and streams are moving.
+    this.shown = result.state;
     this.world.setHolds(result.state);
-    await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+    await Promise.all([result.toggled || result.pours ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+  }
+
+  /** Wait for a ride the next move depends on; a key already pressed, or pressed meanwhile, hurries it. */
+  private async stonesArrive(arrival: Promise<void>): Promise<void> {
+    this.awaitingStones = true;
+    if (this.queued) this.world.rushStones();
+    await arrival;
+    this.awaitingStones = false;
+  }
+
+  /** Lava let back in carries the stones on its bed: it fills the bed, they ride, and only then do their presses show. */
+  private async playPours(result: ReturnType<typeof step>, scene: number): Promise<void> {
+    for (const pour of result.pours ?? []) {
+      if (scene !== this.scene) return;
+      const now: State = { ...result.state, bridges: pour.bridges };
+      this.world.setHolds(now);
+      await Promise.all([this.world.setBridges(pour.bridges), this.world.setWalls(now)]);
+      if (scene !== this.scene) return;
+      await this.stonesArrive(this.world.pourStones(pour.stones));
+      if (scene !== this.scene) return;
+      this.world.pressSwitches(pour.pressed);
+    }
   }
 
   /**

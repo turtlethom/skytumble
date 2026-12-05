@@ -5,7 +5,7 @@ import { Flow, Lamp, formatFlows, formatLevel, parseFlows, parseLevel } from '..
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
-import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
+import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, lavaAt, lavaOf, lavaRuns, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { closest, explore, padArrow } from './explore';
@@ -42,6 +42,30 @@ export function waterUses(level: Level, before: State, r: ReturnType<typeof play
   if (r.held?.some((h) => tileAt(view, h.x, h.y) === Tile.Door)) uses.push('tube hold');
   // Carried into a tube by the water and through it (2026-11-29: whatever fits, a cube or a block lying along it).
   if (r.motions.some((m, i) => m.kind === 'slide' && r.motions[i - 1]?.kind === 'ride' && blockCells(m.from).some(([x, y]) => tileAt(view, x, y) === Tile.Door))) uses.push('ride→tube');
+  return uses;
+}
+
+/**
+ * What a move did with lava (2026-12-04): `pool cool` and `stream cool`, a nudged stone that became floor in
+ * still lava or down a stream; `stone loaded`, one left lying on a cut stream's dry bed, and `launch`, lava
+ * coming back under one; `cut` and `let back`, a source stopped or started; `on the bed`, the block resting on
+ * a dry bed, and `lava waits`, resting there with the lava back all round it.
+ */
+export function lavaUses(level: Level, before: State, r: ReturnType<typeof play>): string[] {
+  if (!level.tiles.includes(Tile.Lava)) return [];
+  const uses: string[] = [];
+  const w = level.width;
+  const lava = (x: number, y: number) => tileAt(level, x, y) === Tile.Lava;
+  if (r.nudged?.lodged) uses.push(r.nudged.ride ? 'stream cool' : 'pool cool');
+  else if (r.nudged && !r.nudged.lost && lava(r.nudged.to.x, r.nudged.to.y) && !before.lodged?.includes(r.nudged.to.y * w + r.nudged.to.x)) uses.push('stone loaded');
+  if (r.pours?.length) uses.push('launch');
+  level.tiles.forEach((t, i) => {
+    if (t !== Tile.Vent) return;
+    const [was, is] = [before.bridges, r.state.bridges].map((b) => lavaRuns(level.groups[i], b, level.bridgesOn));
+    if (was !== is) uses.push(is ? 'let back' : 'cut');
+  });
+  const bed = r.outcome === 'fall' ? [] : blockCells(r.state.block).filter(([x, y]) => lava(x, y) && !r.state.lodged?.includes(y * w + x));
+  if (bed.length) uses.push(bed.some(([x, y]) => lavaAt(level, r.state, x, y)) ? 'lava waits' : 'on the bed');
   return uses;
 }
 
@@ -187,6 +211,8 @@ export interface WallColor {
   walls: number;
   bridges: number;
   rings: number;
+  /** Lava sources: down is cut for good, up runs for good. */
+  vents: number;
   /** Sluice gates in a current (Coral Cay): their color is the low two bits of the group. */
   sluices: number;
   /** Par with every wall of this color lowered for good, and raised for good; null if unsolvable. */
@@ -210,8 +236,9 @@ export function wallColors(level: Level, base = parOf(level)): WallColor[] {
   const pressed = switchGroups(level);
   const isRingTile = (t: Tile) => t === Tile.Flip || t === Tile.FlipLocked;
   const isGate = (t: Tile) => t === Tile.SluiceUp || t === Tile.SluiceDown;
-  const movers = (t: Tile) => isWall(t) || isBridgeTile(t) || isRingTile(t) || isGate(t);
-  const colorOf = (t: Tile, group: number) => (isGate(t) ? group & 3 : group);
+  const isLava = (t: Tile) => t === Tile.Vent || t === Tile.Lava;
+  const movers = (t: Tile) => isWall(t) || isBridgeTile(t) || isRingTile(t) || isGate(t) || t === Tile.Vent;
+  const colorOf = (t: Tile, group: number) => (isGate(t) ? group & 3 : isLava(t) ? lavaOf(group).color ?? -1 : group);
   // A color no switch presses, for gates raised for good.
   const still = [0, 1, 2, 3].find((c) => !pressed.has(c));
   const floors = [level, ...(level.ceiling ? [level.ceiling] : [])];
@@ -232,6 +259,10 @@ export function wallColors(level: Level, base = parOf(level)): WallColor[] {
               out.tiles[i] = Tile.SluiceUp;
               out.groups[i] = still + 4 * flow;
             }
+          } else if (isLava(t)) {
+            // A plain source always pours; a cut stream's bed is floor.
+            if (up) out.groups[i] = f.groups[i] % 5;
+            else if (t === Tile.Lava) [out.tiles[i], out.groups[i]] = [Tile.Floor, -1];
           } else if (isWall(t)) {
             out.tiles[i] = up ? Tile.WallUp : Tile.Floor;
             out.groups[i] = up ? 9 : -1;
@@ -252,15 +283,15 @@ export function wallColors(level: Level, base = parOf(level)): WallColor[] {
     };
     const allDown = fixed(false);
     const allUp = fixed(true);
-    return { group: g, walls: count(g, isWall), bridges: count(g, isBridgeTile), rings: count(g, isRingTile), sluices: count(g, isGate), allDown, allUp, moves: allDown !== base && allUp !== base };
+    return { group: g, walls: count(g, isWall), bridges: count(g, isBridgeTile), rings: count(g, isRingTile), sluices: count(g, isGate), vents: count(g, (t) => t === Tile.Vent), allDown, allUp, moves: allDown !== base && allUp !== base };
   });
 }
 
 export const wallsText = (colors: WallColor[]) =>
   colors
     .map((c) => {
-      const what = [c.walls ? `${c.walls} wall${c.walls > 1 ? 's' : ''}` : '', c.bridges ? `${c.bridges} bridge${c.bridges > 1 ? 's' : ''}` : '', c.rings ? `${c.rings} ring${c.rings > 1 ? 's' : ''}` : '', c.sluices ? `${c.sluices} sluice${c.sluices > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
-      return `${COLOR[c.group] ?? `group ${c.group}`} (${what}): ${c.moves ? 'moves' : 'NEED NOT MOVE'} (down/out/open ${c.allDown ?? 'X'}, up/in/locked ${c.allUp ?? 'X'})`;
+      const what = [c.walls ? `${c.walls} wall${c.walls > 1 ? 's' : ''}` : '', c.bridges ? `${c.bridges} bridge${c.bridges > 1 ? 's' : ''}` : '', c.rings ? `${c.rings} ring${c.rings > 1 ? 's' : ''}` : '', c.sluices ? `${c.sluices} sluice${c.sluices > 1 ? 's' : ''}` : '', c.vents ? `${c.vents} lava source${c.vents > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
+      return `${COLOR[c.group] ?? `group ${c.group}`} (${what}): ${c.moves ? 'moves' : 'NEED NOT MOVE'} (down/out/open${c.vents ? '/cut' : ''} ${c.allDown ?? 'X'}, up/in/locked${c.vents ? '/pouring' : ''} ${c.allUp ?? 'X'})`;
     })
     .join(' · ');
 
@@ -289,7 +320,8 @@ export function strip(d: Draft, keep = ''): Draft {
       for (let x = 0; x < rows[y].length; x++) {
         const c = rows[y][x];
         // A spring stays: the solver doesn't need the basin, but validation fails a current without one.
-        if (c === '.' || c === 'S' || c === 'G' || c === '{' || c === 'Y' || keep.includes(c) || /^-+$/.test(rows[y].join(''))) continue;
+        // Lava stays too: to the block alone it's a gap, but it's what the level is made of.
+        if (c === '.' || c === 'S' || c === 'G' || c === '{' || 'YEz$'.includes(c) || keep.includes(c) || /^-+$/.test(rows[y].join(''))) continue;
         const k = switchIndex(rows, x, y);
         const saved = [...switches];
         if (k >= 0) switches.splice(k, 1);
@@ -423,7 +455,7 @@ export function flipNS(d: Draft): Draft {
     const flowAt = new Map<string, string>();
     let w = 0;
     level.tiles.forEach((t, i) => {
-      if (t === Tile.Water || t === Tile.Arch || t === Tile.SluiceUp || t === Tile.SluiceDown) flowAt.set(`${i % level.width},${Math.floor(i / level.width)}`, words[w++]);
+      if (t === Tile.Water || t === Tile.Arch || t === Tile.SluiceUp || t === Tile.SluiceDown || t === Tile.Vent || (t === Tile.Lava && lavaOf(level.groups[i]).dir !== 4)) flowAt.set(`${i % level.width},${Math.floor(i / level.width)}`, words[w++]);
     });
     const flipped: string[] = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < level.width; x++) {
@@ -499,6 +531,30 @@ export function floorOverlaps(l: Level): string[] {
   return cells.length ? [`WARN: ${cells.length} cells have pieces on both floors (${cells.slice(0, 6).join(' ')}${cells.length > 6 ? ' ...' : ''}): the other floor shows through, so keep each floor's pieces off the other's cells`] : [];
 }
 
+/** How many separate things of a color walls and bridges make: touching tiles of one kind count once. */
+function pieces(l: Level, group: number): number {
+  const kind = (i: number) => (l.groups[i] !== group ? null : isWall(l.tiles[i]) ? 'wall' : isBridgeTile(l.tiles[i]) ? 'bridge' : null);
+  const seen = new Set<number>();
+  let n = 0;
+  l.tiles.forEach((_, start) => {
+    const k = kind(start);
+    if (!k || seen.has(start)) return;
+    n++;
+    const queue = [start];
+    while (queue.length) {
+      const i = queue.pop()!;
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const x = i % l.width;
+      if (x > 0 && kind(i - 1) === k) queue.push(i - 1);
+      if (x < l.width - 1 && kind(i + 1) === k) queue.push(i + 1);
+      if (kind(i - l.width) === k) queue.push(i - l.width);
+      if (kind(i + l.width) === k) queue.push(i + l.width);
+    }
+  });
+  return n;
+}
+
 export function lint(d: Draft): string[] {
   const out: string[] = [];
   const level = tryLevel(d);
@@ -536,6 +592,20 @@ export function lint(d: Draft): string[] {
   const floors = [l, ...(l.ceiling ? [l.ceiling] : [])];
   const allTiles = floors.flatMap((f) => f.tiles);
   const allGroups = floors.flatMap((f) => f.groups);
+  // Lava: a source whose color nothing presses, and the world's limits on what one press can do.
+  const vents = l.tiles.flatMap((t, i) => (t === Tile.Vent ? [{ x: i % l.width, y: Math.floor(i / l.width), ...lavaOf(l.groups[i]) }] : []));
+  for (const v of vents) {
+    if (v.color === null) continue;
+    const name = COLOR[v.color] ?? v.color;
+    if (!pressed.has(v.color)) out.push(`WARN: the lava source at ${v.x},${v.y} is ${name} but no ${name} switch works it${v.startsOn ? ': use @ in the flow line' : ', so it never pours'}`);
+    else out.push(`the lava source at ${v.x},${v.y} is ${name}, starting ${v.startsOn ? 'pouring' : 'cut'}`);
+  }
+  if (vents.filter((v) => v.color !== null).length > 2) out.push(`WARN: ${vents.filter((v) => v.color !== null).length} lava streams that switches work: at most 2 per level`);
+  for (const g of new Set(vents.map((v) => v.color))) {
+    // Walls and bridges side by side move as one piece; each source is one thing too.
+    const things = g === null ? 0 : vents.filter((v) => v.color === g).length + pieces(l, g);
+    if (things > 2) out.push(`WARN: ${COLOR[g!] ?? g} changes ${things} things at once: at most 2, so a press can be followed`);
+  }
   const colored = (t: Tile, g: number) => isWall(t) || t === Tile.Bridge || t === Tile.BridgeReversed || ((t === Tile.Flip || t === Tile.FlipLocked) && g >= 0);
   const moved = new Set(allTiles.flatMap((t, i) => (colored(t, allGroups[i]) ? [allGroups[i]] : [])));
   for (const g of moved) if (!pressed.has(g) && allTiles.some((t, i) => (t === Tile.Bridge || t === Tile.BridgeReversed) && allGroups[i] === g)) out.push(`WARN: ${COLOR[g] ?? g} bridges have no switch: they never move`);

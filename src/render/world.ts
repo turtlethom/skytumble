@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Motion, StepResult, blockCells, blockLength, bridgeOut, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isWall, layerView, ringLocked, sluiceUp, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { blockCells, blockLength, bridgeOut, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { LAVA_DRAIN, LAVA_RIDE_MS_PER_TILE, LavaSide, lavaMaterials, makeFlames, makeLava, makeShore, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
 import { ForestScenery } from './forest';
@@ -213,6 +214,20 @@ interface Tween {
   resolve: () => void;
 }
 
+/** Stones riding a current or a lava stream. */
+interface StoneFlight {
+  hurry: boolean;
+  lava: boolean;
+  tweens: Tween[];
+  /** The cells each stone still has to cover, the one it's on first. */
+  ahead: { x: number; y: number }[][];
+  /** The cell each stone is mostly on now. */
+  on: { x: number; y: number }[];
+  /** When the last of them settles (`performance.now()`). */
+  ends: number;
+  done: Promise<void>;
+}
+
 interface TileView {
   obj: THREE.Object3D;
   baseY: number;
@@ -233,6 +248,16 @@ interface WallView {
   pillar: THREE.Object3D;
   /** Whether the wall is showing raised, which waits for the block to move off its tile. */
   up: boolean;
+}
+
+/** A lava tile or a source. */
+interface LavaView {
+  x: number;
+  y: number;
+  group: number;
+  lava: THREE.Object3D;
+  /** Whether its lava shows: it waits for the block and the idle cube to leave its tile. */
+  on: boolean;
 }
 
 interface HedgeView {
@@ -286,11 +311,11 @@ export class World {
   /** Bumped by every sync, so a stone still falling from before an undo stops moving its mesh. */
   private stoneEpoch = 0;
   /**
-   * A stone still riding a current from an earlier nudge (the user, 2026-11-28: the block waiting for it
-   * to settle was "quite pronounced" in Maelstrom). It rides on while the block rolls; `settleStones`
-   * brings it to where it ends at once, before a move that could meet it.
+   * Stones still riding from earlier nudges. They ride on while the block rolls elsewhere (the user, 2026-11-28:
+   * the block waiting for one to settle was "quite pronounced" in Maelstrom), and nothing crosses their way
+   * until they have settled (the user, 2026-12-04; `stonesInWay`).
    */
-  private stoneFlight: { hurry: boolean; tweens: Tween[]; done: Promise<void> } | null = null;
+  private stoneFlights: StoneFlight[] = [];
   /** A small arrow bobbing over the cube the arrows move, while the block is split. */
   private activeMarker!: THREE.Mesh;
   /** A bright square on the floor around the cube the arrows move. */
@@ -395,6 +420,9 @@ export class World {
   private padArrows = new Map<number, { mat: THREE.MeshStandardMaterial; boost: number }>();
   /** Wind streaks drifting over each pad along its arrow. */
   private gusts: { obj: THREE.Mesh; phase: number }[] = [];
+  private lavas: LavaView[] = [];
+  /** The block's charring material and its flames, while it burns. */
+  private burning: { mat: THREE.MeshStandardMaterial; flames: THREE.Group } | null = null;
   /** Eddies' swirls turning. The stream's streaks scroll in shared textures (`STREAM`), so tiles need no list. */
   private swirls: THREE.Object3D[] = [];
   /** Resting half on a current: the way it flows and the wet cell, where foam churns against the block. */
@@ -658,6 +686,8 @@ export class World {
     this.gusts = [];
     this.swirls = [];
     resetStream();
+    resetLava();
+    this.lavas = [];
     this.waterRest = null;
 
     const layers = this.hasCeiling ? [0, 1] : [0];
@@ -1037,6 +1067,52 @@ export class World {
         face.add(spill);
       }
       g.add(face);
+      return g;
+    }
+
+    if (tile === Tile.Lava || tile === Tile.Vent) {
+      const { dir, color } = lavaOf(group);
+      const turn = dir === 4 ? null : BELT_ROTATION[DIRS[dir]];
+      g.add(earth(jitter, this.theme));
+      if (tile === Tile.Vent) {
+        const { body, lava } = makeVent(color === null ? null : GROUP_COLORS[color], turn ?? 0);
+        g.add(body);
+        this.lavas.push({ x, y, group, lava, on: true });
+        return g;
+      }
+      const { bed, lava } = makeLava(x, y, turn);
+      g.add(bed, lava);
+      this.lavas.push({ x, y, group, lava, on: true });
+      if (this.level) {
+        const view = layerView(this.level, layer);
+        const side = (dx: number, dz: number): LavaSide => {
+          const t = levelTileAt(view, x + dx, y + dz);
+          if (t === Tile.Empty) return 'air';
+          if (t === Tile.Lava) return 'lava';
+          if (t !== Tile.Vent) return 'land';
+          const out = DIR_DELTA[DIRS[lavaOf(groupAt(view, x + dx, y + dz)).dir]];
+          return out.dx === -dx && out.dy === -dz ? 'lava' : 'land';
+        };
+        const shore = makeShore(x, y, side, dir === 4 ? null : DIR_DELTA[DIRS[dir]]);
+        // The shore is floor: this world's own, in the same material as the tiles beside it.
+        const top = floorTile(jitter, this.theme, layer);
+        top.geometry = shore.top;
+        top.position.set(0, 0, 0);
+        top.rotation.set(0, 0, 0);
+        const slope = new THREE.Mesh(shore.slope, new THREE.MeshStandardMaterial({ color: rimColor(this.theme.earth.soil, 0.6), roughness: 1, side: THREE.DoubleSide }));
+        g.add(top, slope);
+        const mats = lavaMaterials();
+        for (const sheet of shore.spill) {
+          lava.add(new THREE.Mesh(sheet, mats.runoff));
+          if (color === null) continue;
+          // Under the glow, the same runoff gone cold, for while the stream is cut.
+          const crust = new THREE.Mesh(sheet, mats.crust);
+          crust.scale.set(0.985, 0.96, 0.985);
+          crust.position.y = -0.04;
+          g.add(crust);
+        }
+        if (shore.fall) lava.add(new THREE.Mesh(shore.fall, mats.fall));
+      }
       return g;
     }
 
@@ -1846,6 +1922,12 @@ export class World {
       b.slab.visible = on;
       b.slab.scale.set(1, 1, 1);
     }
+    this.clearBurn();
+    for (const v of this.lavas) {
+      v.on = this.lavaShows(v, state, true);
+      v.lava.visible = v.on;
+      v.lava.position.y = 0;
+    }
     for (const w of this.walls) {
       w.up = this.wallShows(w, state);
       w.pillar.visible = w.up;
@@ -2008,7 +2090,36 @@ export class World {
     });
   }
 
-  setWalls(state: State): Promise<void> {
+  /** Whether a lava tile's lava shows: its source runs, and the block or the idle cube isn't keeping it off. */
+  private lavaShows(v: LavaView, state: State, landed: boolean): boolean {
+    if (!this.level || !lavaRuns(v.group, state.bridges, this.level.bridgesOn)) return false;
+    // A block burning on lava that's already there doesn't push it away.
+    if (v.on && !landed) return true;
+    const on = blockCells(state.block).some(([x, y]) => x === v.x && y === v.y);
+    return !on && !(state.other?.x === v.x && state.other.y === v.y);
+  }
+
+  /** Drain the streams this state has cut and fill the ones it lets run, all along their length at once. */
+  private setLava(state: State): Promise<void> {
+    const changes = this.lavas.filter((v) => v.on !== this.lavaShows(v, state, false));
+    if (changes.length === 0) return Promise.resolve();
+    for (const v of changes) {
+      v.on = !v.on;
+      v.lava.visible = true;
+    }
+    return this.tween(LAVA_MS, (t) => {
+      for (const v of changes) {
+        v.lava.position.y = -LAVA_DRAIN * (v.on ? 1 - easeOut(t) : t);
+        if (t === 1) v.lava.visible = v.on;
+      }
+    });
+  }
+
+  async setWalls(state: State): Promise<void> {
+    await Promise.all([this.setLava(state), this.moveWalls(state)]);
+  }
+
+  private moveWalls(state: State): Promise<void> {
     this.setWater(state);
     this.showLandings(state);
     this.showLocks(state);
@@ -2227,6 +2338,9 @@ export class World {
 
   /** Place the stones still on the board; the rest of the pool hides. */
   private showStones(state: State): void {
+    // A ride an undo or a restart took back is over.
+    for (const f of this.stoneFlights) for (const tw of f.tweens) tw.start = -Infinity;
+    this.stoneFlights = [];
     this.stoneEpoch++;
     const cells = state.stones ?? [];
     const width = this.level?.width ?? 1;
@@ -2275,27 +2389,85 @@ export class World {
     });
   }
 
-  /** A tween of the stone in flight: run to its end at once once the flight is hurried. */
-  private stoneTween(flight: { hurry: boolean; tweens: Tween[] }, duration: number, update: (t: number) => void): Promise<void> {
+  /** A tween of the stones in flight: a short one once the flight is hurried. */
+  private stoneTween(flight: StoneFlight, duration: number, update: (t: number) => void): Promise<void> {
     return new Promise((resolve) => {
-      const tw: Tween = { start: flight.hurry ? -Infinity : performance.now(), duration, update, resolve };
+      const tw: Tween = { start: performance.now(), duration: flight.hurry ? Math.min(duration, STONE_RUSH_MS) : duration, update, resolve };
       this.tweens.push(tw);
       flight.tweens.push(tw);
     });
   }
 
-  /** When the stone in flight gets where it ends, at its own pace. */
-  stoneArrival(): Promise<void> {
-    return this.stoneFlight?.done ?? Promise.resolve();
+  /** Stones setting off together: they're in flight until every one of them has settled. */
+  private launchStones(rides: { m: THREE.Mesh; s: CarriedStone }[]): Promise<void> {
+    const lava = rides.some(({ s }) => this.inLava(s));
+    const ms = Math.max(0, ...rides.map(({ s }) => this.stonePace(s) * (s.path.length - 1) + (s.lodged ? LODGE_MS : 0)));
+    const flight: StoneFlight = { hurry: false, lava, tweens: [], ahead: rides.map(({ s }) => s.path), on: rides.map(({ s }) => s.path[0]), ends: performance.now() + ms, done: Promise.resolve() };
+    this.stoneFlights.push(flight);
+    flight.done = Promise.all(rides.map(({ m, s }, i) => this.carryStone(m, s, flight, i))).then(() => {
+      this.stoneFlights = this.stoneFlights.filter((f) => f !== flight);
+    });
+    return flight.done;
   }
 
-  /** A stone still riding from an earlier nudge goes straight to where it ends. */
-  async settleStones(): Promise<void> {
-    const flight = this.stoneFlight;
-    if (!flight) return;
-    flight.hurry = true;
-    for (const tw of flight.tweens) tw.start = -Infinity;
-    await flight.done;
+  private inLava(s: CarriedStone): boolean {
+    return !!this.level && levelTileAt(this.level, s.path[0].x, s.path[0].y) === Tile.Lava;
+  }
+
+  private stonePace(s: CarriedStone): number {
+    return this.inLava(s) ? LAVA_RIDE_MS_PER_TILE : RIDE_MS_PER_TILE;
+  }
+
+  /** When every stone in flight has got where it ends, at its own pace. */
+  async stoneArrival(): Promise<void> {
+    await Promise.all(this.stoneFlights.map((f) => f.done));
+  }
+
+  /**
+   * How long until these cells are clear of stones still riding: a stone's way is closed from where it is now to
+   * where it ends, until it has settled there. 0 when none of them is in the way.
+   */
+  stonesInWay(cells: [number, number][]): number {
+    const inWay = this.stoneFlights.filter((f) => f.ahead.some((path) => path.some((c) => cells.some(([x, y]) => c.x === x && c.y === y))));
+    return Math.max(0, ...inWay.map((f) => Math.max(f.ends - performance.now(), 1)));
+  }
+
+  /** The cells stones still riding will end on, but haven't reached: whatever they cross is as it was before. */
+  stonesAwaited(): { x: number; y: number }[] {
+    return this.stoneFlights.flatMap((f) => f.ahead.flatMap((path, i) => {
+      const end = path[path.length - 1];
+      return f.on[i].x === end.x && f.on[i].y === end.y ? [] : [end];
+    }));
+  }
+
+  /** Whether a stone still riding is on any of these cells now. */
+  stoneRidingOn(cells: { x: number; y: number }[]): boolean {
+    return this.stoneFlights.some((f) => f.on.some((c) => cells.some((d) => d.x === c.x && d.y === c.y)));
+  }
+
+  /** Whether every stone has settled. */
+  stonesSettled(): boolean {
+    return !this.stoneFlights.length;
+  }
+
+  /**
+   * Stones riding lava get there almost at once, from where they are: only for a press that changes the streams
+   * under them, or for a key pressed while the move shown waits for them. Water is quick enough as it is.
+   */
+  rushStones(): void {
+    const now = performance.now();
+    for (const flight of this.stoneFlights) {
+      if (flight.hurry || !flight.lava) continue;
+      flight.hurry = true;
+      for (const tw of flight.tweens) {
+        const done = (now - tw.start) / tw.duration;
+        if (done >= 1) continue;
+        // The same point of the same ride, with the rest of it squeezed into the short time left.
+        tw.duration = Math.min(tw.duration, STONE_RUSH_MS / (1 - done));
+        tw.start = now - done * tw.duration;
+      }
+      flight.ends = now + 2 * STONE_RUSH_MS;
+    }
   }
 
   /**
@@ -2327,43 +2499,60 @@ export class World {
     frame.attach(this.block);
     frame.remove(pivot);
     this.placeBlock(from);
-    // Into a current: it rides tile by tile, then lodges flush in the water or goes over the edge.
-    const path = n.ride ?? [];
-    if (m && path.length > 1 && epoch === this.stoneEpoch) {
-      const flight = { hurry: false, tweens: [] as Tween[], done: Promise.resolve() };
-      const segs = path.length - 1;
-      flight.done = (async () => {
-        await this.stoneTween(flight, RIDE_MS_PER_TILE * segs, (t) => {
-          if (epoch !== this.stoneEpoch) return;
-          const at = Math.min(t * segs, segs - 1e-6);
-          const i = Math.floor(at);
-          const k = at - i;
-          m.position.set(path[i].x + (path[i + 1].x - path[i].x) * k, STONE_Y + Math.sin(at * Math.PI * 2) * 0.04, path[i].y + (path[i + 1].y - path[i].y) * k);
-          m.rotation.set(Math.sin(at * 4.1) * 0.08, 0, Math.sin(at * 3.3) * 0.08);
-        });
-        if (epoch === this.stoneEpoch && !n.lost) {
-          m.position.set(n.to.x, STONE_Y, n.to.y);
-          m.rotation.set(0, 0, 0);
-        }
-        if (epoch === this.stoneEpoch) {
-          if (n.lodged) {
-            m.userData.lodged = true;
-            await this.stoneTween(flight, LODGE_MS, (t) => {
-              if (epoch === this.stoneEpoch) m.position.y = STONE_Y + (LODGED_Y - STONE_Y) * easeOut(t);
-            });
-          } else if (n.lost) {
-            const last = DIR_DELTA[dirBetween(path[path.length - 2], path[path.length - 1])];
-            this.dropStone(m, last.dx, last.dy);
-          }
-        }
-        if (this.stoneFlight === flight) this.stoneFlight = null;
+    // Into a current or lava: it rides tile by tile, then lodges flush in it or goes over the edge. Pushed
+    // into still lava, or stopped where it went in, it sinks there without riding.
+    const path = n.ride ?? (n.lodged ? [n.to] : []);
+    if (m && (path.length > 1 || n.lodged) && epoch === this.stoneEpoch) {
+      void this.launchStones([{ m, s: { path, lost: !!n.lost, lodged: !!n.lodged } }]).then(() => {
         if (epoch === this.stoneEpoch) arrived?.();
-      })();
-      this.stoneFlight = flight;
+      });
       return true;
     }
     if (m && n.lost) this.dropStone(m, dx, dy);
     return false;
+  }
+
+  /** One stone's ride down a current or a lava stream, and how it ends: lodged flush, over the edge, or ashore. */
+  private async carryStone(m: THREE.Mesh, stone: CarriedStone, flight: StoneFlight, index: number): Promise<void> {
+    const { path, lost, lodged } = stone;
+    const epoch = this.stoneEpoch;
+    const segs = path.length - 1;
+    const end = path[segs];
+    if (segs > 0) {
+      await this.stoneTween(flight, this.stonePace(stone) * segs, (t) => {
+        if (epoch !== this.stoneEpoch) return;
+        const at = Math.min(t * segs, segs - 1e-6);
+        const i = Math.floor(at);
+        const k = at - i;
+        flight.ahead[index] = path.slice(i);
+        flight.on[index] = path[Math.round(at)];
+        m.position.set(path[i].x + (path[i + 1].x - path[i].x) * k, STONE_Y + Math.sin(at * Math.PI * 2) * 0.04, path[i].y + (path[i + 1].y - path[i].y) * k);
+        m.rotation.set(Math.sin(at * 4.1) * 0.08, 0, Math.sin(at * 3.3) * 0.08);
+      });
+    }
+    if (epoch !== this.stoneEpoch) return;
+    if (lost) {
+      const last = segs > 0 ? DIR_DELTA[dirBetween(path[segs - 1], end)] : { dx: 0, dy: 0 };
+      this.dropStone(m, last.dx, last.dy);
+      return;
+    }
+    m.position.set(end.x, STONE_Y, end.y);
+    m.rotation.set(0, 0, 0);
+    if (!lodged) return;
+    m.userData.lodged = true;
+    await this.stoneTween(flight, LODGE_MS, (t) => {
+      if (epoch === this.stoneEpoch) m.position.y = STONE_Y + (LODGED_Y - STONE_Y) * easeOut(t);
+    });
+  }
+
+  /** Lava coming back under the stones on its bed: they're all carried off together. */
+  pourStones(stones: CarriedStone[]): Promise<void> {
+    // Found before any of them moves: one may be carried to where another lay.
+    const rides = stones.flatMap((s) => {
+      const m = this.stoneMesh(s.path[0]);
+      return m ? [{ m, s }] : [];
+    });
+    return this.launchStones(rides);
   }
 
   /** Stones whose bridge went in drop through the gap, without holding up the next move. */
@@ -3042,6 +3231,54 @@ export class World {
     });
   }
 
+  /**
+   * The block touched lava: it flares up, chars and sinks away, in well under a second. It's wood, so the
+   * whole block goes, whichever half touched.
+   */
+  async burn(block: Block): Promise<void> {
+    this.clearBurn();
+    const cells = blockCells(block);
+    const [w, d] = [block.o === 'X' ? cells.length : 1, block.o === 'Y' ? cells.length : 1];
+    const height = block.o === 'S' ? blockLength(block) : 1;
+    const mat = (this.block.material as THREE.MeshStandardMaterial).clone();
+    const from = mat.color.clone();
+    const char = new THREE.Color(0x1c1210);
+    const flames = makeFlames();
+    // The mesh's own axis that points up in this pose.
+    const upright = block.o === 'S' ? 'y' : block.o === 'X' ? 'x' : 'z';
+    const full = this.block.scale[upright];
+    const start = this.block.position.clone();
+    flames.position.set(start.x, 0, start.z);
+    this.frames[this.layer].add(flames);
+    this.block.material = mat;
+    this.burning = { mat, flames };
+    await this.tween(BURN_MS, (t) => {
+      if (this.burning?.mat !== mat) return;
+      mat.color.lerpColors(from, char, Math.min(t * 1.6, 1));
+      mat.emissive.setHex(0xff5a14);
+      mat.emissiveIntensity = 0.9 * Math.sin(Math.min(t * 1.3, 1) * Math.PI);
+      // It collapses into the lava where it lies, rather than sinking out through the tile's underside.
+      const left = Math.max(1 - easeIn(Math.max((t - 0.3) / 0.7, 0)), 0.01);
+      this.block.scale[upright] = full * left;
+      this.block.position.y = start.y * left;
+      playFlames(flames, t, w, d, height);
+    });
+    if (this.burning?.mat !== mat) return;
+    this.block.visible = false;
+    this.clearBurn();
+  }
+
+  /** Put the block's own material back, and the flames away. */
+  private clearBurn(): void {
+    if (!this.burning) return;
+    const { mat, flames } = this.burning;
+    this.burning = null;
+    this.block.material = this.blockMat;
+    mat.dispose();
+    flames.removeFromParent();
+    for (const f of flames.children) ((f as THREE.Mesh).material as THREE.Material).dispose();
+  }
+
   async fall(level: Level, block: Block, broke?: { x: number; y: number }): Promise<void> {
     const key = (x: number, y: number) => this.cellKey(this.layer, x, y, level.width, level.height);
     const tile = broke ? this.tiles.get(key(broke.x, broke.y)) : undefined;
@@ -3201,6 +3438,7 @@ export class World {
       STREAM.slow.map!.offset.x = -((now / STREAM_SLOW_MS) % 1);
       STREAM.fast.map!.offset.x = -((now / STREAM_FAST_MS) % 1);
     }
+    updateLava(now);
     for (const sw of this.swirls) sw.rotation.z = (now / EDDY_MS) * Math.PI * 2;
     this.updateFoam(now);
     for (const g of this.gusts) {
@@ -3832,11 +4070,16 @@ const STONE_FALL_MS = 800;
 /** A stone lodged in the water sits with its top just above the water, flush with the floor. */
 const LODGED_Y = 0.03 - STONE_HEIGHT / 2;
 const LODGE_MS = 220;
+/** A stream draining or filling, as quick as a wall so it never holds up a roll for long, and a block burning. */
+const LAVA_MS = 200;
+const BURN_MS = 450;
 /** Water (Tide Lab): how fast the streaks drift and eddies turn, a ride's pace and rocking, the resisting lean. */
 const STREAM_SLOW_MS = 2600;
 const STREAM_FAST_MS = 1500;
 const EDDY_MS = 3600;
 const RIDE_MS_PER_TILE = 120;
+/** A hurried stone's ride, and then its sinking in, each take at most this: both fit inside one roll. */
+const STONE_RUSH_MS = 75;
 const RIDE_PITCH = 0.045;
 const RIDE_ROLL = 0.032;
 const RIDE_BOB = 0.03;

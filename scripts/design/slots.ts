@@ -35,8 +35,8 @@ function parseCells(text: string): [number, number][] {
   });
 }
 
-/** Water tiles in reading order. */
-const waterCells = (rows: string[]) => rows.flatMap((r, y) => [...r].flatMap((c, x) => (c === '_' ? [`${x},${y}`] : [])));
+/** Water and lava tiles with an entry in the flow line, in reading order. */
+const waterCells = (rows: string[]) => rows.flatMap((r, y) => [...r].flatMap((c, x) => ('_$E'.includes(c) ? [`${x},${y}`] : [])));
 
 /** A flow line's words, one per water tile: `<*7` repeats, a last `v*` fills the rest. */
 function expandFlow(text: string, count: number): string[] {
