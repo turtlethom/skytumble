@@ -3,13 +3,14 @@
 // Moves are written out, not solved, so a scene can show every way a mechanic behaves in one loop, mistakes
 // included: standing and lying, pressed and pressed again. `[Z]` in a text is drawn as a key.
 import { parseFlows, parseLamps, parseLevel } from '../game/ascii';
+import { lavaOf } from '../game/rules';
 import { Level, Move, PAINT_NAMES, Tile } from '../game/types';
 import type { Chapter } from './format';
 
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack';
 
 export interface Mechanic {
   id: MechanicId;
@@ -338,6 +339,24 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['S######...', '###B###...', 'E$$$$$$K..', '......#...', '......#BzG'], [], 0, 2, [], [], parseFlows('@ >*6')),
     moves: moves('RRDRDRDDRRR'),
   },
+  {
+    id: 'lavaCut',
+    name: 'Cutting a stream',
+    text: 'A stream pours out of its source. If the source has a colored collar, switches of that color cut the whole stream at once, or let it pour again. While it\'s cut, its dry bed is floor: cross it, or walk along it. One color can work two streams, so cutting one may start the other.',
+    basic: false,
+    // The first press cuts the near stream and starts the far one; the second swaps them back.
+    level: parseLevel(['....E..E..', 'S##o$#o$#G', '....$..$..'], [0, 0], 0, 2, [], [], parseFlows('@H @h v*4')),
+    moves: moves('RRRRRR'),
+  },
+  {
+    id: 'lavaBack',
+    name: 'Lava coming back',
+    text: 'Lava that\'s let back fills its bed at once, except right under you: the tiles you rest on stay dry until you leave them. So you can roll out onto the bed off a held switch, have the lava close in all round, and roll out the other side. Any roll onto another tile of the bed burns.',
+    basic: false,
+    // Off the held switch onto a river two tiles wide: the lava is back round the block, which stands up on the far bank.
+    level: parseLevel(['....EE....', 'S##O$$###G', '....$$....'], [0], 0, 2, [], [], parseFlows('@H @H v*4')),
+    moves: moves('RRRRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -389,6 +408,10 @@ export function mechanicsIn(level: Level): MechanicId[] {
   // Lava Lab.
   if (tiles.includes(Tile.Lava)) found.add('lava');
   if (found.has('lava') && level.stones?.length) found.add('lavaStones');
+  const sources = new Set(tiles.flatMap((t, i) => (t === Tile.Vent ? [lavaOf(groups[i]).color] : [])));
+  sources.delete(null);
+  if (sources.size) found.add('lavaCut');
+  if (tiles.some((t, i) => t === Tile.HoldSwitch && sources.has(groups[i]))) found.add('lavaBack');
   return [...found];
 }
 

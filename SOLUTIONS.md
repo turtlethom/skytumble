@@ -2545,3 +2545,23 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 11-15  → →◼ ↑ → ↓
 16-17  → →✔
 ```
+
+## `lavalab-03` Dry Run
+
+```
+ 1- 5  ↓ → → ↑ →
+ 6-10  ↓ ↓● ↓ → →
+11-15  → ↓ → ↓ →●
+16-20  ↑ ↑ ← ↓ ↓
+21-24  ← ← ← ←✔
+```
+
+## `lavalab-04` Close Behind
+
+```
+ 1- 5  ← ↓● ←● ↑ →
+ 6-10  → ↓● ↓● ↓ ↓
+11-15  → ↑ ← ↓ →●
+16-20  ← ↑ ← ↓ ←
+21-25  ↑● ↑● ↑ ← ←✔
+```

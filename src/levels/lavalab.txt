@@ -20,3 +20,33 @@ E$$$$$$K....
 ..######....
 ..######z...
 ..#####Bz#G.
+
+=== lavalab-03
+par: 24
+name: Dry Run
+flow: @H >*7 v v v <*6 @h
+switches: 0 0
+idea: One switch color works two streams: when one is cut, the other pours. A cut stream leaves a dry bed, and the beds are the only roads here. They're one tile wide, so the footing you step in on is the footing you have all the way along.
+S####.......
+#####.......
+####o.......
+E$$$$$$$$...
+........$###
+........$###
+........K#o#
+...G#$$$$$$E
+
+=== lavalab-04
+par: 25
+name: Close Behind
+flow: <*7 @I <*7 @I
+switches: 1 1 0
+idea: The river is cut only while you hold a switch down. Step off and it's back at once, everywhere but under you: lying across the dry bed with lava all round, you can still roll out the far side. Cross over for the bridge switch, then do it again to come home.
+....###..
+....###S.
+G#0###O..
+.$$$$$$$E
+.$$$$$$$E
+...O####.
+...####x.
+...#####.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { blockCells, blockLength, bridgeOut, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
-import { LAVA_DRAIN, LAVA_RIDE_MS_PER_TILE, LavaSide, lavaMaterials, makeFlames, makeLava, makeShore, makeVent, playFlames, resetLava, updateLava } from './lava';
+import { LAVA_DRAIN, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
 import { ForestScenery } from './forest';
@@ -258,6 +258,10 @@ interface LavaView {
   lava: THREE.Object3D;
   /** Whether its lava shows: it waits for the block and the idle cube to leave its tile. */
   on: boolean;
+  /** A source, whose lava sinks into its basin after the stream has drained. */
+  vent?: boolean;
+  /** Counts its moves, so a source still sinking stops when it's let pour again or the board is reset. */
+  turn?: number;
 }
 
 interface HedgeView {
@@ -316,6 +320,8 @@ export class World {
    * until they have settled (the user, 2026-12-04; `stonesInWay`).
    */
   private stoneFlights: StoneFlight[] = [];
+  /** Smoke still rising off beds just cut. */
+  private smokes: Smoke[] = [];
   /** A small arrow bobbing over the cube the arrows move, while the block is split. */
   private activeMarker!: THREE.Mesh;
   /** A bright square on the floor around the cube the arrows move. */
@@ -687,6 +693,7 @@ export class World {
     this.swirls = [];
     resetStream();
     resetLava();
+    this.clearSmoke();
     this.lavas = [];
     this.waterRest = null;
 
@@ -1075,9 +1082,9 @@ export class World {
       const turn = dir === 4 ? null : BELT_ROTATION[DIRS[dir]];
       g.add(earth(jitter, this.theme));
       if (tile === Tile.Vent) {
-        const { body, lava } = makeVent(color === null ? null : GROUP_COLORS[color], turn ?? 0);
+        const { body, lava } = makeVent(color === null ? null : GROUP_COLORS[color], turn ?? 0, x * 7 + y * 13);
         g.add(body);
-        this.lavas.push({ x, y, group, lava, on: true });
+        this.lavas.push({ x, y, group, lava, on: true, vent: true });
         return g;
       }
       const { bed, lava } = makeLava(x, y, turn);
@@ -1091,7 +1098,9 @@ export class World {
           if (t === Tile.Lava) return 'lava';
           if (t !== Tile.Vent) return 'land';
           const out = DIR_DELTA[DIRS[lavaOf(groupAt(view, x + dx, y + dz)).dir]];
-          return out.dx === -dx && out.dy === -dz ? 'lava' : 'land';
+          // Its mouth, or the corner of one pouring into the tile next to this: two sources side by side feed one river.
+          const [mx, mz] = [dx + out.dx, dz + out.dy];
+          return (mx === 0 && mz === 0) || (dx !== 0 && dz !== 0 && Math.abs(mx) + Math.abs(mz) === 1) ? 'lava' : 'land';
         };
         const shore = makeShore(x, y, side, dir === 4 ? null : DIR_DELTA[DIRS[dir]]);
         // The shore is floor: this world's own, in the same material as the tiles beside it.
@@ -1923,7 +1932,9 @@ export class World {
       b.slab.scale.set(1, 1, 1);
     }
     this.clearBurn();
+    this.clearSmoke();
     for (const v of this.lavas) {
+      v.turn = (v.turn ?? 0) + 1;
       v.on = this.lavaShows(v, state, true);
       v.lava.visible = v.on;
       v.lava.position.y = 0;
@@ -2103,16 +2114,60 @@ export class World {
   private setLava(state: State): Promise<void> {
     const changes = this.lavas.filter((v) => v.on !== this.lavaShows(v, state, false));
     if (changes.length === 0) return Promise.resolve();
+    const from = new Map<LavaView, number>();
     for (const v of changes) {
       v.on = !v.on;
       v.lava.visible = true;
+      v.turn = (v.turn ?? 0) + 1;
+      from.set(v, v.lava.position.y);
+    }
+    // A source cut sinks a moment after its stream, unwaited for (the user, 2026-12-04), and smokes once it's empty.
+    const sinking = changes.filter((v) => v.vent && !v.on);
+    const now = changes.filter((v) => !sinking.includes(v));
+    this.smokeOff(now.filter((v) => !v.on));
+    for (const v of sinking) {
+      const turn = v.turn;
+      const y = from.get(v)!;
+      void this.tween(LAVA_MS + VENT_SINK_MS, (t) => {
+        if (v.turn !== turn) return;
+        const k = Math.max((t * (LAVA_MS + VENT_SINK_MS) - LAVA_MS) / VENT_SINK_MS, 0);
+        v.lava.position.y = y + (-VENT_DRAIN - y) * (k * k * (3 - 2 * k));
+        if (t === 1) {
+          v.lava.visible = false;
+          this.smokeOff([v]);
+        }
+      });
     }
     return this.tween(LAVA_MS, (t) => {
-      for (const v of changes) {
-        v.lava.position.y = -LAVA_DRAIN * (v.on ? 1 - easeOut(t) : t);
+      for (const v of now) {
+        const y = from.get(v)!;
+        const to = v.on ? 0 : -LAVA_DRAIN;
+        v.lava.position.y = y + (to - y) * (v.on ? easeOut(t) : t);
         if (t === 1) v.lava.visible = v.on;
       }
     });
+  }
+
+  /** The rock smokes for a moment where its lava has just drained. Nothing waits for it. */
+  private smokeOff(cells: { x: number; y: number }[]): void {
+    if (!cells.length) return;
+    const smoke = makeSmoke(cells);
+    this.smokes.push(smoke);
+    this.frames[0].add(smoke.mesh);
+    smoke.play(0, this.camera);
+    void this.tween(SMOKE_MS, (t) => {
+      if (this.smokes.includes(smoke)) smoke.play(t, this.camera);
+    }).then(() => {
+      if (!this.smokes.includes(smoke)) return;
+      this.smokes = this.smokes.filter((s) => s !== smoke);
+      smoke.dispose();
+    });
+  }
+
+  /** An undo, a restart or a new level takes the smoke with it. */
+  private clearSmoke(): void {
+    for (const s of this.smokes) s.dispose();
+    this.smokes = [];
   }
 
   async setWalls(state: State): Promise<void> {
@@ -4072,6 +4127,8 @@ const LODGED_Y = 0.03 - STONE_HEIGHT / 2;
 const LODGE_MS = 220;
 /** A stream draining or filling, as quick as a wall so it never holds up a roll for long, and a block burning. */
 const LAVA_MS = 200;
+/** A cut source's lava sinking into its basin, once its stream has drained. */
+const VENT_SINK_MS = 600;
 const BURN_MS = 450;
 /** Water (Tide Lab): how fast the streaks drift and eddies turn, a ride's pace and rocking, the resisting lean. */
 const STREAM_SLOW_MS = 2600;
