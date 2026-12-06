@@ -854,8 +854,8 @@ export class World {
         return null;
       }
       const view = this.theme.finish.iron !== undefined
-        ? makeGate(GROUP_COLORS[group % GROUP_COLORS.length], wallStone(this.theme), this.theme.finish.iron)
-        : makeWall(GROUP_COLORS[group % GROUP_COLORS.length], wallStone(this.theme));
+        ? makeGate(this.groupColor(group), wallStone(this.theme), this.theme.finish.iron)
+        : makeWall(this.groupColor(group), wallStone(this.theme));
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), view.frame, view.pillar);
       this.walls.push({ layer, x, y, tile, group, pillar: view.pillar, up: true });
       return g;
@@ -869,7 +869,7 @@ export class World {
     }
 
     if (isBridge(tile)) {
-      const color = GROUP_COLORS[group % GROUP_COLORS.length];
+      const color = this.groupColor(group);
       const ghost = box(0.94, 0.04, 0.94, color, { transparent: true, opacity: this.theme.finish.bridgeGhost ?? 0.4 });
       ghost.position.y = -0.1;
       // A retracted bridge keeps its group's color at the edges, so it still names its switch on a pale sky.
@@ -1082,7 +1082,7 @@ export class World {
       const turn = dir === 4 ? null : BELT_ROTATION[DIRS[dir]];
       g.add(earth(jitter, this.theme));
       if (tile === Tile.Vent) {
-        const { body, lava } = makeVent(color === null ? null : GROUP_COLORS[color], turn ?? 0, x * 7 + y * 13);
+        const { body, lava } = makeVent(color === null ? null : this.groupColor(color), turn ?? 0, x * 7 + y * 13);
         g.add(body);
         this.lavas.push({ x, y, group, lava, on: true, vent: true });
         return g;
@@ -1199,7 +1199,7 @@ export class World {
       if (isSluice(tile)) {
         // A sluice gate across the current: two stone posts with caps in the wall's color, and the gate
         // between them, which sinks under the water when it's lowered.
-        const color = GROUP_COLORS[(group & 3) % GROUP_COLORS.length];
+        const color = this.groupColor(group & 3);
         const across = dir === 2 || dir === 3 ? 'z' : 'x';
         const stone = STONE_COLOR;
         // The posts are thin stone plates on the tile's two sides, in the hair of space between a block in
@@ -1651,7 +1651,7 @@ export class World {
       // A stand-in until the Chasm's look: a floor tile over nothing (no soil under it), with a thin line
       // in its light's color, fading in only while lit or rested on (setLights). Its own materials, so
       // it fades on its own; applyLayerAlpha multiplies the fade in through `tubeFade`.
-      const color = GROUP_COLORS[group % GROUP_COLORS.length];
+      const color = this.groupColor(group);
       g.add(floorTile(jitter, this.theme, layer));
       // A glowing border in the light's color (the user's call, 2026-11-24, over a tint across the stone):
       // unlit by the scene, so it shines on dark stone and the hidden path stands apart from floor.
@@ -1693,7 +1693,7 @@ export class World {
       // A stand-in: a low stone with a glowing wisp in its light's color. A timed light has a round stone
       // and a label counting its moves of light; a held one a square stone, the held switch's shape.
       const { color: c, timer } = lampOf(group);
-      const color = GROUP_COLORS[c % GROUP_COLORS.length];
+      const color = this.groupColor(c);
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
       const stoneMat = new THREE.MeshStandardMaterial({ color: COLORS.lampStone, roughness: 0.8 });
       const stone = timer
@@ -1742,7 +1742,7 @@ export class World {
     if (tile === Tile.HoldSwitch) {
       // A square button in its group's color with corner brackets: "keep something on me". It sinks
       // while held and rises when let go (setHolds); a press switch is round and springs back.
-      const color = GROUP_COLORS[group % GROUP_COLORS.length];
+      const color = this.groupColor(group);
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
       const iron = this.theme.finish.iron;
       if (iron !== undefined) {
@@ -1767,6 +1767,13 @@ export class World {
         g.add(plate);
         this.holdSwitches.set(cell, { obj: plate, down: false });
         return g;
+      }
+      // A dark bed where the world's floor is pale (world 9), so a white held switch still shows its edge.
+      if (this.theme.finish.switchBase !== undefined && !this.theme.finish.plastic) {
+        const bed = box(0.84, 0.03, 0.84, this.theme.finish.switchBase, { roughness: 1 });
+        bed.position.y = 0.015;
+        bed.receiveShadow = true;
+        g.add(bed);
       }
       const sw = new THREE.Group();
       const edge = box(0.7, 0.07, 0.7, rimColor(color), { roughness: 0.6 });
@@ -1820,7 +1827,7 @@ export class World {
 
     if (tile === Tile.ExtraHeavy) {
       // The heavy switch's cross, chunkier and with a third bar: it takes more weight.
-      const color = GROUP_COLORS[group % GROUP_COLORS.length];
+      const color = this.groupColor(group);
       const sw = new THREE.Group();
       for (const angle of [0, Math.PI / 3, -Math.PI / 3]) {
         const edge = box(0.84, 0.08, 0.24, rimColor(color), { roughness: 0.6 });
@@ -1838,7 +1845,7 @@ export class World {
     }
 
     if (tile === Tile.SoftSwitch || tile === Tile.HeavySwitch) {
-      const color = GROUP_COLORS[group % GROUP_COLORS.length];
+      const color = this.groupColor(group);
       const sw = new THREE.Group();
       if (tile === Tile.SoftSwitch) {
         const edge = new THREE.Mesh(
@@ -2041,7 +2048,7 @@ export class World {
    */
   private ringLockColor(tile: Tile, group: number): number | null {
     if (group < 0) return null;
-    if (this.hasSwitch(group)) return GROUP_COLORS[group % GROUP_COLORS.length];
+    if (this.hasSwitch(group)) return this.groupColor(group);
     return tile === Tile.FlipLocked ? COLORS.lockStone : null;
   }
 
@@ -3730,7 +3737,7 @@ export class World {
       for (let i = 0; i < w * h; i++) {
         if (!isBridge(there.tiles[i])) continue;
         const group = there.groups[i];
-        const color = GROUP_COLORS[group % GROUP_COLORS.length];
+        const color = this.groupColor(group);
         const on = bridgeOut(there.tiles[i], group, bridges);
         const [x, y] = [i % w, Math.floor(i / w)];
         const sq = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false });
@@ -3782,6 +3789,11 @@ export class World {
     });
   }
 
+  /** A switch group's color in this world: orange, purple, blue, red, unless the theme swaps some (world 9). */
+  private groupColor(group: number): number {
+    return (this.theme.groups ?? GROUP_COLORS)[group % 4];
+  }
+
   private sceneryFor(sky: Theme['sky']): Scenery | null {
     const build = SCENERY[sky];
     if (!build) return null;
@@ -3815,6 +3827,7 @@ export class World {
     this.scene.environment = theme.finish.plastic ? this.plasticEnv : null;
     this.scene.environmentIntensity = 0.5;
     this.sheen.visible = !!theme.finish.plastic;
+    this.stoneMat.color.set(theme.stone ?? STONE_COLOR);
     this.hemi.color.set(theme.hemi.sky);
     this.hemi.groundColor.set(theme.hemi.ground);
     this.hemi.intensity = theme.hemi.intensity;
@@ -4538,6 +4551,10 @@ function makeLowWalls(cells: { x: number; y: number; edge: boolean }[], theme: T
     };
     g.add(merged(cells.map(({ x, y }) => top(x, y)), new THREE.MeshStandardMaterial({ map: dustedMap(stone), roughness: 0.95 })));
   }
+  if (stone.style === 'basalt') {
+    const top = (x: number, y: number) => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(x, LOW_WALL_HEIGHT + 0.002, y);
+    g.add(merged(cells.map(({ x, y }) => top(x, y)), new THREE.MeshStandardMaterial({ map: basaltEndMap(stone), roughness: 0.95 })));
+  }
   if (stone.studs !== undefined) {
     // Four studs a cell, as on a building brick.
     const studs = cells.flatMap(({ x, y }) => [-0.25, 0.25].flatMap((dx) => [-0.25, 0.25].map((dz) => STUD.clone().translate(x + dx, LOW_WALL_HEIGHT + STUD_H / 2, y + dz))));
@@ -4608,7 +4625,7 @@ const dustedMaps = new Map<WallStone, THREE.CanvasTexture>();
 
 function stoneMap(stone: WallStone): THREE.CanvasTexture {
   let map = stoneMaps.get(stone);
-  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : stone.style === 'timber' ? timberCanvas(stone) : brickCanvas(stone), true)));
+  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : brickCanvas(stone), true)));
   return map;
 }
 
@@ -4616,7 +4633,7 @@ function stoneMap(stone: WallStone): THREE.CanvasTexture {
 function dustedMap(stone: WallStone): THREE.CanvasTexture {
   let map = dustedMaps.get(stone);
   if (map) return map;
-  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : stone.style === 'timber' ? timberCanvas(stone) : brickCanvas(stone);
+  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : brickCanvas(stone);
   const ctx = base.getContext('2d')!;
   const size = base.width;
   let s = 7919;
@@ -4647,6 +4664,131 @@ function canvasMap(canvas: HTMLCanvasElement, repeat: boolean): THREE.CanvasText
   map.colorSpace = THREE.SRGBColorSpace;
   if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 4;
+  return map;
+}
+
+/**
+ * Basalt columns (world 9): the sides of tall columns of uneven width standing shoulder to shoulder, each
+ * showing a lit face between two darker angled faces, cracked across here and there where the column
+ * cooled in sections, with fine grains. Repeats seamlessly.
+ */
+function basaltCanvas(stone: WallStone): HTMLCanvasElement {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = 4241;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  ctx.fillStyle = stone.mortar;
+  ctx.fillRect(0, 0, size, size);
+  const widths: number[] = [];
+  for (let sum = 0; sum < size; ) sum += widths[widths.push(50 + rnd() * 26) - 1];
+  const total = widths.reduce((a, b) => a + b, 0);
+  const [dark, light] = stone.flecks ?? ['#1e1c1d', '#6a6466'];
+  let x = 0;
+  for (const raw of widths) {
+    const w = (raw * size) / total;
+    const shade = stone.shades[Math.floor(rnd() * stone.shades.length)];
+    const [px, pw] = [x + 1.5, w - 3];
+    // Three faces of a six-sided column: a narrow one turning away on each side of the lit middle.
+    const [l, r] = [pw * (0.18 + rnd() * 0.08), pw * (0.18 + rnd() * 0.08)];
+    ctx.fillStyle = lighten(shade, -0.18);
+    ctx.fillRect(px, 0, l, size);
+    const mid = ctx.createLinearGradient(px + l, 0, px + pw - r, 0);
+    mid.addColorStop(0, lighten(shade, 0.2));
+    mid.addColorStop(1, lighten(shade, 0.04));
+    ctx.fillStyle = mid;
+    ctx.fillRect(px + l, 0, pw - l - r, size);
+    ctx.fillStyle = lighten(shade, -0.38);
+    ctx.fillRect(px + pw - r, 0, r, size);
+    // Cracks across, where the column cooled in sections: a dark line with a lit lip under it.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, 0, pw, size);
+    ctx.clip();
+    for (let k = 1 + Math.floor(rnd() * 2); k > 0; k--) {
+      const [cy, tilt] = [rnd() * size, (rnd() - 0.5) * 10];
+      for (const off of [-size, 0, size]) {
+        ctx.strokeStyle = stone.mortar;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(px, cy + off);
+        ctx.lineTo(px + pw, cy + off + tilt);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px, cy + off + 2);
+        ctx.lineTo(px + pw, cy + off + tilt + 2);
+        ctx.stroke();
+      }
+    }
+    for (let i = 0; i < 70; i++) {
+      ctx.globalAlpha = 0.25 + rnd() * 0.35;
+      ctx.fillStyle = rnd() < 0.6 ? dark : light;
+      ctx.fillRect(px + rnd() * pw, rnd() * size, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    x += w;
+  }
+  return canvas;
+}
+
+const basaltEnds = new Map<WallStone, THREE.CanvasTexture>();
+
+/**
+ * The columns' ends seen from above: a mosaic of six-sided tops with dark joints, each its own shade and a
+ * little domed, with fine grains. Repeats seamlessly.
+ */
+function basaltEndMap(stone: WallStone): THREE.CanvasTexture {
+  let map = basaltEnds.get(stone);
+  if (map) return map;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = 9173;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  ctx.fillStyle = stone.mortar;
+  ctx.fillRect(0, 0, size, size);
+  // Three columns across and two rows of each kind down, so the grid tiles; corners nudged, the same at every
+  // repeat, so the hexagons come out a little irregular.
+  const [cols, rows] = [3, 4];
+  const [dx, dy] = [size / cols, size / rows];
+  const nudge = (i: number, j: number, k: number) => {
+    const h = Math.sin((i + 7) * 12.9898 + (j + 3) * 78.233 + k * 37.719) * 43758.5453;
+    return (h - Math.floor(h) - 0.5) * 9;
+  };
+  const [dark, light] = stone.flecks ?? ['#1e1c1d', '#6a6466'];
+  const offsets = [-size, 0, size].flatMap((ox) => [-size, 0, size].map((oy) => [ox, oy]));
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const cx = (i + (j % 2 === 0 ? 0 : 0.5)) * dx;
+      const cy = j * dy;
+      const shade = stone.shades[Math.floor(rnd() * stone.shades.length)];
+      for (const [ox, oy] of offsets) {
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = Math.PI / 6 + (k * Math.PI) / 3;
+          ctx.lineTo(ox + cx + Math.cos(a) * dx * 0.55 + nudge(i, j, k), oy + cy + Math.sin(a) * dy * 0.7 + nudge(i, j, k + 6));
+        }
+        ctx.closePath();
+        const dome = ctx.createRadialGradient(ox + cx - dx * 0.12, oy + cy - dy * 0.15, 2, ox + cx, oy + cy, dx * 0.6);
+        dome.addColorStop(0, lighten(shade, 0.14));
+        dome.addColorStop(1, lighten(shade, -0.12));
+        ctx.fillStyle = dome;
+        ctx.fill();
+      }
+    }
+  }
+  for (let i = 0; i < 500; i++) {
+    ctx.globalAlpha = 0.2 + rnd() * 0.3;
+    ctx.fillStyle = rnd() < 0.6 ? dark : light;
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd(), 1 + rnd());
+  }
+  ctx.globalAlpha = 1;
+  basaltEnds.set(stone, (map = canvasMap(canvas, true)));
   return map;
 }
 
@@ -4815,7 +4957,10 @@ function lighten(css: string, by: number): string {
 /** A box of stone whose bricks all come out the same size, whatever the box's proportions. */
 function stoneBox(w: number, h: number, d: number, stone: WallStone, tint = 0xffffff): THREE.Mesh {
   const roughness = stone.studs !== undefined ? 0.32 : 0.95;
-  const mesh = new THREE.Mesh(stoneGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: stoneMap(stone), color: tint, roughness }));
+  const side = new THREE.MeshStandardMaterial({ map: stoneMap(stone), color: tint, roughness });
+  // Basalt shows its columns' six-sided ends on top (and underneath), their sides all round.
+  const ends = stone.style === 'basalt' ? new THREE.MeshStandardMaterial({ map: basaltEndMap(stone), color: tint, roughness }) : null;
+  const mesh = new THREE.Mesh(stoneGeometry(w, h, d), ends ? [side, side, ends, ends, side, side] : side);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -4994,7 +5139,9 @@ function detailMaterials(id: string, shades: number[], style: Theme['floor']['st
                 ? flagstoneTexture(shades, seed)
                 : style === 'sand'
                   ? sandTexture(shades, seed)
-                  : detailTexture(shades, seed);
+                  : style === 'volcanic'
+                    ? volcanicTexture(shades, seed)
+                    : detailTexture(shades, seed);
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 1 });
     mat.userData.keptBetweenLevels = true;
     return mat;
@@ -5250,6 +5397,123 @@ function sandTexture(shades: number[], seed: number): THREE.CanvasTexture {
     ctx.beginPath();
     ctx.arc(rnd() * size, rnd() * size, r, 0, Math.PI * 2);
     ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+/**
+ * Volcanic rock (world 9, the user, 2026-12-05: "more like volcanic rock, and somewhat darker, it just looks
+ * like a lab floor"): a rough slab of scoria in the floor's shades, mottled, its edges chipped, crossed by a
+ * crack or two, and pitted all over with gas bubbles, each a dark hollow with a lit lip on its far side,
+ * with a few rusty grains. A fifth shade, if given, is a maroon laid on in oxidised patches and grains.
+ * Seeded per variant.
+ */
+function volcanicTexture(shades: number[], seed: number): THREE.CanvasTexture {
+  const size = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = seed * 7919 + 71;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const [dark, mid, base, lit] = shades.map(cssColor);
+  const rust = shades[4] as number | undefined;
+  const grain = rust !== undefined ? cssColor(rust) : '#8a5a3c';
+  const fade = (hex: number) => `rgba(${hex >> 16}, ${(hex >> 8) & 255}, ${hex & 255}, 0)`;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  // Oxidised rock in the source rim's maroon (the user, 2026-12-06: "I really like the maroonish color"): two
+  // variants of four are red slabs, washed whole, the others grey with one faint wide flush, so the floor reads
+  // as a mix of red and grey rocks rather than stained. The mottling and bubbles after break the wash up.
+  if (rust !== undefined) {
+    if (seed % 2 === 0) {
+      ctx.globalAlpha = seed === 2 ? 0.42 : 0.3;
+      ctx.fillStyle = cssColor(rust);
+      ctx.fillRect(0, 0, size, size);
+    } else {
+      const [x, y, r] = [rnd() * size, rnd() * size, 90 + rnd() * 50];
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, cssColor(rust));
+      g.addColorStop(1, fade(rust));
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Mottling: big soft patches, darker and lighter.
+  for (let i = 0; i < 14; i++) {
+    const [x, y, r] = [rnd() * size, rnd() * size, 18 + rnd() * 40];
+    const hex = shades[i % 3 === 0 ? 3 : i % 3 === 1 ? 0 : 1];
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, cssColor(hex));
+    g.addColorStop(1, fade(hex));
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Chipped edges: a dark band round the slab, bitten deeper here and there.
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = dark;
+  const band = 6;
+  ctx.fillRect(0, 0, size, band);
+  ctx.fillRect(0, size - band, size, band);
+  ctx.fillRect(0, 0, band, size);
+  ctx.fillRect(size - band, 0, band, size);
+  for (let i = 0; i < 12; i++) {
+    const along = rnd() * size;
+    const [x, y] = [[along, 0], [along, size], [0, along], [size, along]][Math.floor(rnd() * 4)];
+    const r = 5 + rnd() * 11;
+    ctx.beginPath();
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      ctx.lineTo(x + Math.cos(a) * r * (0.6 + rnd() * 0.5), y + Math.sin(a) * r * (0.6 + rnd() * 0.5));
+    }
+    ctx.fill();
+  }
+  // A crack or two, jagged, with a lit edge beside the dark.
+  for (let i = 0; i < 1 + Math.floor(rnd() * 2); i++) {
+    const pts: [number, number][] = [];
+    let [x, y] = [rnd() * size, rnd() * size];
+    const a = rnd() * Math.PI * 2;
+    for (let step = 0; step < 7; step++) {
+      pts.push([x, y]);
+      x += Math.cos(a + (rnd() - 0.5) * 1.6) * 14;
+      y += Math.sin(a + (rnd() - 0.5) * 1.6) * 14;
+    }
+    for (const [off, color, width, alpha] of [[1.2, lit, 1, 0.35], [0, dark, 1.6, 0.8]] as const) {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      pts.forEach(([px, py]) => ctx.lineTo(px + off, py + off));
+      ctx.stroke();
+    }
+  }
+  // Gas bubbles: hollows of every size, a lit lip on the side away from the light.
+  for (let i = 0; i < 90; i++) {
+    const [x, y] = [rnd() * size, rnd() * size];
+    const r = rnd() < 0.85 ? 0.8 + rnd() * 1.8 : 2.6 + rnd() * 2.6;
+    const squash = 0.6 + rnd() * 0.4;
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = lit;
+    ctx.beginPath();
+    ctx.ellipse(x + r * 0.35, y + r * 0.35, r, r * squash, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * squash, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Grit, and a few rusty grains.
+  for (let i = 0; i < 1400; i++) {
+    ctx.globalAlpha = 0.18 + rnd() * 0.25;
+    ctx.fillStyle = rnd() < (rust !== undefined ? 0.08 : 0.02) ? grain : rnd() < 0.55 ? dark : rnd() < 0.5 ? mid : lit;
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd(), 1 + rnd());
   }
   ctx.globalAlpha = 1;
   const map = new THREE.CanvasTexture(canvas);

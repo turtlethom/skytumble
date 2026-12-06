@@ -4,15 +4,20 @@
  */
 export interface Theme {
   /** Also set as `data-theme` on the page body, where the sky gradient and text colors are styled. */
-  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon';
+  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater';
   /** What surrounds the level. */
-  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon';
+  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater';
+  /**
+   * The four switch colors, groups 0-3, if not orange, purple, blue and red. World 9 swaps green and white in
+   * for orange and red, which would read as lava (grilling 2026-12-03).
+   */
+  groups?: [number, number, number, number];
   hemi: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
   /** `grain`: wood grain in this color over the block (world 8's teak). */
   block: { color: number; edge: number; roughness?: number; grain?: number };
-  /** Walkable ground. `detail` lists shades of one color, darkest first, painted over each tile: as soft blotches, as snow, as slate, or as holes in a pegboard, or as meadow grass. */
-  floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' | 'sand' };
+  /** Walkable ground. `detail` lists shades of one color, darkest first, painted over each tile: as soft blotches, as snow, as slate, or as holes in a pegboard, or as meadow grass (`volcanic` takes a fifth, an oxidised tint laid on in patches). */
+  floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' | 'sand' | 'volcanic' };
   /** Under the tiles: a block of soil, and rock spikes, a clump with dangling roots, icicles, jagged shards, dangling pegs, roots with glowing tips, or nothing more. */
   earth: { soil: number; hanging: number; style: 'rock' | 'roots' | 'icicles' | 'shards' | 'pegs' | 'glowroots' | 'plain' | 'drips' };
   fragile: { light: number; dark: number; weathered?: boolean };
@@ -32,6 +37,8 @@ export interface Theme {
    * sunk wall, which has to read as stone in the snow. `deck` tints a wall's top, darker than its sides.
    */
   wall?: WallStone;
+  /** Pushable stones' color, if the usual grey would melt into this floor (world 9's pale ash). */
+  stone?: number;
   /** Where a pad flight lands, if this floor needs a color other than the usual deep blue. */
   landingMark?: number;
   /** Where a flip lands, if this floor needs a color other than the usual violet. */
@@ -40,7 +47,7 @@ export interface Theme {
 
 export interface WallStone {
   /** `timber`: upright planks bolted together, a pier's piles rather than stone. */
-  style: 'brick' | 'ashlar' | 'timber';
+  style: 'brick' | 'ashlar' | 'timber' | 'basalt';
   shades: string[];
   mortar: string;
   deck: number;
@@ -271,6 +278,38 @@ const LAGOON: Theme = {
   },
 };
 
+/**
+ * World 9, the lava world (grilling 2026-12-03): a volcano crater. Volcanic rock floor, grey and maroon, so the dark teak block and
+ * the dark dry beds read; walls of dark basalt columns (the user's pick, 2026-12-05); green and white switches
+ * in place of orange and red. The tile sheet stage: no crater walls, smoke or glow below yet.
+ */
+const CRATER: Theme = {
+  id: 'crater',
+  sky: 'crater',
+  hemi: { sky: 0xf2e6da, ground: 0x4a3a34, intensity: 1.35 },
+  sun: { color: 0xffe6cc, intensity: 2.1 },
+  block: { color: 0x5a3820, edge: 0x2a190c, roughness: 0.7, grain: 0x3f2614 },
+  // Volcanic rock, a mid warm grey (the user, 2026-12-05: pale ash "just looks like a lab floor"), oxidised in
+  // patches of the maroon round a source's rim (the user, 2026-12-06: "I really like the maroonish color").
+  floor: { color: 0x7a716c, detail: [0x4e4643, 0x6a625d, 0x7b736e, 0x938a84, 0x6b3a2f], style: 'volcanic' },
+  earth: { soil: 0x3f2b28, hanging: 0x33221f, style: 'shards' },
+  fragile: { light: 0xb89a78, dark: 0x8a6e52, weathered: true },
+  // Switches sit in dark maroon rock rings, so the white one holds on the floor.
+  // Tubes framed in dark maroon-rusted iron: Toybox's blue would read as a blue switch's color.
+  finish: { switchBase: 0x46292a, tube: 0x5e3029 },
+  // Stones of pale pumice, well above the rock and the basalt walls.
+  stone: 0xc4b8a8,
+  groups: [0x3fbf5f, 0xb57edc, 0x4fc3f7, 0xf4f1ea],
+  wall: {
+    style: 'basalt',
+    // Basalt greys with two columns in four oxidised maroon.
+    shades: ['#3d3a3c', '#4a2c29', '#36333a', '#55332e', '#403c3e', '#4c2d2b'],
+    mortar: '#141213',
+    deck: 0x2e2b2d,
+    flecks: ['#1e1c1d', '#6a6466'],
+  },
+};
+
 /** Chapters with a world of their own; any other chapter uses NEUTRAL. */
 export const CHAPTER_THEMES: Record<string, Theme> = {
   tutorial: STUDIO,
@@ -300,7 +339,7 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
 };
 
 /** Every theme by id, so `?theme=forest` can preview one on any level or on the tile sheet. */
-export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW, lagoon: LAGOON };
+export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW, lagoon: LAGOON, crater: CRATER };
 
 /** The theme for a handmade level, from the chapter in its id (`star-03` is in `star`). */
 export function themeForLevel(id: string): Theme {

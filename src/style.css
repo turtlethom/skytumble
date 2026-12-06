@@ -140,6 +140,37 @@ body[data-theme='lagoon'],
   background: linear-gradient(180deg, #3fa6ea 0%, #7cc6f0 22%, #c4e9f5 42%, #e9f7f4 50%, #8fdcd4 56%, #45bfc4 72%, #1f9bab 100%);
 }
 
+/* World 9, the lava world (tile sheet stage, 2026-12-05): a volcano crater. Smoke-dark warm grey high up,
+   falling into dark depths with a faint ember glow far below, so the pale ash board and every gap read.
+   Dark warm glass panels with an ember accent. Its crest is a small volcano, a stand-in until the name. */
+body[data-theme='crater'],
+.theme-of[data-theme='crater'] {
+  --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 21l6.5-11h2l1.5 2 1.5-2h2L22 21z' fill='%23f3e4d6'/%3E%3Cpath d='M10.5 10l1.5 2 1.5-2-1 4.5h-1z' fill='%23ff8a3c'/%3E%3Ccircle cx='12' cy='5.5' r='1.6' fill='%23f3e4d6' fill-opacity='0.55'/%3E%3Ccircle cx='14.2' cy='3' r='1.2' fill='%23f3e4d6' fill-opacity='0.35'/%3E%3C/svg%3E");
+  --ink: #f3ebe4;
+  --ink-soft: #c9b9ad;
+  --accent: #e0703a;
+  --accent-ink: #1c0f09;
+  --glass: rgba(38, 30, 28, 0.84);
+  --glass-border: rgba(214, 150, 110, 0.38);
+  --shadow: 0 6px 24px rgba(10, 4, 2, 0.55);
+  --hover: rgba(78, 52, 42, 0.95);
+  --panel: linear-gradient(180deg, #4a3830, #241a17);
+  --panel-edge: #e0703a;
+  --select: #b8552a;
+  --title: #f6d8c2;
+  --btn: #3a2c27;
+  --btn-edge: #160e0b;
+  background: linear-gradient(180deg, #4b4544 0%, #3a3434 22%, #2a2424 44%, #1c1616 62%, #1f1311 80%, #3a1a10 100%);
+}
+
+body[data-theme='crater'] .brand h1 {
+  text-shadow: 0 2px 0 #7a3a1e, 0 6px 18px rgba(255, 120, 60, 0.35);
+}
+
+body[data-theme='crater'] .toast {
+  color: #1c0f09;
+}
+
 /* The map keeps its own light panels, whichever world it opens over. */
 body[data-theme='studio'] .sky-map {
   color: #23304a;
