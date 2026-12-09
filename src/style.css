@@ -1247,6 +1247,14 @@ body[data-theme='lagoon'] .dialog h2::after {
   --cliff: #c99a5e;
   --cliff-dark: #7a5534;
 }
+/* Cinderfall's island (stand-in until its scenery): volcanic rock on top with an ember rim over maroon rock. */
+.sm-island.crater,
+.sm-grid.crater {
+  --top: linear-gradient(#8a7f78, #6a605b);
+  --edge: #e8622a;
+  --cliff: #5a3a32;
+  --cliff-dark: #2e1f1c;
+}
 .sm-island.lagoon .sm-float::after {
   background:
     linear-gradient(90deg, transparent 58%, rgba(170, 235, 240, 0.75) 60%, #f2fdff 62.5%, rgba(170, 235, 240, 0.75) 65%, transparent 67%) 0 0 / 100% 92% no-repeat,

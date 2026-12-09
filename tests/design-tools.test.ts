@@ -10,7 +10,7 @@ import { build } from '../scripts/design/block';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
 import { check, layout, layoutCount, parseTemplate, wanted } from '../scripts/design/slots';
-import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, lavaUses, noBackstopPar, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
+import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, lavaUses, lavaWork, noBackstopPar, report, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
 
 const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switches, on: [], shape: 2 });
 
@@ -419,6 +419,15 @@ describe('lava in the tools', () => {
     expect(lint(launch).join('\n')).toContain('the lava source at 0,2 is orange, starting cut');
     expect(strip(launch).rows.join('')).toContain('E$$$$');
     expect(solve(toLevel(flipNS(launch)))!.moves).toHaveLength(solve(level)!.moves.length);
+  });
+
+  it('warn when the best route never cuts or restarts a stream a switch works, and list lava work in the report', () => {
+    expect(lint(launch).join('\n')).not.toContain('never cuts or restarts');
+    // The goal is two rolls from the start: the switch and its stream are scenery.
+    const scenery: Draft = { rows: ['S##G#', '#o###', 'E$$$.'], switches: [0], on: [], shape: 2, flows: parseFlows('@H >*3') };
+    expect(lint(scenery).join('\n')).toContain('WARN: a switch works a lava source, but the best route never cuts or restarts a stream');
+    expect(lavaWork(level, solve(level)!.steps)).toEqual(expect.arrayContaining(['stone loaded', 'launch', 'let back']));
+    expect(report(launch)!.uses).toEqual(expect.arrayContaining(['let back']));
   });
 
   it('warn about a source no switch works', () => {

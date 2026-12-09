@@ -6,8 +6,8 @@
 // The rule (DESIGN.md, *World picker revamp*): a playable world isn't finished without its backdrop.
 // A backdrop is a teaser: it paints only what the world's levels show (the Hollow's lights are its board lights).
 
-/** A world whose backdrop is still to be painted; the test lets these pass. Every world has one now. */
-export const BACKDROP_PENDING = new Set<string>();
+/** A world whose backdrop is still to be painted; the test lets these pass. Cinderfall's comes with its scenery, after batch 1. */
+export const BACKDROP_PENDING = new Set<string>(['cinder']);
 
 /** A small seeded random source, so a backdrop is drawn the same every time. */
 function seeded(seed: number): () => number {

@@ -22,6 +22,7 @@ import chasmlab from './chasmlab.txt?raw';
 import tidelab from './tidelab.txt?raw';
 import cay from './cay.txt?raw';
 import lavalab from './lavalab.txt?raw';
+import cinder from './cinder.txt?raw';
 
 /** Every chapter: the Tutorial, then the campaign in play order, then the labs. Add a chapter by adding its .txt file here. */
 export const CHAPTERS: Chapter[] = [
@@ -37,6 +38,8 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('hollow', hollow),
   // World 8: water currents, pushable stones and walls (2026-11-27).
   parseChapter('cay', cay),
+  // World 9, Cinderfall: lava streams that switches cut and restart, and stones that cool in them (2026-12-06).
+  parseChapter('cinder', cinder),
   // The rule prototypes from the ice lab playtest.
   parseChapter('lab', lab),
   // Launch-pad prototypes for the Windy Peaks lab playtest.

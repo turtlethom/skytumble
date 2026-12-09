@@ -69,6 +69,32 @@ export function lavaUses(level: Level, before: State, r: ReturnType<typeof play>
   return uses;
 }
 
+/** Every lava use (see lavaUses) along a solution's steps, in the order they first happen. */
+export function lavaWork(level: Level, steps: Parameters<typeof play>[2][]): string[] {
+  if (!level.tiles.includes(Tile.Lava)) return [];
+  const seen = new Set<string>();
+  let st = initialState(level);
+  for (const m of steps) {
+    const r = play(level, st, m);
+    if (m !== 'swap') lavaUses(level, st, r).forEach((u) => seen.add(u));
+    st = r.state;
+  }
+  return [...seen];
+}
+
+/**
+ * A switch works a lava source but the best route never cuts or restarts it (Cinderfall's ramp, 2026-12-06:
+ * from `cinder-04` on, a stream's switch is part of the puzzle, so its press has to be on the best route).
+ */
+export function idleStreams(level: Level): string[] {
+  const switchable = level.tiles.some((t, i) => t === Tile.Vent && lavaOf(level.groups[i]).color !== null);
+  if (!switchable) return [];
+  const sol = solve(level);
+  if (!sol) return [];
+  const work = lavaWork(level, sol.steps);
+  return work.includes('cut') || work.includes('let back') ? [] : ['WARN: a switch works a lava source, but the best route never cuts or restarts a stream: the stream is scenery'];
+}
+
 /** Every cell a block covers on a straight ride from one pose to the other. */
 export function rideCells(from: State['block'], to: State['block']): [number, number][] {
   const out: [number, number][] = [];
@@ -698,6 +724,7 @@ export function lint(d: Draft): string[] {
   }
   out.push(...idleSpecials(l));
   out.push(...lightLint(l));
+  out.push(...idleStreams(l));
   return out;
 }
 
@@ -893,7 +920,7 @@ export function report(d: Draft): Report | null {
     states: sol.explored,
     deadEnds: ex.nodes.size - ex.canWin.size,
     reachable: ex.nodes.size,
-    uses: [...ice.uses, ...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps)],
+    uses: [...ice.uses, ...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...lavaWork(level, sol.steps)],
     pushes: ice.pushes,
     floorPar: parOf(tryLevel({ ...d, rows: floorRows })),
     moves: sol.moves.map((m) => LETTER[m]).join(''),
