@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Scenery, canvas, fbm, noise2, seeded, softDot } from './scenery';
 
 /**
@@ -15,13 +16,15 @@ import { Scenery, canvas, fbm, noise2, seeded, softDot } from './scenery';
  */
 
 /** Basalt, lit from above; the maroon of the board's oxidised rock; what it all sinks into. */
-const ROCK = new THREE.Color(0x2a2627);
-const ROCK_LIT = new THREE.Color(0x6b6262);
+const ROCK = new THREE.Color(0x1f1b1c);
+const ROCK_LIT = new THREE.Color(0x4a4243);
 const MAROON = new THREE.Color(0x5e2f29);
 const DEEP = new THREE.Color(0x0e0807);
 /** The glow far below, on the rock's lower reaches and over the bottom of the screen. */
 const EMBER = new THREE.Color(0xc2401a);
 const SMOKE = 0x8d7d74;
+/** Rock lit by lava beside it. */
+const HOT = new THREE.Color(0xd8501c);
 const SPARK = 0xffa040;
 
 /**
@@ -35,6 +38,8 @@ const BOTTOM = -180;
 /** Where the rim sits up the screen, in the view's -1…1 height, and never higher than this under the board. */
 const RIM_AT = 0.74;
 const RIM_HIGHEST = -12;
+/** Columns of the wall's mesh round the ring. */
+const AROUND = 480;
 /** Rock fades into the dark lower down the screen (see the Hollow's SCREEN_DARK). */
 const SCREEN_DARK = 0.42;
 const SCREEN_LIT = 0.9;
@@ -42,6 +47,17 @@ const SCREEN_LIT = 0.9;
 /** Lava falls down the wall: how many, how wide, how fast the lava runs down them. */
 const FALLS = 9;
 const FALL_SPEED = 0.16;
+
+/** A pool on a rock ledge at the top of each fall: its radius (stretched along the wall), where it sits out from the rock, and the lip the fall leaves from. */
+const POOL_R = 1.4;
+const POOL_STRETCH = 1.3;
+const LEDGE_Z = 1.6;
+const LIP = LEDGE_Z + POOL_R + 0.35;
+/** The trickle feeding a pool from a crack above it. */
+const TRICKLE = 2.4;
+/** Salamanders, one on the crest above each pool: how big, and how far either side of it they wander. */
+const SALAMANDER = 1.1;
+const ROAM = 5;
 
 /** Motion. Smoke goes first if it runs slowly. */
 const SMOKE_PUFFS = 22;
@@ -66,6 +82,31 @@ interface Spark {
   z: number;
   y: number;
   rise: number;
+  phase: number;
+}
+
+interface FallSpec {
+  a: number;
+  width: number;
+  top: number;
+  length: number;
+  fall: THREE.Mesh;
+  trickle: THREE.Mesh;
+  shelf: THREE.Group;
+}
+
+/**
+ * A salamander on the rim's crest above a pool, against the sky: it scuttles a while along the skyline,
+ * over the peaks and down into the notches, then basks. `at` and `to` are distances along the rim from
+ * the pool, `home` the pool's angle.
+ */
+interface Salamander {
+  mesh: THREE.Mesh;
+  home: number;
+  at: number;
+  to: number;
+  rest: number;
+  speed: number;
   phase: number;
 }
 
@@ -113,6 +154,93 @@ function fallTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** A pool's slow lava: bright crust lines on orange, drifting. */
+function poolTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = canvas(size);
+  const rnd = seeded(47);
+  ctx.fillStyle = '#ff7424';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 40; i++) {
+    const [x, y, r] = [rnd() * size, rnd() * size, 6 + rnd() * 16];
+    for (const dx of [-size, 0, size]) {
+      for (const dy of [-size, 0, size]) {
+        const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        const hot = rnd() < 0.5;
+        g.addColorStop(0, hot ? 'rgba(255, 220, 110, 0.8)' : 'rgba(120, 30, 10, 0.55)');
+        g.addColorStop(1, 'rgba(255, 120, 40, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Dark basalt, its top lit, with a hot rim where the pool's glow catches it. */
+function shadeRock(geo: THREE.BufferGeometry, seed: number): THREE.BufferGeometry {
+  const n = noise2(seed);
+  const pos = geo.attributes.position;
+  const nor = geo.attributes.normal;
+  const colors: number[] = [];
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const up = nor.getY(i);
+    const grain = fbm(n, pos.getX(i) * 0.8 + 9, pos.getZ(i) * 0.8 + pos.getY(i) * 0.5, 2);
+    c.copy(ROCK).lerp(ROCK_LIT, Math.max(0, up) * 0.8).multiplyScalar(0.7 + grain * 0.6);
+    if (up > 0.5) c.lerp(EMBER, 0.35);
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geo;
+}
+
+/** A rock ledge jutting from the wall to hold a pool: a flat top tapering to a point beneath, set into the rock behind. */
+function ledgeGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(POOL_R + 0.45, (POOL_R + 0.45) * 0.55, 1.4, 14, 2).toNonIndexed();
+  const n = noise2(61);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const k = 1 + (fbm(n, x * 0.9 + 5, z * 0.9 + y * 0.4, 2) - 0.5) * 0.35;
+    p.setXYZ(i, x * k * POOL_STRETCH, y - 0.7, z * k + LEDGE_Z);
+  }
+  geo.computeVertexNormals();
+  return shadeRock(geo, 63);
+}
+
+/**
+ * A fire salamander, nose toward +x: a low dark body, a broad head, a tapering tail and four splayed legs,
+ * black with bright orange spots (they glow, so it reads against dark rock as well as against the pool).
+ */
+function salamanderGeometry(): THREE.BufferGeometry {
+  const parts = [
+    new THREE.SphereGeometry(0.5, 12, 6).scale(1.5, 0.36, 0.5),
+    new THREE.SphereGeometry(0.32, 10, 6).scale(1.1, 0.55, 0.95).translate(0.82, 0.04, 0),
+    new THREE.ConeGeometry(0.2, 1.6, 6).rotateZ(Math.PI / 2).scale(1, 0.6, 1).translate(-1.4, 0, 0),
+    ...[[0.38, 1], [0.38, -1], [-0.4, 1], [-0.4, -1]].map(([x, side]) => new THREE.BoxGeometry(0.14, 0.1, 0.5).translate(x, -0.1, side * 0.3).rotateY(side * x * 0.6)),
+  ].map((g) => g.toNonIndexed());
+  const geo = mergeGeometries(parts);
+  parts.forEach((g) => g.dispose());
+  const pos = geo.attributes.position;
+  const colors: number[] = [];
+  const dark = new THREE.Color(0x231916);
+  const spot = new THREE.Color(0xff8a2a);
+  const n = noise2(67);
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const lit = y > 0.05 && fbm(n, x * 3 + 20, z * 3 + 20, 2) > 0.56;
+    const c = lit ? spot : dark;
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.scale(SALAMANDER, SALAMANDER, SALAMANDER);
+  return geo;
+}
+
 /** A soft puff of smoke: lumps inside a round, fading edge, so a turned sprite never shows its square. */
 function smokeTexture(seed: number): THREE.CanvasTexture {
   const size = 256;
@@ -147,6 +275,11 @@ export class CraterScenery implements Scenery {
   private sparks: Spark[] = [];
   private haze: Haze[] = [];
   private fallMap = fallTexture();
+  private poolMap = poolTexture();
+  private fallSpecs: FallSpec[] = [];
+  /** Where each fall's pool sits, worked out first so the wall can be lit around it. */
+  private plan: { a: number; width: number; top: number; length: number }[] = [];
+  private salamanders: Salamander[] = [];
   private spread = 6;
   /** How far the wall is pushed out for this board, as a factor of RADIUS. */
   private reach = 1;
@@ -157,6 +290,7 @@ export class CraterScenery implements Scenery {
   private ray = new THREE.Vector3();
 
   constructor() {
+    this.plan = this.planFalls();
     this.ring = this.makeWall();
     this.falls = this.makeFalls();
     this.bowl.add(this.ring, this.falls);
@@ -188,10 +322,9 @@ export class CraterScenery implements Scenery {
     this.spread = viewSize * 0.5;
     // A big board's camera stands farther out: push the wall out with it, so it never comes between.
     this.reach = Math.max(1, (viewSize * 0.9 + 28) / RADIUS);
-    for (const m of [this.ring, this.falls]) {
-      m.scale.set(this.reach, 1, this.reach);
-      m.updateMatrix();
-    }
+    this.ring.scale.set(this.reach, 1, this.reach);
+    this.ring.updateMatrix();
+    this.layoutFalls();
     const rnd = seeded(9);
     this.puffs.forEach((p, i) => {
       this.respawn(p, rnd);
@@ -229,6 +362,8 @@ export class CraterScenery implements Scenery {
     // The glow far below breathes slowly.
     this.uniforms.uGlow.value = 0.85 + Math.sin(seconds * 0.7) * 0.1 + Math.sin(seconds * 1.9) * 0.05;
     this.fallMap.offset.y = seconds * FALL_SPEED;
+    this.poolMap.offset.set(seconds * 0.01, seconds * 0.006);
+    for (const sal of this.salamanders) this.crawl(sal, seconds, dt);
     for (const p of this.puffs) {
       p.age += dt;
       if (p.age > SMOKE_LIFE) {
@@ -256,6 +391,39 @@ export class CraterScenery implements Scenery {
       const r = (RADIUS - 8) * this.reach;
       h.sprite.position.set(Math.cos(h.angle) * r, h.y, Math.sin(h.angle) * r);
     }
+  }
+
+  /** Scuttle along the crest, over peaks and into notches, pause to bask, then set off again. */
+  private crawl(sal: Salamander, seconds: number, dt: number): void {
+    let walking = false;
+    if (sal.rest > 0) sal.rest -= dt;
+    else {
+      const step = sal.speed * dt;
+      const left = sal.to - sal.at;
+      if (Math.abs(left) <= step) {
+        sal.at = sal.to;
+        sal.rest = 1.5 + Math.random() * 5;
+        sal.to = (Math.random() * 2 - 1) * ROAM;
+      } else {
+        sal.at += Math.sign(left) * step;
+        walking = true;
+      }
+    }
+    const radius = RADIUS * this.reach;
+    const ang = sal.home + sal.at / radius;
+    const dir = Math.sign(sal.to - sal.at) || 1;
+    // Resting on its nose and tail on the crest (a rigid body balanced on a spike hung out into the air):
+    // tilted along the line between them, down onto the crest under its middle where that's lower.
+    const half = (SALAMANDER * 1.1) / radius;
+    const [nose, tail, mid] = [this.crestAt(ang + half * dir), this.crestAt(ang - half * dir), this.crestAt(ang)];
+    const y = Math.min((nose + tail) / 2, mid + 0.3);
+    // Sitting on the crest: the rock's face there, a little in from its columns.
+    const r = (RADIUS - this.bulge(ang, y)) * this.reach - 1;
+    sal.mesh.position.set(Math.cos(ang) * r, y + 0.12 * SALAMANDER, Math.sin(ang) * r);
+    const slope = (nose - tail) / (SALAMANDER * 2.2);
+    const sway = walking ? Math.sin(seconds * 13 + sal.phase) * 0.3 : Math.sin(seconds * 0.7 + sal.phase) * 0.05;
+    sal.mesh.rotation.y = Math.atan2(-Math.cos(ang) * dir, -Math.sin(ang) * dir) + sway;
+    sal.mesh.rotation.z = THREE.MathUtils.clamp(Math.atan(slope), -1, 1);
   }
 
   private respawn(p: Puff, rnd: () => number): void {
@@ -292,9 +460,17 @@ export class CraterScenery implements Scenery {
   }
   private rimNoise = noise2(59);
 
+  /** The rim's crest as the mesh draws it: straight between its columns (finer notches fall between them). */
+  private crestAt(a: number): number {
+    const k = (((a / (Math.PI * 2)) % 1) + 1) % 1 * AROUND;
+    const i = Math.floor(k);
+    const step = (Math.PI * 2) / AROUND;
+    return THREE.MathUtils.lerp(this.rimAt(i * step), this.rimAt((i + 1) * step), k - i);
+  }
+
   private makeWall(): THREE.Mesh {
     const n = noise2(53);
-    const [around, down] = [480, 80];
+    const [around, down] = [AROUND, 80];
     const light = new THREE.Vector3(-0.35, 0.85, 0.4).normalize();
     const positions: number[] = [];
     const colors: number[] = [];
@@ -345,6 +521,8 @@ export class CraterScenery implements Scenery {
       c.copy(ROCK).lerp(MAROON, rust * 0.8).lerp(ROCK_LIT, lit * 0.75).multiplyScalar((0.7 + grain * 0.6) * (0.45 + 0.55 * seam ** 0.4));
       // The glow far below reddens the rock's lower reaches.
       c.lerp(EMBER, THREE.MathUtils.smoothstep(-y, 30, 150) * 0.35);
+      // Lava lights the rock round it, so pools and falls sit on the cliff instead of floating in front of it.
+      c.lerp(HOT, this.lavaLight(Math.atan2(z, x), y));
       colors.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -355,46 +533,107 @@ export class CraterScenery implements Scenery {
     return mesh;
   }
 
+  /** How far the rock face stands in from RADIUS at angle `a` and height `y` (the wall's bulges and ledges, not its columns). */
+  private bulge(a: number, y: number): number {
+    const n = this.wallNoise;
+    return fbm(n, a * RADIUS * 0.04, y * 0.04, 4) * 12 + Math.max(0, Math.sin(y * 0.09 + fbm(n, a * RADIUS * 0.015, 7, 2) * 5)) ** 8 * 4;
+  }
+  private wallNoise = noise2(53);
+
   /**
-   * Lava falls down the wall from notches under the rim: a ribbon hugging the rock, the lava running down
-   * it, a soft glow round it and a hot lip where it spills over. Spaced round the ring, so every turn of the
-   * view shows a couple on the far wall.
+   * Lava falls down the wall, each spilling from the lip of a pool on a rock ledge under the rim, the pool
+   * fed by a trickle from a crack above it (the user, 2026-12-09: "it seems like the falls come out of
+   * nothing"). Spaced round the ring, so every turn of the view shows a couple on the far wall. Built once
+   * here; `layoutFalls` bends them onto the wall for each board, since the wall is pushed out with it and
+   * the ledges and salamanders keep their own size.
    */
   private makeFalls(): THREE.Group {
     const group = new THREE.Group();
-    const rnd = seeded(23);
-    const n = noise2(53);
+    const rnd = seeded(29);
     // Fades out (to clear, not to the dark: over the glow-reddened rock a dark fall showed as a black line) lower down.
-    const lava = this.fadeMaterial(new THREE.MeshBasicMaterial({ map: this.fallMap, color: 0xe8d0c0, side: THREE.DoubleSide, transparent: true, depthWrite: false }), 0.5, 0.84, 0, true);
-    const lip = new THREE.SpriteMaterial({ map: softDot(), color: 0xff8a30, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
-    for (let f = 0; f < FALLS; f++) {
-      const a = ((f + 0.3 + rnd() * 0.4) / FALLS) * Math.PI * 2;
-      const width = 0.9 + rnd() * 0.7;
-      const top = this.rimAt(a) - 2.5 - rnd() * 2;
-      const length = 70 + rnd() * 30;
-      const ribbon = (w: number, out: number) => {
-        const geo = new THREE.PlaneGeometry(w, length, 1, 40);
-        const p = geo.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-          const [x, y] = [p.getX(i), p.getY(i)];
-          const yy = top - length / 2 + y;
-          // Follow the rock's bulges a little, and wander side to side as it falls.
-          const wander = (fbm(n, f * 13 + yy * 0.03, 77, 2) - 0.5) * 1.5;
-          const bulge = fbm(n, a * RADIUS * 0.04, yy * 0.04, 4) * 12 + Math.max(0, Math.sin(yy * 0.09 + fbm(n, a * RADIUS * 0.015, 7, 2) * 5)) ** 8 * 4;
-          p.setXYZ(i, x + wander, yy, -(RADIUS - bulge - out));
-        }
-        geo.rotateY(-a - Math.PI / 2);
-        return geo;
-      };
-      const fall = new THREE.Mesh(ribbon(width, 2.2), lava);
-      const spill = new THREE.Sprite(lip);
-      const r = RADIUS - fbm(n, a * RADIUS * 0.04, top * 0.04, 4) * 12 - 2.4;
-      spill.position.set(Math.cos(a) * r, top - 1, Math.sin(a) * r);
-      spill.scale.setScalar(width * 2.4);
-      group.add(fall, spill);
+    const lava = this.fadeMaterial(new THREE.MeshBasicMaterial({ map: this.fallMap, color: 0xe8d0c0, side: THREE.DoubleSide, transparent: true, depthWrite: false }), 0.42, 0.8, 0, true);
+    const pool = this.fadeMaterial(new THREE.MeshBasicMaterial({ map: this.poolMap, color: 0xf0d8c8 }), SCREEN_DARK, SCREEN_LIT, 0);
+    const rock = this.fadeMaterial(new THREE.MeshBasicMaterial({ vertexColors: true }), SCREEN_DARK, SCREEN_LIT, 0);
+    const heat = new THREE.SpriteMaterial({ map: softDot(), color: 0xff8a30, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+    const ledge = ledgeGeometry();
+    const surface = new THREE.CircleGeometry(POOL_R, 24).rotateX(-Math.PI / 2).scale(POOL_STRETCH, 1, 1);
+    const lizard = this.fadeMaterial(new THREE.MeshBasicMaterial({ vertexColors: true }), SCREEN_DARK, SCREEN_LIT, 0);
+    const body = salamanderGeometry();
+    for (const { a, width, top, length } of this.plan) {
+      const fall = new THREE.Mesh(new THREE.PlaneGeometry(width, length, 1, 40), lava);
+      const trickle = new THREE.Mesh(new THREE.PlaneGeometry(0.5, TRICKLE, 1, 6), lava);
+      const shelf = new THREE.Group();
+      const glow = new THREE.Sprite(heat);
+      glow.position.set(0, 0.5, LEDGE_Z + 0.4);
+      glow.scale.set(POOL_R * 4, POOL_R * 2.2, 1);
+      const surf = new THREE.Mesh(surface, pool);
+      surf.position.set(0, 0.06, LEDGE_Z);
+      shelf.add(new THREE.Mesh(ledge, rock), surf, glow);
+      const salamander = new THREE.Mesh(body, lizard);
+      salamander.rotation.order = 'YZX';
+      group.add(fall, trickle, shelf, salamander);
+      this.fallSpecs.push({ a, width, top, length, fall, trickle, shelf });
+      this.salamanders.push({ mesh: salamander, home: a, at: (rnd() - 0.5) * ROAM, to: (rnd() - 0.5) * ROAM, rest: rnd() * 6, speed: 0.6 + rnd() * 0.5, phase: rnd() * 10 });
     }
-    group.matrixAutoUpdate = false;
     return group;
+  }
+
+  private planFalls(): { a: number; width: number; top: number; length: number }[] {
+    const rnd = seeded(23);
+    return Array.from({ length: FALLS }, (_, f) => {
+      const a = ((f + 0.3 + rnd() * 0.4) / FALLS) * Math.PI * 2;
+      return { a, width: 0.9 + rnd() * 0.7, top: this.rimAt(a) - 2.2 - rnd() * 1.2, length: 70 + rnd() * 30 };
+    });
+  }
+
+  /** How strongly the lava lights the rock at angle `a` and height `y`: round each pool, the crack feeding it, down each fall. */
+  private lavaLight(a: number, y: number): number {
+    let light = 0;
+    for (const f of this.plan) {
+      let d = Math.abs(a - f.a) % (Math.PI * 2);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      const arc = d * RADIUS;
+      if (arc > 10) continue;
+      const dy = y - f.top;
+      light += Math.exp(-(arc * arc) / 18 - (dy * dy) / 12) * 0.75;
+      if (dy < 0) light += Math.exp(-(arc * arc) / 4.5) * Math.exp(dy / 45) * 0.6;
+      else if (dy < TRICKLE + 0.8) light += Math.exp(-(arc * arc) / 0.8) * 0.5;
+    }
+    return Math.min(0.8, light);
+  }
+
+  /** Bend each fall onto the wall as it stands for this board, from the lip of its pool's ledge. */
+  private layoutFalls(): void {
+    const n = this.wallNoise;
+    for (const [f, { a, width, top, length, fall, trickle, shelf }] of this.fallSpecs.entries()) {
+      // The wall's face here, in this board's units (the ring is scaled out by reach, its height kept).
+      const face = (y: number) => (RADIUS - this.bulge(a, y)) * this.reach;
+      const turn = -a - Math.PI / 2;
+      const put = (geo: THREE.BufferGeometry, from: number, len: number, out: (drop: number) => number, wander: number, wide: (drop: number) => number) => {
+        const p = geo.attributes.position as THREE.BufferAttribute;
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        for (let i = 0; i < p.count; i++) {
+          // PlaneGeometry's own x and y, kept in the uv; rebuilt from them every layout.
+          const v = geo.attributes.uv.getY(i);
+          const y = from - len * (1 - v);
+          const drop = from - y;
+          const x = (geo.attributes.uv.getX(i) - 0.5) * wide(drop) + (fbm(n, f * 13 + y * 0.03, 77, 2) - 0.5) * wander;
+          const z = -(face(y) - out(drop));
+          // Turned to face the middle from angle a.
+          p.setXYZ(i, x * c + z * s, y, -x * s + z * c);
+        }
+        p.needsUpdate = true;
+        geo.computeBoundingSphere();
+      };
+      // The fall leaves the pool's front lip and settles against the rock within a few units.
+      // Spilling wide over the lip, it narrows to its stream as it settles against the rock.
+      const spill = (drop: number) => 1 - THREE.MathUtils.smoothstep(drop, 0, 5);
+      put(fall.geometry, top, length, (drop) => 1 + (LIP - 1) * (1 - THREE.MathUtils.smoothstep(drop, 0, 3.5)), 1.5, (drop) => width + (POOL_R * 1.3 - width) * spill(drop));
+      put(trickle.geometry, top + TRICKLE, TRICKLE, () => 0.7, 0, () => 0.5);
+      const r = face(top);
+      shelf.position.set(Math.cos(a) * r, top, Math.sin(a) * r);
+      shelf.rotation.y = turn;
+    }
   }
 
   private makeSmoke(): void {

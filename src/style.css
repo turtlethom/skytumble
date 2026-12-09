@@ -160,7 +160,8 @@ body[data-theme='crater'],
   --title: #f6d8c2;
   --btn: #3a2c27;
   --btn-edge: #160e0b;
-  background: linear-gradient(180deg, #4b4544 0%, #3a3434 22%, #2a2424 44%, #1c1616 62%, #1f1311 80%, #3a1a10 100%);
+  /* Lighter smoke high up (2026-12-09), so the crater's dark rim stands out against it. */
+  background: linear-gradient(180deg, #776c67 0%, #5c5350 16%, #3a3333 38%, #1c1616 62%, #1f1311 80%, #3a1a10 100%);
 }
 
 body[data-theme='crater'] .brand h1 {

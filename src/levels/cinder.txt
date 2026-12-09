@@ -61,3 +61,35 @@ switches: 0 1
 E$$$$$$Izh##G
 .#B##B#......
 .######......
+
+=== cinder-06
+par: 14
+name: Bellows
+idea: One switch works both streams: every press cuts one and lets the other back, so only one bed is ever dry. Cut the west stream from the start, ride its bed down to the rock between, and press there: the west stream comes back and the east one stops. Ride that bed up to the goal. Cross straight from the west bank onto that switch and the lava comes back under you.
+flow: @H @h v*
+switches: 0 0
+...E...E...
+S#o$zzz$###
+###$zzz$###
+###$zzz$##G
+###$zzz$zzz
+###$o##$zzz
+###$###$zzz
+###$###$zzz
+...$...$...
+
+=== cinder-07
+par: 31
+name: Vortex
+idea: Two streams spiral in toward the goal. Green stops the outer one, and its dry bed is the road: climb onto it, ride it round the rim, and stand on purple's switch in the corner to stop the inner one. Then follow the green bed in along the spiral, loop round the middle, and come onto the goal over the end of the purple stream.
+flow: @H > > > > > > > > v v > > > > > > v v ^ v v ^ > < v ^ ^ v ^ ^ < < < < < < ^ ^ < < < < < < < < @I
+switches: 1 0
+E$$$$$$$$$.
+#######z#$.
+#$$$$$$$#$.
+#$##zzz$o$.
+#$#$zG#$#$.
+o$#$#z#z#$.
+#$#$$$$$$$.
+S$#####zzzz
+z$$$$$$$$$E
