@@ -49,3 +49,15 @@ E$$$$$$$$$$$o
 zzzzzzzzzz#..
 ..........#..
 ..........G..
+
+=== cinder-05
+par: 37
+name: Hot Load
+idea: One switch cuts the lava and raises the wall before the goal, so you have to finish with the stream pouring. The other lowers the wall where the stream ends. Cut the stream, load both stones onto the dry bed from the far bank, lower the end wall, and let the lava back: the first stone rides out past the end, and the second meets it and cools at the stream's end. Stand on that one and push the first into the pool beyond: it cools into the last step to the goal.
+flow: @H >*6
+switches: 0 1
+.S##o##......
+.o#####......
+E$$$$$$Izh##G
+.#B##B#......
+.######......

@@ -145,6 +145,19 @@ describe('lava', () => {
     expect(r.burned).toEqual([{ x: 3, y: 2 }]);
   });
 
+  it('burns the block that nudges a stone onto the switch from the bed', () => {
+    // Standing on the dry bed, the block sends a stone onto the switch: the lava comes back under it (2026-12-09).
+    const level = lv(['..o..', '#####', 'E$$$$', 'S####'], '@h >*4', [0]);
+    const stood = at(level, { x: 2, y: 2, o: 'S' }, { stones: [1 * 5 + 2] });
+    const r = step({ ...level, stones: [{ x: 2, y: 1 }] }, stood, 'up');
+    expect(r.nudged?.to).toEqual({ x: 2, y: 0 });
+    expect(r.outcome).toBe('fall');
+    expect(r.burned).toEqual([{ x: 2, y: 2 }]);
+    // A nudge from the bed that doesn't press leaves the bed dry and the block safe.
+    const short = at(level, { x: 2, y: 3, o: 'S' }, { stones: [2 * 5 + 2] });
+    expect(step({ ...level, stones: [{ x: 2, y: 2 }] }, short, 'up').outcome).toBe('ok');
+  });
+
   it('is refused where streams meet, loop, or come from nowhere, or with pieces not settled yet', () => {
     expect(lavaErrors(lv(['S#E', 'E$$', 'G#$'], '@ @ > v v')).join()).toMatch(/meet/);
     expect(lavaErrors(lv(['S#G', '$$.'], '>*2')).join()).toMatch(/no source/);

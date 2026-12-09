@@ -1295,6 +1295,11 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
   // The stone's press can pull the bridge from under the block or the idle cube.
   if (!supported(view, b, bridges, hedges)) return { ...result, outcome: 'fall' };
   if (state.other && !isSolid(view, state.other.x, state.other.y, bridges, hedges)) return { ...result, outcome: 'fall', dropped: { ...state.other } };
+  // Lava the stone's press lets back burns the block or the idle cube resting on its bed, as after a roll
+  // (frozen 2026-12-06; found 2026-12-09, when a block standing on the bed sent a stone onto the switch and lived).
+  const burned = burns(view, next, b);
+  if (burned.length) return { ...result, outcome: 'fall', burned };
+  if (state.other && lavaAt(view, next, state.other.x, state.other.y)) return { ...result, outcome: 'fall', burned: [{ ...state.other }], dropped: { ...state.other } };
   // Nudged from the water (the user took Claude's pick, 2026-11-29, with `cay-13`'s pitch): once the
   // stone is out of the way the current carries the block on, in the same move, like anything else
   // resting wholly on flowing water.
