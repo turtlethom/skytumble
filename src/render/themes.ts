@@ -281,7 +281,7 @@ const LAGOON: Theme = {
 /**
  * World 9, the lava world (grilling 2026-12-03): a volcano crater. Volcanic rock floor, grey and maroon, so the dark teak block and
  * the dark dry beds read; walls of dark basalt columns (the user's pick, 2026-12-05); green and white switches
- * in place of orange and red. The tile sheet stage: no crater walls, smoke or glow below yet.
+ * in place of orange and red. Its surroundings are crater.ts (2026-12-09).
  */
 const CRATER: Theme = {
   id: 'crater',

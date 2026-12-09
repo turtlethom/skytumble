@@ -401,7 +401,8 @@ body[data-theme='night'],
 
 /* The map keeps its own light panels, whichever world it opens over. */
 body[data-theme='night'] .sky-map,
-body[data-theme='hollow'] .sky-map {
+body[data-theme='hollow'] .sky-map,
+body[data-theme='crater'] .sky-map {
   color: #23304a;
   --ink: #23304a;
   --ink-soft: #5b6884;
@@ -1247,13 +1248,24 @@ body[data-theme='lagoon'] .dialog h2::after {
   --cliff: #c99a5e;
   --cliff-dark: #7a5534;
 }
-/* Cinderfall's island (stand-in until its scenery): volcanic rock on top with an ember rim over maroon rock. */
+/* Cinderfall's island (2026-12-09, with its scenery): dark volcanic rock with an ember rim, maroon rock
+   beneath, a thin stream of lava pouring from a notch in it. */
 .sm-island.crater,
 .sm-grid.crater {
-  --top: linear-gradient(#8a7f78, #6a605b);
+  --top: linear-gradient(#5a504c, #3a3230);
   --edge: #e8622a;
   --cliff: #5a3a32;
-  --cliff-dark: #2e1f1c;
+  --cliff-dark: #1e1412;
+  color: #f3ebe4;
+}
+.sm-island.crater .sm-progress {
+  color: #e6c9b4;
+}
+.sm-island.crater .sm-float::after {
+  background:
+    linear-gradient(90deg, transparent 61%, rgba(255, 106, 30, 0.7) 62.5%, #ffd36a 64%, rgba(255, 106, 30, 0.7) 65.5%, transparent 67%) 0 0 / 100% 88% no-repeat,
+    radial-gradient(circle at 64% 2%, rgba(255, 140, 60, 0.7) 0, rgba(255, 140, 60, 0) 10%),
+    linear-gradient(var(--cliff), var(--cliff-dark));
 }
 .sm-island.lagoon .sm-float::after {
   background:
@@ -1876,6 +1888,26 @@ body.at-menu .bottom {
   60% {
     transform: translate(calc(var(--x) - 20px), calc(var(--y) - 60px));
     opacity: 0.7;
+  }
+}
+
+/* Cinderfall's sparks rise out of the glow below, flickering out on the way up. */
+.bd-drift.bd-ember {
+  animation-name: bd-rise;
+  animation-timing-function: ease-out;
+}
+
+@keyframes bd-rise {
+  0% {
+    transform: translate(var(--x), var(--y));
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--x) + 90px), calc(var(--y) - 760px));
+    opacity: 0;
   }
 }
 
