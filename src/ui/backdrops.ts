@@ -1038,7 +1038,7 @@ function columnSeams(x0: number, x1: number, top: (x: number) => number, bottom:
  * A floating slab of the board's volcanic rock, seen a little from above: tiles on top, a rock face,
  * shards hanging beneath. `lava` runs a stream across it from a stone basin and off its right edge.
  */
-function cinderSlab(x: number, y: number, w: number, o: { lava?: boolean; stone?: number; button?: number; fade: number }): string {
+function cinderSlab(x: number, y: number, w: number, o: { lava?: boolean; fade: number }): string {
   const dep = w * 0.2;
   const face = w * 0.07;
   const [x0, x1] = [x - w / 2, x + w / 2];
@@ -1063,25 +1063,35 @@ function cinderSlab(x: number, y: number, w: number, o: { lava?: boolean; stone?
   if (o.lava) {
     const [sy0, sy1] = [y - dep * 0.62, y - dep * 0.3];
     const bx = x0 + w * 0.12;
-    extra += `<path fill="#ff7a2a" d="M${r1(bx)} ${r1(sy0)}L${r1(x1 - sk * 0.5)} ${r1(sy0)}L${r1(x1 - sk * 0.3)} ${r1(sy1)}L${r1(bx)} ${r1(sy1)}Z"/>`;
-    extra += `<path fill="none" stroke="#ffd36a" stroke-width="${r1(w * 0.006)}" stroke-dasharray="${r1(w * 0.05)} ${r1(w * 0.03)}" d="M${r1(bx + w * 0.03)} ${r1((sy0 + sy1) / 2)}L${r1(x1 - sk * 0.4)} ${r1((sy0 + sy1) / 2)}"/>`;
+    // The stream: wavy banks, and crests of bright and dark crust rolling along it toward the edge (the
+    // user, 2026-12-09: a dashed line down its middle read as a road, not a flow).
+    const wave = (from: number, to: number, y: number, amp: number, len: number, phase: number) => {
+      // Points from `from` to `to`, either way round.
+      const pts: string[] = [];
+      const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
+      for (let wx = lo; wx <= hi + 0.1; wx += len / 8) pts.push(`${r1(Math.min(wx, hi))} ${r1(y + Math.sin(((wx - lo) / len) * Math.PI * 2 + phase) * amp)}`);
+      if (from > to) pts.reverse();
+      return 'M' + pts.join('L');
+    };
+    const len = w * 0.09;
+    const amp = (sy1 - sy0) * 0.12;
+    const far = wave(bx, x1 - sk * 0.5, sy0, amp, len * 1.6, 0.5);
+    const near = wave(x1 - sk * 0.3, bx, sy1, amp, len * 1.6, 2);
+    extra += `<clipPath id="bd-cinder-stream"><path d="${far}L${near.slice(1)}Z"/></clipPath>`;
+    extra += `<path fill="#ff6a1e" d="${far}L${near.slice(1)}Z"/>`;
+    let crests = '';
+    const h = sy1 - sy0;
+    // Wavelengths of one or half a wave, so every crest repeats as the group slides one wave on.
+    for (const [k, color, width, op, per, a] of [[0.24, '#ffd36a', 0.008, 0.9, 1, 0.1], [0.5, '#c2401a', 0.012, 0.65, 0.5, 0.06], [0.74, '#ffb04a', 0.007, 0.85, 1, 0.08], [0.4, '#ff9a3a', 0.005, 0.55, 0.5, 0.05]] as const) {
+      crests += `<path fill="none" stroke="${color}" stroke-opacity="${op}" stroke-width="${r1(w * width)}" stroke-linecap="round" d="${wave(bx - len * 2, x1 + len, sy0 + h * k, h * a, len * per, k * 9)}"/>`;
+    }
+    extra += `<g clip-path="url(#bd-cinder-stream)"><g class="bd-flow" style="--len:${r1(len)}px">${crests}</g></g>`;
     // The pour off the edge, down the face and on into the dark.
     extra += `<path fill="url(#bd-cinder-fall)" d="M${r1(x1 - sk * 0.4)} ${r1(sy0)}L${r1(x1)} ${r1(sy1)}L${r1(x1 + w * 0.03)} ${r1(y + w * 0.9)}L${r1(x1 - w * 0.05)} ${r1(y + w * 0.9)}L${r1(x1 - w * 0.04)} ${r1(y)}Z"/>`;
     // The source: a stone basin glowing at its mouth.
     const bw = w * 0.1;
     extra += `<rect x="${r1(bx - bw)}" y="${r1(sy0 - dep * 0.3)}" width="${r1(bw * 1.1)}" height="${r1(dep * 0.75)}" fill="#564b4c"/><rect x="${r1(bx - bw)}" y="${r1(sy0 - dep * 0.3)}" width="${r1(bw * 1.1)}" height="${r1(dep * 0.14)}" fill="#7a6a68"/>`;
     extra += `<circle cx="${r1(bx)}" cy="${r1((sy0 + sy1) / 2)}" r="${r1(w * 0.07)}" fill="url(#bd-cinder-hot)"/>`;
-  }
-  if (o.button !== undefined) {
-    const bx = x0 + w * o.button;
-    const by = y - dep * 0.5;
-    extra += `<ellipse cx="${r1(bx)}" cy="${r1(by)}" rx="${r1(w * 0.07)}" ry="${r1(dep * 0.24)}" fill="#46292a"/><ellipse cx="${r1(bx)}" cy="${r1(by - dep * 0.04)}" rx="${r1(w * 0.05)}" ry="${r1(dep * 0.16)}" fill="#3fbf5f"/>`;
-  }
-  if (o.stone !== undefined) {
-    const sx = x0 + w * o.stone;
-    const s = w * 0.11;
-    const by = y - dep * 0.35;
-    extra += `<rect x="${r1(sx - s / 2)}" y="${r1(by - s)}" width="${r1(s)}" height="${r1(s)}" fill="#c4b8a8"/><path fill="#d8cdbd" d="M${r1(sx - s / 2)} ${r1(by - s)}L${r1(sx - s / 2 + s * 0.2)} ${r1(by - s - s * 0.25)}L${r1(sx + s / 2 + s * 0.2)} ${r1(by - s - s * 0.25)}L${r1(sx + s / 2)} ${r1(by - s)}Z"/><path fill="#9c907f" d="M${r1(sx + s / 2)} ${r1(by - s)}L${r1(sx + s / 2 + s * 0.2)} ${r1(by - s - s * 0.25)}L${r1(sx + s / 2 + s * 0.2)} ${r1(by - s * 0.25)}L${r1(sx + s / 2)} ${r1(by)}Z"/>`;
   }
   return `<g opacity="${o.fade}"><path fill="#33221f" d="${shards}"/><rect x="${r1(x0)}" y="${r1(y)}" width="${r1(w)}" height="${r1(face)}" fill="#4e3a35"/><path fill="#7a716c" d="${top}"/><path fill="#6b3a2f" opacity="0.35" d="M${r1(x0 + w * 0.55)} ${r1(y)}L${r1(x1)} ${r1(y)}L${r1(x1 - sk)} ${r1(y - dep)}L${r1(x0 + w * 0.62)} ${r1(y - dep)}Z"/><path fill="none" stroke="#4e4643" stroke-width="${r1(Math.max(1, w * 0.004))}" d="${tiles}"/>${extra}</g>`;
 }
@@ -1141,16 +1151,75 @@ function cinderBackdrop(): string {
       <path fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="3" d="${columnSeams(-400, 320, left.at, 860, 34)}${columnSeams(1280, 2000, right.at, 860, 34)}"/>
       <path fill="none" stroke="#6b3a2f" stroke-opacity="0.35" stroke-width="5" d="${columnSeams(-383, 320, left.at, 520, 68)}${columnSeams(1297, 2000, right.at, 520, 68)}"/>
       ${lavaFall(200, left.at(200) + 18, 380, 11, rand)}${lavaFall(1420, right.at(1420) + 18, 360, 10, rand)}
+      ${cinderLedge(900, 1360, 545, 1290)}
+      ${cinderSalamander(1110, 539, 1.4, 150)}
     </g>
     <g class="bd-layer" data-depth="0.38">
       ${cinderSlab(330, 520, 300, { lava: true, fade: 1 })}
-      ${cinderSlab(1290, 470, 260, { stone: 0.3, button: 0.68, fade: 1 })}
     </g>
     <g class="bd-layer" data-depth="0.56">
       <g fill="#8d7d74" opacity="0.08">${lowSmoke}</g>
       ${embers}
     </g>
   </svg>`;
+}
+
+/**
+ * A rock ledge jutting from the crater's wall, from `x0` into the wall past `x1`, its top at `y`, with a small
+ * lava pool near the wall end (as in play, where each fall's pool sits on a ledge).
+ */
+function cinderLedge(x0: number, x1: number, y: number, poolX: number): string {
+  const dep = 12;
+  const face = 15;
+  // The front lip wanders a little, and the free end is broken off rough.
+  let lip = '';
+  for (let x = x0 + 14; x <= x1; x += 22) lip += `L${r1(x)} ${r1(y + Math.sin(x * 0.07) * 1.5)}`;
+  const top = `M${r1(x0)} ${r1(y - 2)}${lip}L${r1(x1)} ${r1(y - dep)}L${r1(x0 + 10)} ${r1(y - dep)}Z`;
+  let under = `M${r1(x0)} ${r1(y - 2)}L${r1(x0 + 4)} ${r1(y + face * 0.6)}`;
+  // Hanging shards, longer toward the wall where the ledge is rooted.
+  const n = 9;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const x = x0 + (x1 - x0) * t;
+    under += `L${r1(x - (x1 - x0) / n / 2)} ${r1(y + face + (i % 2 ? 6 + 46 * t * t : 2))}L${r1(x)} ${r1(y + face)}`;
+  }
+  under += `L${r1(x1)} ${r1(y - 2)}Z`;
+  return `
+      <path fill="#1a1213" d="${under}"/>
+      <path fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="2" d="M${r1(x0 + 60)} ${r1(y)}l3 ${face}M${r1(x0 + 150)} ${r1(y)}l2 ${face}M${r1(x0 + 240)} ${r1(y)}l3 ${face}M${r1(x0 + 330)} ${r1(y)}l2 ${face}"/>
+      <path fill="#4a3c3b" d="${top}"/>
+      <path fill="none" stroke="#7a5a4c" stroke-opacity="0.6" stroke-width="1.5" d="M${r1(x0)} ${r1(y - 2)}${lip}"/>
+      <ellipse cx="${r1(poolX)}" cy="${r1(y + 6)}" rx="70" ry="26" fill="url(#bd-cinder-hot)"/>
+      <ellipse cx="${r1(poolX)}" cy="${r1(y - dep / 2)}" rx="30" ry="5.5" fill="#2a1a16"/>
+      <ellipse cx="${r1(poolX)}" cy="${r1(y - dep / 2)}" rx="27" ry="4.2" fill="#ff6a1e"/>
+      <ellipse cx="${r1(poolX - 4)}" cy="${r1(y - dep / 2 - 0.6)}" rx="15" ry="2" fill="#ffd36a" opacity="0.85"/>
+      <circle cx="${r1(poolX)}" cy="${r1(y - dep / 2)}" r="60" fill="url(#bd-cinder-hot)" opacity="0.6"/>`;
+}
+
+/**
+ * A lava salamander, as in play: dark with glowing orange spots, walking its ledge (`bd-patrol`) and turning at
+ * each end, its legs stepping in diagonal pairs and its tail swaying. Faces west at `x`, its feet at `y`.
+ */
+function cinderSalamander(x: number, y: number, k: number, walk: number): string {
+  // Local coordinates: head toward -x, the tail out to +100, feet at y = 10.
+  const leg = (hx: number, far: boolean, delay: number) =>
+    `<g class="bd-leg" style="--delay:${delay}s"><path fill="none" stroke="${far ? '#140c0b' : '#231916'}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M${hx} 2L${hx - 3} 8L${hx - 8} 10"/></g>`;
+  const spots = [[-21, -4, 1.6], [-4, -3.5, 2.2], [7, -4.5, 2], [17, -3, 2.3], [3, 2, 1.5], [24, 1, 1.4], [38, -3, 1.8], [52, -2.5, 1.5], [66, -1, 1.2]]
+    .map(([sx, sy, r]) => `<circle cx="${sx}" cy="${sy}" r="${r}"/>`)
+    .join('');
+  return `
+      <g transform="translate(${r1(x)} ${r1(y - 10 * k)}) scale(${k})">
+        <g class="bd-patrol" style="--walk:${r1(-walk / k)}px">
+          <g class="bd-face">
+            ${leg(-8, true, -0.35)}${leg(26, true, 0)}
+            <g class="bd-tail"><path fill="#231916" stroke="#ff7a2a" stroke-opacity="0.3" stroke-width="0.8" d="M28 -6Q62 -8 100 2Q64 3 28 5Z"/></g>
+            <path fill="#231916" stroke="#ff7a2a" stroke-opacity="0.35" stroke-width="0.8" d="M-32 -1Q-31 -6 -24 -7Q-16 -9 -10 -6Q8 -9 30 -6Q34 0 30 5Q8 7 -10 3Q-16 4 -24 3Q-31 3 -32 -1Z"/>
+            <g fill="#ff8a2a">${spots}</g>
+            <circle cx="-25" cy="-4" r="1.2" fill="#ffd36a"/>
+            ${leg(-8, false, 0)}${leg(26, false, -0.35)}
+          </g>
+        </g>
+      </g>`;
 }
 
 /** Backdrops by chapter id. */

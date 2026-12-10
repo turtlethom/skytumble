@@ -160,8 +160,9 @@ body[data-theme='crater'],
   --title: #f6d8c2;
   --btn: #3a2c27;
   --btn-edge: #160e0b;
-  /* Lighter smoke high up (2026-12-09), so the crater's dark rim stands out against it. */
-  background: linear-gradient(180deg, #776c67 0%, #5c5350 16%, #3a3333 38%, #1c1616 62%, #1f1311 80%, #3a1a10 100%);
+  /* Dark smoke lit orange from below just over the crater's rim, as if by lava out of sight (2026-12-09: the
+     user liked it darker, with more glow); the rim's dark rock stands out against the glow. */
+  background: linear-gradient(180deg, #221c1d 0%, #352523 8%, #59291b 17%, #3d1d16 30%, #1c1414 52%, #1f1311 80%, #3a1a10 100%);
 }
 
 body[data-theme='crater'] .brand h1 {
@@ -1912,6 +1913,87 @@ body.at-menu .bottom {
   }
 }
 
+/* Cinderfall's stream rolls along its slab toward the edge: its crests slide one wave on and repeat. */
+.bd-flow {
+  animation: bd-flow 1.6s linear infinite;
+}
+
+@keyframes bd-flow {
+  to {
+    transform: translateX(var(--len));
+  }
+}
+
+/* Cinderfall's salamander walks its ledge and back, turning at each end, its legs stepping in diagonal pairs. */
+.bd-patrol {
+  animation: bd-patrol 16s ease-in-out infinite;
+}
+
+@keyframes bd-patrol {
+  0%,
+  6% {
+    transform: translateX(0);
+  }
+  44%,
+  56% {
+    transform: translateX(var(--walk));
+  }
+  94%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.bd-face {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bd-face 16s linear infinite;
+}
+
+@keyframes bd-face {
+  0%,
+  49% {
+    transform: scaleX(1);
+  }
+  50.5%,
+  98.5% {
+    transform: scaleX(-1);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.bd-leg {
+  transform-box: fill-box;
+  transform-origin: 70% 0%;
+  animation: bd-step 0.35s ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+@keyframes bd-step {
+  from {
+    transform: rotate(-24deg);
+  }
+  to {
+    transform: rotate(20deg);
+  }
+}
+
+.bd-tail {
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: bd-tail 2.2s ease-in-out infinite alternate;
+}
+
+@keyframes bd-tail {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(6deg);
+  }
+}
+
 /* The Hollow Deep's lights bob over their plinths, as they do in play. */
 .bd-bob {
   animation: bd-bob 3.2s ease-in-out var(--delay, 0s) infinite alternate;
@@ -1956,6 +2038,11 @@ body.asleep .bd-drift,
 body.asleep .bd-wings,
 body.asleep .bd-sway,
 body.asleep .bd-bob,
+body.asleep .bd-flow,
+body.asleep .bd-patrol,
+body.asleep .bd-face,
+body.asleep .bd-leg,
+body.asleep .bd-tail,
 body.asleep .sm-float {
   animation-play-state: paused;
 }
@@ -1966,7 +2053,12 @@ body.asleep .sm-float {
   }
   .sm-float,
   .bd-sway,
-  .bd-bob {
+  .bd-bob,
+  .bd-flow,
+  .bd-patrol,
+  .bd-face,
+  .bd-leg,
+  .bd-tail {
     animation: none;
   }
 }

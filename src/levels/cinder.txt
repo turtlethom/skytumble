@@ -63,20 +63,21 @@ E$$$$$$Izh##G
 .######......
 
 === cinder-06
-par: 14
+par: 20
 name: Bellows
-idea: One switch works both streams: every press cuts one and lets the other back, so only one bed is ever dry. Cut the west stream from the start, ride its bed down to the rock between, and press there: the west stream comes back and the east one stops. Ride that bed up to the goal. Cross straight from the west bank onto that switch and the lava comes back under you.
-flow: @H @h v*
+idea: One switch works both streams: every press cuts one and lets the other back, so only one bed is ever dry. Cut the west stream to cross it, then press on the rock between: that one press lets the west stream back and stops the east one. Push the stone into the west stream, and the lava carries it down and round into the pool by the goal, where it cools into the last step; then cross the dry east bed. Push it into the east stream instead and it cools uselessly at that stream's foot.
+flow: @H @h v v v v v v v v v v v v v > > > > > > >
 switches: 0 0
-...E...E...
-S#o$zzz$###
-###$zzz$###
-###$zzz$##G
-###$zzz$zzz
-###$o##$zzz
-###$###$zzz
-###$###$zzz
-...$...$...
+...E...E....
+S#o$###$###.
+###$#o#$###.
+###$###$###.
+.##$#B#$###.
+...$###$###.
+...$###$###.
+...$zzzz###.
+...$$$$$$$z.
+..........G.
 
 === cinder-07
 par: 31
