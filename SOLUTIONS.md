@@ -1872,6 +1872,17 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 31-31  ←✔
 ```
 
+## `cinder-08` Dead Man's Switch
+
+```
+ 1- 5  ↓ → → ↑ ←
+ 6-10  ↓ → →◼ ↑ →
+11-15  ↓ →◼● → ↑ →
+16-20  ↓ → → ↓ ↓
+21-25  ← ← ↓ → ↑
+26-29  ← ←◼● ←● ←●✔
+```
+
 ## `lab-01` Glide
 
 ```

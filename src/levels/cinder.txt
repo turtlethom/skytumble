@@ -94,3 +94,18 @@ o$#$#z#z#$.
 #$#$$$$$$$.
 S$#####zzzz
 z$$$$$$$$$E
+
+=== cinder-08
+par: 29
+name: Dead Man's Switch
+idea: The switch at the stream's mouth keeps the lava cut only while something rests on it, and it's out of reach. Push the stone into the stream: the lava carries it down onto the switch, and that cuts the lava that carried it. Cross the dry bed, go round the far bank, and push the stone off the switch into the pool by the goal: the lava comes back behind it, and the stone is the last step. Stand on the switch yourself and the bed dries under you, but every step off it is onto the bed.
+flow: @H v v v v v
+switches: 0
+#####E....
+S####$#...
+###B#$###.
+#####$###.
+.....$..#.
+.....$###.
+..#GzO###.
+......###.
