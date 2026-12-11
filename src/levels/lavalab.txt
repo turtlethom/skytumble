@@ -88,3 +88,31 @@ ash: 3
 S###zzzzzzzzz
 ####zzzzzzzzz
 
+=== lavalab-08
+par: 14
+name: Pontoons
+idea: One move of ash, and the rocks in the lake cost nothing to stand or lie on. Straight ahead is three tiles of lava, two moves whichever way you cross. Stand on the far end of the first rock, lie north onto the rock running north beside it, then roll sideways along that row: lying across the one lava gap covers both its tiles in a single move, and the next rocks carry you to the far side. The southern rocks look the same and cost two.
+ash: 1
+.###z#z###zzzz...
+.###z#z###zzzz...
+.#g###zzz######G#
+.###z#zz#zzzzz###
+.###z#zz#zzzzz...
+..S.zzzzzzzzzz...
+
+=== lavalab-09
+par: 32
+name: Fair Share
+idea: Two paths of single lava tiles, three each, that only a cube can turn on, each to a switch that opens the other path's wall. One crust of three moves can't walk both, but a split gives each cube its own three: press the ash switch, split, send one cube up and the other down, and they meet by the goal.
+ash: 3
+switches: 0 1
+............
+.....zzo#I##
+.####z.....#
+.g##[......#
+.###.......G
+.###.......#
+.S###z.....#
+.....zzo#H##
+............
+

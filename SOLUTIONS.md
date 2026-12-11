@@ -2701,3 +2701,23 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 11-15  → → → ↑ ↑
 16-17  ↑ ↑✔
 ```
+
+## `lavalab-08` Pontoons
+
+```
+ 1- 5  ↑ ↑ → → ↑
+ 6-10  → → → → ↓
+11-14  → → → →✔
+```
+
+## `lavalab-09` Fair Share
+
+```
+ 1- 5  ↑ ↑ → →✂ ↓
+ 6-10  ↓ ↓ → → ↓
+11-15  → →● → ↹↑ →
+16-20  ↑ → →● → →
+21-25  → → ↓ ↓ ↓
+26-30  ↓ ↹→ → → ↑
+31-32  ↑ ↑✔
+```

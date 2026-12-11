@@ -1542,6 +1542,12 @@ export class World {
         bar.castShadow = bar.receiveShadow = true;
         sw.add(edge, bar);
       }
+      // Where the arms cross, a plate of crust with the dots it gives: the moves on lava a press fills to.
+      const side = ashMaterial();
+      const plate = new THREE.Mesh(ASH_PLATE, [side, side, ashFace(this.level ? ashMoves(this.level) : 3), side, side, side]);
+      plate.position.y = 0.07;
+      plate.castShadow = plate.receiveShadow = true;
+      sw.add(plate);
       sw.position.y = 0.05;
       g.add(sw);
       this.ashSwitches.set(`${x},${y}`, sw);
@@ -6239,6 +6245,8 @@ const PAINT_COLORS = [0xffffff, 0xd8302a, 0x2357d6, 0xf4cf2e, 0x8a3fc4, 0xf28a1e
  */
 /** An ash switch's bar: one stroke of its X, as long as a heavy switch's. */
 const ASH_BAR = new THREE.BoxGeometry(0.8, 0.1, 0.2);
+/** An ash switch's plate, where its X's arms cross, standing a little proud of them. */
+const ASH_PLATE = new THREE.BoxGeometry(0.46, 0.06, 0.46);
 
 /** Pale ash, speckled with darker grains and a few black cinders. One texture for the pit and the bands. */
 let ashCanvas: HTMLCanvasElement | null = null;
@@ -6331,6 +6339,45 @@ const DIE: Record<number, [number, number][]> = {
   6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
   7: [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]],
 };
+/** Dots as on a die, `n` of them, `gap` apart in the middle of a square canvas: dark hollows with a pale lip. */
+function drawPips(ctx: CanvasRenderingContext2D, size: number, n: number, gap: number, r: number): void {
+  for (const [dx, dy] of DIE[Math.min(n, 7)] ?? []) {
+    const [x, y] = [size / 2 + dx * gap, size / 2 + dy * gap];
+    ctx.fillStyle = 'rgba(245,242,236,0.9)';
+    ctx.beginPath();
+    ctx.arc(x, y + r * 0.12, r * 1.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2f2926';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * The top of an ash switch's plate (the user, 2026-12-10: a switch giving one move looked like one giving three):
+ * whole crust with the dots the block will wear once pressed, drawn larger to read on the floor.
+ */
+const ashFaces = new Map<number, THREE.MeshStandardMaterial>();
+function ashFace(n: number): THREE.MeshStandardMaterial {
+  const cached = ashFaces.get(n);
+  if (cached) return cached;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(crustTexture(), 0, 0);
+  ctx.strokeStyle = 'rgba(38,32,31,0.85)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, size - 10, size - 10);
+  drawPips(ctx, size, n, 74, 30);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1 });
+  ashFaces.set(n, mat);
+  return mat;
+}
+
 function ashCrumble(left: number, full: number, dim = false): THREE.MeshStandardMaterial {
   const key = `${left}/${full}/${dim}`;
   const cached = crumbles.get(key);
@@ -6364,18 +6411,7 @@ function ashCrumble(left: number, full: number, dim = false): THREE.MeshStandard
     ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
-  // The dots: dark hollows with a pale lip below, a die's layout in the middle of the face.
-  for (const [dx, dy] of DIE[Math.min(left, 7)] ?? []) {
-    const [x, y] = [size / 2 + dx * 54, size / 2 + dy * 54];
-    ctx.fillStyle = 'rgba(245,242,236,0.9)';
-    ctx.beginPath();
-    ctx.arc(x, y + 2, 19, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2f2926';
-    ctx.beginPath();
-    ctx.arc(x, y, 17, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  drawPips(ctx, size, left, 54, 17);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, alphaTest: 0.5, color: dim ? 0xbdbdbd : 0xffffff });
@@ -6385,7 +6421,7 @@ function ashCrumble(left: number, full: number, dim = false): THREE.MeshStandard
 
 /** How long lava takes to crust over under a coat, and a crust to crack and sink once left. */
 const CRUST_GROW_MS = 320;
-const CRUST_SINK_MS = 520;
+const CRUST_SINK_MS = 820;
 const CRUST_PLATE = new THREE.BoxGeometry(1, 0.07, 1);
 
 /**
