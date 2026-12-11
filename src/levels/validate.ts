@@ -240,7 +240,7 @@ function mixesWalls(level: Level): boolean {
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
 // Held switches since cay-11 (2026-11-29): a stone resting on one holds it, as the block does.
-const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring, Tile.Lava, Tile.Vent]);
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring, Tile.Lava, Tile.Vent, Tile.Ash]);
 /** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
 // Shapes joined 2026-11-29 (batch 3): a cube and a standing tall block ride like the standing block; a
 // lying tall block rides only wholly on flowing water. Stones still meet only the normal block.
@@ -311,16 +311,21 @@ export function waterErrors(level: Level): string[] {
   return errors;
 }
 /** The tiles lava shares a level with so far: the basics, stones, walls, held switches and pads (splitters, shapes, belts and tubes come with the world's batches). */
-const LAVA_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Pad, Tile.Lava, Tile.Vent]);
+// Splitters and the cube switch joined 2026-12-09 (Cinderfall's batch 3; frozen as the code had them:
+// no split toward lava, an idle cube holds a held switch, lava coming back burns it). Shapes stay to
+// the cube and the normal block.
+const LAVA_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Pad, Tile.Lava, Tile.Vent, Tile.Splitter, Tile.ShapeSwitch, Tile.Ash]);
 
 /** Lava's checks (2026-12-04): one floor, its settled partners only, and every stream from one source, never meeting another or itself. */
 export function lavaErrors(level: Level): string[] {
   const lava = (t: Tile) => t === Tile.Lava || t === Tile.Vent;
-  if (!level.tiles.some(lava) && !level.ceiling?.tiles.some(lava)) return [];
+  const ash = level.tiles.includes(Tile.Ash) || !!level.ceiling?.tiles.includes(Tile.Ash);
+  if (!level.tiles.some(lava) && !level.ceiling?.tiles.some(lava)) return ash ? ['the ash coat only matters with lava: an ash switch needs lava in the level'] : [];
+  if (level.ash !== undefined && !(Number.isInteger(level.ash) && level.ash >= 1 && level.ash <= 7)) return [`ash: expected 1 to 7 moves on lava, got ${level.ash}`];
   const errors: string[] = [];
   if (level.ceiling) errors.push('lava stays on one floor');
-  if (level.startShape) errors.push('lava only meets the normal block so far');
-  if (level.tiles.some((t) => !LAVA_TILES.has(t))) errors.push('lava only mixes with the basics, stones, walls, held switches and pads, until its other meetings are settled');
+  if (level.startShape === 3 || level.tiles.some((t, i) => t === Tile.ShapeSwitch && level.groups[i] === 3)) errors.push('lava only meets the cube and the normal block so far, not the tall block');
+  if (level.tiles.some((t) => !LAVA_TILES.has(t))) errors.push('lava only mixes with the basics, stones, walls, held switches, pads, splitters and the cube switch, until its other meetings are settled');
   const w = level.width;
   const deltas = [[0, -1], [0, 1], [-1, 0], [1, 0]];
   const flow = (i: number) => (lava(level.tiles[i]) ? lavaOf(level.groups[i]).dir : 4);

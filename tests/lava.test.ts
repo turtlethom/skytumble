@@ -172,4 +172,35 @@ describe('lava', () => {
     expect(solve(lv(['S#zG']))).toBeNull();
     expect(solve(lv(['SBzG']))?.moves.length).toBe(3);
   });
+
+  describe('with split cubes and the cube switch (frozen 2026-12-09)', () => {
+    it('never splits toward lava, as toward a gap', () => {
+      // Standing up onto the splitter from lying north-south below it.
+      const onto = (rows: string[]) => step(lv(rows), at(lv(rows), { x: 1, y: 1, o: 'Y' }), 'up');
+      expect(onto(['z[#', 'S##', '###']).split).toBeUndefined();
+      expect(onto(['#]z', 'S##', '###']).split).toBeUndefined();
+      expect(onto(['z]#', 'S##', '###']).split).toEqual({ x: 2, y: 0 });
+    });
+
+    it('lets an idle cube hold a held switch, keeping the stream cut, and burns it when lava comes back', () => {
+      const level = lv(['E###', '$#O#', '$###', '$#S#'], '@H v v v', [0]);
+      const cube = (x: number, y: number) => ({ x, y, o: 'S' as const, n: 1 as const });
+      // The moving cube steps off; the idle one stays on the held switch, and the bed stays dry.
+      const r = step(level, at(level, cube(3, 1), { other: { x: 2, y: 1 } }), 'down');
+      expect(r.outcome).toBe('ok');
+      expect(lavaAt(level, r.state, 0, 2)).toBe(false);
+      // The moving cube steps off the held switch while the idle one waits on the bed: it burns.
+      const cut = { ...r.state, block: cube(2, 1), other: { x: 0, y: 2 } };
+      expect(lavaAt(level, cut, 0, 2)).toBe(false);
+      const back = step(level, cut, 'right');
+      expect(back.outcome).toBe('fall');
+    });
+
+    it('lets the cube switch meet lava, but not the tall block', () => {
+      const ok = lv(['Sc#z', '####']);
+      expect(lavaErrors(ok)).toEqual([]);
+      expect(lavaErrors(lv(['St#z', '####']))[0]).toMatch(/tall/);
+      expect(lavaErrors(lv(['S]##', 'z###']))).toEqual([]);
+    });
+  });
 });

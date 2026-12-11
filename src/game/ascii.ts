@@ -154,6 +154,8 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
         } else if (TRAY_CHARS.includes(c)) {
           tile = Tile.Tray;
           group = TRAY_CHARS.indexOf(c) + 1;
+        } else if (c === 'g') {
+          tile = Tile.Ash;
         } else if (c === '{') {
           tile = Tile.Gate;
           group = gateColors[gateIndex++] ?? 1;
@@ -388,6 +390,7 @@ const CHARS: Record<Tile, string> = {
   [Tile.Spring]: 'Y',
   [Tile.Lava]: '$',
   [Tile.Vent]: 'E',
+  [Tile.Ash]: 'g',
 };
 
 export function formatLevel(level: Level): string {

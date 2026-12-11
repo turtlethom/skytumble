@@ -49,7 +49,9 @@ export function waterUses(level: Level, before: State, r: ReturnType<typeof play
  * What a move did with lava (2026-12-04): `pool cool` and `stream cool`, a nudged stone that became floor in
  * still lava or down a stream; `stone loaded`, one left lying on a cut stream's dry bed, and `launch`, lava
  * coming back under one; `cut` and `let back`, a source stopped or started; `on the bed`, the block resting on
- * a dry bed (lava let back onto it burns it, so it never rests on lava).
+ * a dry bed (lava let back onto it burns it, so it never rests on lava). The ash coat (2026-12-10): `ash press`,
+ * the block coated at an ash switch; `ash walk`, a move of ash spent with the block on lava (or lava cut or
+ * let back under it); `ash wait`, one spent by the idle cube.
  */
 export function lavaUses(level: Level, before: State, r: ReturnType<typeof play>): string[] {
   if (!level.tiles.includes(Tile.Lava)) return [];
@@ -64,7 +66,11 @@ export function lavaUses(level: Level, before: State, r: ReturnType<typeof play>
     const [was, is] = [before.bridges, r.state.bridges].map((b) => lavaRuns(level.groups[i], b, level.bridgesOn));
     if (was !== is) uses.push(is ? 'let back' : 'cut');
   });
-  const bed = r.outcome === 'fall' ? [] : blockCells(r.state.block).filter(([x, y]) => lava(x, y) && !r.state.lodged?.includes(y * w + x));
+  if (r.ashed) uses.push('ash press');
+  const spent = (x: number, y: number) => !!r.spent?.some((c) => c.x === x && c.y === y);
+  if (r.spent?.some((c) => blockCells(r.state.block).some(([x, y]) => x === c.x && y === c.y))) uses.push('ash walk');
+  if (r.spent && r.state.other && spent(r.state.other.x, r.state.other.y)) uses.push('ash wait');
+  const bed = r.outcome === 'fall' ? [] : blockCells(r.state.block).filter(([x, y]) => lava(x, y) && !spent(x, y) && !r.state.lodged?.includes(y * w + x));
   if (bed.length) uses.push('on the bed');
   return uses;
 }
@@ -143,6 +149,8 @@ export interface Draft {
   shape: number;
   /** The block's paint at the start, [bottom, top]. */
   paint?: [Paint, Paint];
+  /** Moves on lava an ash switch's press gives, if not the default. */
+  ash?: number;
   /** Gate colors in reading order. */
   gates?: number[];
   /** Light switches in reading order (the Chasm). */
@@ -159,6 +167,7 @@ const isSwitch = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch ||
 export function toLevel(d: Draft): Level {
   const level = parseLevel(d.rows, d.switches, d.on.reduce((m, g) => m | (1 << g), 0), d.shape, d.gates ?? [], d.lamps ?? [], d.flows ?? []);
   if (d.paint) level.startPaint = d.paint;
+  if (d.ash) level.ash = d.ash;
   return level;
 }
 
@@ -188,6 +197,12 @@ export function archPars(level: Level): { x: number; y: number; par: number | nu
   return level.tiles.flatMap((t, i) =>
     t === Tile.Arch ? [{ x: i % level.width, y: Math.floor(i / level.width), par: parOf({ ...level, tiles: level.tiles.map((u, j) => (j === i ? Tile.Water : u)) }) }] : [],
   );
+}
+
+/** The level with every ash switch laid as floor (2026-12-10): par there says whether the coat is needed. */
+export function ashFloor(level: Level): Level | null {
+  if (!level.tiles.includes(Tile.Ash)) return null;
+  return { ...level, tiles: level.tiles.map((t) => (t === Tile.Ash ? Tile.Floor : t)) };
 }
 
 export function heldFloor(level: Level): Level | null {
@@ -948,6 +963,7 @@ export function block(name: string, d: Draft): string {
     ...paintOpts(d.paint, d.gates),
     d.lamps?.length ? `!lamps ${d.lamps.map((l) => `${l.timer || 'held'}${l.color ? `/${l.color}` : ''}`).join(' ')}` : '',
     d.flows?.length ? `!flow ${formatFlows(toLevel(d))}` : '',
+    d.ash ? `!ash ${d.ash}` : '',
   ];
   return [`@${name}`, ...opts.filter(Boolean), ...d.rows].join('\n');
 }

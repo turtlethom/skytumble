@@ -12,7 +12,7 @@ import { Tile } from '../../src/game/types';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
-import { archPars, backstops, heldFloor, noBackstopPar, lavaUses, levelColors, lightReport, lightText, waterUses } from './checks';
+import { archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUses, levelColors, lightReport, lightText, waterUses } from './checks';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -111,6 +111,10 @@ for (const arg of process.argv.slice(2)) {
     const stoneText_ = unstoned === undefined ? '' : `  stones→floor par: ${unstoned ? unstoned.moves.length : 'unsolvable'}`;
     // Split cubes on belts: the par without a cube ever holding the other's push.
     const nb = level.tiles.includes(Tile.Splitter) && level.tiles.includes(Tile.Conveyor) ? noBackstopPar(level) : undefined;
+    // Ash switches as floor: the coat earns its place only if par rises or the level can't be solved.
+    const af = ashFloor(level);
+    const unashed = af && solve(af);
+    const ashText = af ? `  ash→floor par: ${unashed ? unashed.moves.length : 'unsolvable'}` : '';
     const backstopText = nb === undefined ? '' : `  backstop→off par: ${nb ?? 'unsolvable'}`;
     const pads = [...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...splitUses];
     // Swaps are free; their share of all actions is the swap-tedium measure.
@@ -121,13 +125,13 @@ for (const arg of process.argv.slice(2)) {
     console.log(
       `par ${sol.moves.length}  states ${sol.explored}  dead ends ${dead}/${ex.nodes.size}  ` +
         `uses [${[...u.uses, ...pads].join(', ')}]  pushes ${u.pushes}  presses [${pressed.join(' ')}]  ` +
-        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${backstopText}${stoneText_}${archText}${beltText}${swapText}`,
+        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${ashText}${backstopText}${stoneText_}${archText}${beltText}${swapText}`,
     );
     const seen = touched(level, sol.steps);
     console.log(rows.map((r, y) => [...r].map((c, x) => ('.-'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));
     // Special pieces the solution never touches read as clutter (toy-17's stray cube switch). Raised walls
     // are left out: one the solution never bumps can still be doing its job.
-    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*B]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
+    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*Bg]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
     const lights = lightReport(level, sol.steps);
     if (lights) console.log(`lights: ${lightText(lights)}`);
     if (unused.length) console.log(`UNUSED specials (the solution never touches them; keep only deliberate decoys): ${unused.join(' ')}`);

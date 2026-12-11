@@ -16,6 +16,7 @@ import { Level, PAINT_NAMES, Paint } from '../game/types';
  *   guard: off                    optional: a teaching level skips the signature's one-trick guard
  *   shape: cube                   optional: start as a cube or a tall block (default: the normal block)
  *   paint: red blue               optional: the block's paint at the start, bottom then top (one word: all over)
+ *   ash: 3                        optional: moves on lava an ash switch's press gives (1-7; default 3)
  *   gates: red purple             optional: gate colors in reading order (default red)
  *   lamps: 6 held/1               optional: light switches in reading order, a timer or `held`, then
  *                                 `/color` (0-3, default 0); the default lamp is `6`
@@ -119,7 +120,7 @@ export function parseChapter(id: string, text: string): Chapter {
 
   const levels = drafts.map((d): HandmadeLevel => {
     for (const key of d.fields.keys()) {
-      if (!['name', 'idea', 'par', 'switches', 'bridges-on', 'guard', 'shape', 'paint', 'gates', 'lamps', 'flow'].includes(key)) fail(d.line, `unknown field '${key}'`);
+      if (!['name', 'idea', 'par', 'switches', 'bridges-on', 'guard', 'shape', 'paint', 'gates', 'lamps', 'flow', 'ash'].includes(key)) fail(d.line, `unknown field '${key}'`);
     }
     if (d.rows.length === 0) fail(d.line, `${d.id} has no grid`);
     const numbers = (key: string) =>
@@ -137,6 +138,7 @@ export function parseChapter(id: string, text: string): Chapter {
       level = parseLevel(d.rows, numbers('switches'), bridgesOn, START_SHAPES[shape], parseColors(d.fields.get('gates') ?? ''), parseLamps(d.fields.get('lamps') ?? ''), parseFlows(d.fields.get('flow') ?? ''));
       const paint = parsePaint(d.fields.get('paint') ?? '');
       if (paint) level.startPaint = paint;
+      if (d.fields.has('ash')) level.ash = numbers('ash')[0];
     } catch (err) {
       return fail(d.line, `${d.id}: ${(err as Error).message}`);
     }

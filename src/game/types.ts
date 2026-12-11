@@ -90,6 +90,12 @@ export enum Tile {
    * out of. A press of its color cuts the whole stream or lets it run again.
    */
   Vent = 32,
+  /**
+   * An ash switch (Lava Lab, the user's second version, 2026-12-10): a heavy switch. The block standing on
+   * it (normal or tall, never a cube) is coated in ash, its counter refilled to the level's `ash`; see
+   * `State.ash`.
+   */
+  Ash = 33,
 }
 
 /**
@@ -98,6 +104,8 @@ export enum Tile {
  */
 export type Paint = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const PAINT_NAMES = ['none', 'red', 'blue', 'yellow', 'purple', 'orange', 'green', 'mud'] as const;
+/** How many moves on lava an ash switch's press gives, when the level doesn't say (`ash:`). At most 7. */
+export const ASH_MOVES = 3;
 
 /** Standing upright, lying along the x axis, or lying along the y axis. */
 export type Orientation = 'S' | 'X' | 'Y';
@@ -135,6 +143,8 @@ export interface Level {
   startPaint?: [Paint, Paint];
   /** Where pushable stones start (each on a floor-like tile); absent if there are none. */
   stones?: { x: number; y: number }[];
+  /** Moves on lava an ash switch's press gives (`ash:` in a chapter file); absent means `ASH_MOVES`. */
+  ash?: number;
   /**
    * Optional second layer directly above the ground, same size and coordinates, walked upside
    * down. Bridge groups are shared between layers; the start is always on the ground.
@@ -161,6 +171,13 @@ export interface State {
   paint?: [Paint, Paint];
   /** The idle cube's paint after a split; absent while unpainted. */
   otherPaint?: Paint;
+  /**
+   * The ash coat (Lava Lab, 2026-12-10): how many more moves the block may end with a part on lava. Each
+   * such move costs one; one ending on lava with none left burns. An ash switch refills it. Absent at 0.
+   */
+  ash?: number;
+  /** The idle cube's ash after a split, spent likewise for each move it is left on lava; absent at 0. */
+  otherAsh?: number;
   /**
    * Pushable stones still on the board, as cell indices (y × width + x) in ascending order: stones are
    * alike, so the order is fixed. A lost stone is gone from the list. Absent in levels without stones.

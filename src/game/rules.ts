@@ -1,4 +1,4 @@
-import { Block, DIR_DELTA, DIRS, Dir, Level, Move, Paint, State, Tile } from './types';
+import { ASH_MOVES, Block, DIR_DELTA, DIRS, Dir, Level, Move, Paint, State, Tile } from './types';
 
 /** `bump`: something in the way stopped the roll, and nothing changed: it isn't a move. */
 export type Outcome = 'ok' | 'fall' | 'win' | 'bump';
@@ -82,6 +82,10 @@ export interface StepResult {
   sank?: { x: number; y: number }[];
   /** The block touched lava at these cells and burned, which is a fall. */
   burned?: { x: number; y: number }[];
+  /** Lava cells under the block or the idle cube that cost a move of ash (the ash coat, 2026-12-10). */
+  spent?: { x: number; y: number }[];
+  /** The ash switch the block stood on, which coated it in ash and refilled its counter. */
+  ashed?: { x: number; y: number };
   /**
    * Lava that came back carried off stones lying on its bed, in rounds: the stones of a round ride together,
    * with the colors set like `bridges`, and what they press (also in `pressed`) can start the next round.
@@ -329,11 +333,48 @@ export function lavaAt(level: Level, state: State, x: number, y: number): boolea
   return lavaRuns(groupAt(level, x, y), state.bridges, level.bridgesOn) && !state.lodged?.includes(y * level.width + x);
 }
 
-/** The cells where a block at `to` touches lava. */
-function burns(level: Level, state: State, to: Block): { x: number; y: number }[] {
+/** The cells where a block at `to` touches lava, burning unless it has ash left. */
+function burns(level: Level, state: State, to: Block, ash?: number): { x: number; y: number }[] {
+  if (ash) return [];
   return blockCells(to)
     .filter(([x, y]) => lavaAt(level, state, x, y))
     .map(([x, y]) => ({ x, y }));
+}
+
+/** The ash field for a state: absent at 0, so states without ash compare as before. */
+const ashed = (n: number | undefined): { ash?: number } => (n ? { ash: n } : {});
+const idleAshed = (n: number | undefined): { otherAsh?: number } => (n ? { otherAsh: n } : {});
+
+/** Moves on lava an ash switch gives in this level. */
+export const ashMoves = (level: Level) => level.ash ?? ASH_MOVES;
+
+/**
+ * The end of every move with ash (Lava Lab, 2026-12-10): a block resting with any part on lava spends a move
+ * of its ash (one with none left has burned already). Lava counts if it was there as the block came to rest
+ * (`before`, the move's start) or is there now, after the move's presses (`after`): a press that cuts the
+ * stream under it doesn't save the move, and lava let back under it costs one. The idle cube rested in an
+ * earlier move, so only lava there now counts for it: it spends a move, or burns. Returns null when the idle
+ * cube burns.
+ */
+function spendAsh(
+  level: Level,
+  before: State,
+  after: State,
+  b: Block,
+  ash: number | undefined,
+  idle: { x: number; y: number } | undefined,
+  idleAsh: number | undefined,
+): { ash: number | undefined; idleAsh: number | undefined; spent: { x: number; y: number }[] } | null {
+  const spent = blockCells(b).filter(([x, y]) => lavaAt(level, before, x, y) || lavaAt(level, after, x, y)).map(([x, y]) => ({ x, y }));
+  let left = ash;
+  if (spent.length && left) left--;
+  let idleLeft = idleAsh;
+  if (idle && lavaAt(level, after, idle.x, idle.y)) {
+    if (!idleLeft) return null;
+    idleLeft--;
+    spent.push({ ...idle });
+  }
+  return { ash: left || undefined, idleAsh: idleLeft || undefined, spent };
 }
 
 /** Which way a stone at a cell is carried, by water or lava, or null if it lies still. */
@@ -884,9 +925,16 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
     // Each cube's color stays on its half: the halves go in cell order, lower first.
     const [mine, theirs] = [state.paint?.[0] ?? 0, state.otherPaint ?? 0];
     const moverFirst = ax + ay < other.x + other.y;
-    const { other: _gone, otherPaint: _was, paint: _old, ...whole } = state;
+    const { other: _gone, otherPaint: _was, paint: _old, ash: _a, otherAsh: _oa, ...whole } = state;
     const colors: [Paint, Paint] = moverFirst ? [mine, theirs] : [theirs, mine];
-    return { state: { ...whole, block: joined, ...painted(colors) }, outcome: 'ok', rolled: joined, motions: [], toggled: 0, pressed: [], joined: { ...other } };
+    // Joined, the block keeps the less ash of the two (2026-12-10). Both cubes still rest where they were:
+    // on lava, that costs a move of it, or burns.
+    const ash = Math.min(state.ash ?? 0, state.otherAsh ?? 0);
+    const after: State = { ...whole, block: joined, ...painted(colors) };
+    const burnt = burns(view, after, joined, ash);
+    if (burnt.length) return { state: after, outcome: 'fall', rolled: joined, motions: [], toggled: 0, pressed: [], joined: { ...other }, burned: burnt };
+    const left = spendAsh(view, after, after, joined, ash, undefined, undefined)!;
+    return { state: { ...after, ...ashed(left.ash) }, outcome: 'ok', rolled: joined, motions: [], toggled: 0, pressed: [], joined: { ...other }, ...(left.spent.length ? { spent: left.spent } : {}) };
   }
   if (hit && stoneAt(view, state, hit.x, hit.y)) return nudge(level, view, state, dir, hit);
   if (hit) {
@@ -921,22 +969,23 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   let layer = state.layer ?? 0;
   let view = layerView(level, layer);
   let paint = start;
+  let ash = state.ash;
   const other = state.other;
   const motions: Motion[] = [];
-  // Any part on lava burns, wherever a roll, a push or a flight puts it down.
-  let burned = burns(view, state, rolled);
+  // Any part on lava burns, wherever a roll, a push or a flight puts it down, unless the block has ash left.
+  let burned = burns(view, state, rolled, ash);
   const moveTo = (kind: Motion['kind'], d: Dir, to: Block) => {
     if (to.x === block.x && to.y === block.y) return;
     motions.push({ kind, dir: d, from: block, to });
-    burned = burns(view, state, to);
+    burned = burns(view, state, to, ash);
     block = to;
   };
   // Hedges stay absent until one falls, so a level without any compares as it always has; lodged stones too.
   const hedges = state.hedges ? { hedges: state.hedges } : {};
   let lodged: { lodged?: number[] } = state.lodged ? { lodged: state.lodged } : {};
-  const idle = other ? { other, ...(state.otherPaint ? { otherPaint: state.otherPaint } : {}) } : {};
+  const idle = other ? { other, ...(state.otherPaint ? { otherPaint: state.otherPaint } : {}), ...idleAshed(state.otherAsh) } : {};
   const fell = (bridges: number, extra: Partial<StepResult> = {}): StepResult => ({
-    state: { block, bridges, layer, ...hedges, ...idle, ...painted(paint), ...(state.stones ? { stones: state.stones } : {}), ...lodged },
+    state: { block, bridges, layer, ...hedges, ...idle, ...painted(paint), ...ashed(ash), ...(state.stones ? { stones: state.stones } : {}), ...lodged },
     outcome: 'fall',
     rolled,
     motions,
@@ -1012,8 +1061,9 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     cells.forEach((c) => fired.add(c));
     if (launch) {
       const { to, hit, crashed, paint: turned } = landing(view, state, block, launch, paint);
-      moveTo('fly', launch, to);
+      // The coats turn with the block in flight, before it lands where they count.
       paint = turned;
+      moveTo('fly', launch, to);
       const flown = motions[motions.length - 1];
       if (hit && flown?.to === to) flown.wall = hit;
       if (hit) held.push({ ...hit, dir: launch, belt: false, after: motions.length });
@@ -1067,6 +1117,13 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     (t === Tile.Wash ? washed : coated).push({ x, y });
   });
 
+  // An ash switch, a heavy switch, coats a standing block in ash and refills its counter (2026-12-10).
+  let ashSwitch: { x: number; y: number } | undefined;
+  if (standing && length >= 2 && tileAt(view, block.x, block.y) === Tile.Ash) {
+    ash = ashMoves(level);
+    ashSwitch = { x: block.x, y: block.y };
+  }
+
   // A shape switch under a standing block sets its shape, right where it stands.
   let reshaped: StepResult['reshaped'];
   if (standing && tileAt(view, block.x, block.y) === Tile.ShapeSwitch) {
@@ -1074,6 +1131,9 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     if (to !== length) {
       reshaped = { from: length, to };
       block = withLength(block, to);
+      // Paint stays at the bottom, where the block touches; ash, the whole block's, carries over.
+      if (paint) paint = to === 1 ? [paint[0], paint[0]] : length === 1 ? [paint[0], 0] : paint;
+      if (paint && !paint[0] && !paint[1]) paint = undefined;
     }
   }
 
@@ -1089,6 +1149,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   let splitRide: Motion[] | undefined;
   let waiting = other;
   let waitingPaint = state.otherPaint;
+  let waitingAsh = state.otherAsh;
   if (!other && block.o === 'S' && blockLength(block) === 2 && tileAt(view, block.x, block.y) === Tile.Splitter) {
     const { dx, dy } = DIR_DELTA[DIRS[groupAt(view, block.x, block.y)]];
     const [sx, sy] = [block.x + dx, block.y + dy];
@@ -1103,6 +1164,8 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
         waitingPaint = paint[0];
         paint = [paint[1], paint[1]];
       }
+      // Each cube keeps what ash the block had (2026-12-10).
+      waitingAsh = ash;
       // A cube that pops out onto flowing water rides off at once, in the split move (the user's call,
       // 2026-11-27, like a flight landing in a current). The cube left on the splitter stands in the way
       // like a wall, and a ride something stops holds the cube there, as it holds the block (2026-11-29).
@@ -1183,18 +1246,24 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     if (waiting && !isSolid(view, waiting.x, waiting.y, bridges, state.hedges ?? 0)) return { ...fell(bridges), pressed, ...late, dropped: { ...waiting } };
     if (rideIdle()) return idleLost();
   }
-  // Lava the move lets back burns whatever rests where it comes: the block, or the idle cube.
+  let spentAsh: { x: number; y: number }[] = [];
+  // Lava the move lets back burns whatever rests where it comes: the block, or the idle cube, unless
+  // that part wears ash, which it spends (as every part resting on lava does at the end of a move).
   {
     const now: State = { ...state, bridges, ...lodged };
     const late = pours.length ? { pours } : {};
-    burned = burns(view, now, block);
+    burned = burns(view, now, block, ash);
     if (burned.length) return { ...fell(bridges), pressed, ...late };
-    if (waiting && lavaAt(view, now, waiting.x, waiting.y)) {
-      burned = [{ ...waiting }];
-      return { ...fell(bridges), pressed, ...late, dropped: { ...waiting } };
+    const spent = spendAsh(view, state, now, block, ash, waiting, waitingAsh);
+    if (!spent) {
+      burned = [{ ...waiting! }];
+      return { ...fell(bridges), pressed, ...late, dropped: { ...waiting! } };
     }
+    ash = spent.ash;
+    waitingAsh = spent.idleAsh;
+    spentAsh = spent.spent;
   }
-  const pair: { other?: { x: number; y: number }; otherPaint?: Paint } = waiting ? { other: waiting, ...(waitingPaint ? { otherPaint: waitingPaint } : {}) } : {};
+  const pair: { other?: { x: number; y: number }; otherPaint?: Paint; otherAsh?: number } = waiting ? { other: waiting, ...(waitingPaint ? { otherPaint: waitingPaint } : {}), ...idleAshed(waitingAsh) } : {};
 
   // The goal takes a standing block of its shape: normal unless the goal is marked (group = length).
   const goalShape = (x: number, y: number) => (groupAt(view, x, y) > 0 ? groupAt(view, x, y) : 2);
@@ -1204,13 +1273,15 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     tileAt(view, block.x, block.y) === Tile.Goal &&
     blockLength(block) === goalShape(block.x, block.y);
   return {
-    state: { block, bridges, layer, ...hedges, ...pair, ...painted(paint), ...(stones ? { stones } : {}), ...lodged },
+    state: { block, bridges, layer, ...hedges, ...pair, ...painted(paint), ...ashed(ash), ...(stones ? { stones } : {}), ...lodged },
     outcome: won ? 'win' : 'ok',
     rolled,
     motions,
     toggled: state.bridges ^ bridges,
     pressed,
     ...(reshaped ? { reshaped } : {}),
+    ...(spentAsh.length ? { spent: spentAsh } : {}),
+    ...(ashSwitch ? { ashed: ashSwitch } : {}),
     ...(held.length ? { held } : {}),
     ...(locked.length ? { locked } : {}),
     ...(split ? { split } : {}),
@@ -1297,9 +1368,16 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
   if (state.other && !isSolid(view, state.other.x, state.other.y, bridges, hedges)) return { ...result, outcome: 'fall', dropped: { ...state.other } };
   // Lava the stone's press lets back burns the block or the idle cube resting on its bed, as after a roll
   // (frozen 2026-12-06; found 2026-12-09, when a block standing on the bed sent a stone onto the switch and lived).
-  const burned = burns(view, next, b);
+  const burned = burns(view, next, b, state.ash);
   if (burned.length) return { ...result, outcome: 'fall', burned };
-  if (state.other && lavaAt(view, next, state.other.x, state.other.y)) return { ...result, outcome: 'fall', burned: [{ ...state.other }], dropped: { ...state.other } };
+  // The block stood its ground on whatever it rests on: lava there costs a move of ash, as at any move's end.
+  const spent = spendAsh(view, state, next, b, state.ash, state.other, state.otherAsh);
+  if (!spent) return { ...result, outcome: 'fall', burned: [{ ...state.other! }], dropped: { ...state.other! } };
+  if (spent.spent.length) {
+    const { ash: _a, otherAsh: _o, ...rest } = result.state;
+    result.state = { ...rest, ...ashed(spent.ash), ...idleAshed(spent.idleAsh) };
+    result.spent = spent.spent;
+  }
   // Nudged from the water (the user took Claude's pick, 2026-11-29, with `cay-13`'s pitch): once the
   // stone is out of the way the current carries the block on, in the same move, like anything else
   // resting wholly on flowing water.
@@ -1314,7 +1392,7 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
 /** Swap which cube the arrows move. A free action: it never counts as a move. Unchanged if whole. */
 export function swap(state: State): State {
   if (!state.other) return state;
-  const { paint: _p, otherPaint: _o, ...rest } = state;
+  const { paint: _p, otherPaint: _o, ash: _a, otherAsh: _oa, ...rest } = state;
   const [mine, theirs] = [state.paint?.[0] ?? 0, state.otherPaint ?? 0];
   return {
     ...rest,
@@ -1322,6 +1400,8 @@ export function swap(state: State): State {
     other: { x: state.block.x, y: state.block.y },
     ...painted([theirs, theirs]),
     ...(mine ? { otherPaint: mine } : {}),
+    ...ashed(state.otherAsh),
+    ...idleAshed(state.ash),
   };
 }
 

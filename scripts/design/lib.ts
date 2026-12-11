@@ -74,12 +74,13 @@ export async function loadDesigns(arg: string): Promise<Design[]> {
       .map((block, i) => {
         const lines = block.split('\n');
         const parsed = parseBlock(lines);
-        const { switches, on, shape, paint, gates, lamps, flows } = parsed;
+        const { switches, on, shape, paint, gates, lamps, flows, ash } = parsed;
         // A template reads as its most open version (`?` floor, `%` ice), as lint reads it, so the
         // diagnosis lint points to works on the same file.
         const rows = parsed.rows.map((r) => r.replace(/\?/g, '#').replace(/%/g, '~'));
         const name = lines.find((l) => l.startsWith('@'))?.slice(1) ?? `#${i + 1}`;
         const level = build(rows, switches, on, shape, paint, gates, lamps, flows);
+        if (ash) level.ash = ash;
         // Re-print the rows from the parsed level so every layer is full height and width, and the
         // ceiling starts where textRow expects it.
         return { name, rows: formatLevel(level).split('\n'), switches, on, level };
@@ -127,8 +128,10 @@ export function parseMoves(text: string): Move[] {
  * The block's paint in a trace: `g/p` for a two-color block (lying: halves in cell order; standing:
  * bottom/top), `g` for a cube, '' while unpainted. · is an unpainted half.
  */
-export function paintText(s: { block: Block; paint?: [Paint, Paint]; other?: unknown; otherPaint?: Paint }): string {
+export function paintText(s: { block: Block; paint?: [Paint, Paint]; other?: unknown; otherPaint?: Paint; ash?: number; otherAsh?: number }): string {
   const c = (p: Paint) => '·rbypogm'[p];
+  // The ash coat: `ash2`, moves on lava left (the idle cube's after `idle`).
+  if (s.ash || s.otherAsh) return `${s.ash ? ` ash${s.ash}` : ''}${s.other && s.otherAsh ? ` idle ash${s.otherAsh}` : ''}`;
   const mine = s.paint ? (s.block.n === 1 ? c(s.paint[0]) : `${c(s.paint[0])}/${c(s.paint[1])}`) : '';
   const idle = s.other && s.otherPaint ? ` idle ${c(s.otherPaint)}` : '';
   return mine || idle ? ` ${mine || '·'}${idle}` : '';

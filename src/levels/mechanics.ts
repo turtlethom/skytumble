@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash';
 
 export interface Mechanic {
   id: MechanicId;
@@ -366,6 +366,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['.S##o.', '.B..#.', 'E$$$$K', '....G.'], [0], 0, 2, [], [], parseFlows('@h >*4')),
     moves: moves('DRRDD'),
   },
+  {
+    id: 'ash',
+    name: 'The ash coat',
+    text: 'An ash switch is a heavy switch: stand the block on it and it\'s crusted in ash, good for a few moves on lava; the dots on it say how many. Each move that ends with any part of the block on lava costs one, whether it covers one lava tile or two, so tumbling along the lava gets further than rolling sideways across it. Under the block the lava crusts over, and sinks again once it rolls off. With none left, the next lava burns. Standing on the switch again fills it back up, never past full. Lava cut or let back under the block costs a move too, and a split cube spends one each move it waits on lava.',
+    basic: false,
+    // Stood on the switch, three moves of ash: three moves ending on lava (lying across the first, standing
+    // on the second, lying across the third) take it to none, and it stands on the goal.
+    level: parseLevel(['S##g#zzz#G']),
+    moves: moves('RRRRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -425,6 +435,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   // (lavalab-04) wants its stone on the switch instead.
   const pressed = tiles.some((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy) && sources.has(groups[i]));
   if (pressed && level.stones?.length) found.add('lavaLaunch');
+  if (tiles.includes(Tile.Ash)) found.add('ash');
   return [...found];
 }
 

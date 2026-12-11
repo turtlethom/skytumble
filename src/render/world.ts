@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { blockCells, blockLength, bridgeOut, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
-import { LAVA_DRAIN, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
+import { ashMoves, blockCells, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
 import { ForestScenery } from './forest';
@@ -54,6 +54,8 @@ const COLORS = {
   preview: 0xcbb2ff,
   /** The splitter's stand-in marks (dashed cut line and wedge), and the marker over the active cube. */
   splitMat: 0x2b3038,
+  /** An ash pit's rim: dark basalt, so the pale ash inside stands out. */
+  ashRim: 0x26201f,
   /** Water in a wash tile: pale, so it never reads as blue paint. */
   wash: 0xd8f1f6,
   /** The pale glow under a block standing on a dark tile in the dark. */
@@ -430,7 +432,12 @@ export class World {
   private gusts: { obj: THREE.Mesh; phase: number }[] = [];
   private lavas: LavaView[] = [];
   /** The block's charring material and its flames, while it burns. */
-  private burning: { mat: THREE.MeshStandardMaterial; flames: THREE.Group } | null = null;
+  private burning: { mat: THREE.MeshStandardMaterial; flames: THREE.Group; clipped: THREE.Material[] } | null = null;
+  /** Ash crusts on lava under a part of the block or the idle cube that spent its coat there (the ash coat). */
+  private crusts: { x: number; y: number; obj: THREE.Group }[] = [];
+  /** Ash switches by cell, to dip when pressed; and the block's ash (moves on lava left), as shown. */
+  private ashSwitches = new Map<string, THREE.Group>();
+  private blockAsh: number | undefined;
   /** Eddies' swirls turning. The stream's streaks scroll in shared textures (`STREAM`), so tiles need no list. */
   private swirls: THREE.Object3D[] = [];
   /** Resting half on a current: the way it flows and the wet cell, where foam churns against the block. */
@@ -474,6 +481,8 @@ export class World {
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // A burning block sinks into the lava, cut off at its surface.
+    this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -678,6 +687,7 @@ export class World {
     this.hasCeiling = !!level.ceiling;
     this.applyTheme(theme);
     this.switches.clear();
+    this.ashSwitches.clear();
     this.holdSwitches.clear();
     this.darkTiles = [];
     this.lampViews = [];
@@ -1518,6 +1528,26 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Ash) {
+      // An ash switch (the user's second version, 2026-12-10): a heavy switch, so the heavy switch's X, in
+      // pale cracked ash on dark basalt edges, the palest thing on the board (in black and white too).
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
+      const sw = new THREE.Group();
+      for (const angle of [Math.PI / 4, -Math.PI / 4]) {
+        const edge = box(0.86, 0.06, 0.26, COLORS.ashRim, { roughness: 0.9 });
+        edge.rotation.y = angle;
+        edge.position.y = -0.015;
+        const bar = new THREE.Mesh(ASH_BAR, ashMaterial());
+        bar.rotation.y = angle;
+        bar.castShadow = bar.receiveShadow = true;
+        sw.add(edge, bar);
+      }
+      sw.position.y = 0.05;
+      g.add(sw);
+      this.ashSwitches.set(`${x},${y}`, sw);
+      return g;
+    }
+
     if (tile === Tile.Wash) {
       // A stand-in: a tray of pale water with a few bubbles, so it never reads as blue paint.
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
@@ -1923,6 +1953,7 @@ export class World {
     this.buildBlueprints(state.bridges);
     this.frames[this.layer].add(this.block);
     this.blockPaint = state.paint;
+    this.blockAsh = state.ash;
     this.placeBlock(state.block);
     this.block.visible = true;
     this.showPair(state);
@@ -1942,6 +1973,10 @@ export class World {
     }
     this.clearBurn();
     this.clearSmoke();
+    this.clearCrusts();
+    this.growCrusts(restingOnLava(this.level, state), false);
+    // The coat shows a worn-through crust over lava, so it follows the crusts.
+    this.showCoats(state.block);
     for (const v of this.lavas) {
       v.turn = (v.turn ?? 0) + 1;
       v.on = this.lavaShows(v, state);
@@ -2325,8 +2360,7 @@ export class World {
     }
     this.activeMarker.visible = this.split;
     this.activeRing.visible = this.split;
-    this.twinCoat.visible = !!state.otherPaint;
-    if (state.otherPaint) this.twinCoat.material = paintMaterial(state.otherPaint, true);
+    this.showTwinCoat(state);
     this.blockMat.emissive.set(this.split ? this.blockMat.color : 0x000000);
     this.blockMat.emissiveIntensity = this.split ? 0.18 : 0;
   }
@@ -2639,6 +2673,7 @@ export class World {
   swapCubes(state: State): void {
     this.markerHop = { from: this.activeMarker.position.clone(), start: performance.now() };
     this.blockPaint = state.paint;
+    this.blockAsh = state.ash;
     this.placeBlock(state.block);
     this.showPair(state);
   }
@@ -2654,8 +2689,7 @@ export class World {
     this.twin.visible = true;
     this.twin.rotation.set(0, 0, 0);
     this.twin.position.copy(from);
-    this.twinCoat.visible = !!state.otherPaint;
-    if (state.otherPaint) this.twinCoat.material = paintMaterial(state.otherPaint, true);
+    this.showTwinCoat(state);
     await this.tween(380, (t) => {
       const e = easeOutBack(t);
       const half = 1 - 0.5 * Math.min(1, e);
@@ -2665,6 +2699,7 @@ export class World {
       this.block.position.set(from.x + (to.x - from.x) * e, 0.98 * half, from.z + (to.z - from.z) * e);
     });
     this.blockPaint = state.paint;
+    this.blockAsh = state.ash;
     this.placeBlock(state.block);
     this.showPair(state);
   }
@@ -2679,6 +2714,7 @@ export class World {
       this.twin.position.lerpVectors(b, a, squeeze);
     });
     this.blockPaint = state.paint;
+    this.blockAsh = state.ash;
     this.placeBlock(state.block);
     this.showPair(state);
   }
@@ -2799,12 +2835,128 @@ export class World {
 
   /** Which coat shows which half: the halves' order depends on how the block lies (see State.paint). */
   private showCoats(b: Block): void {
+    // Ash covers the whole block, crumbling as its moves on lava run out (never with paint). Resting on lava
+    // with none left, the last of it holds on, worn through and with no dots, until the block rolls off.
+    const onCrust = blockCells(b).some(([x, y]) => this.crusts.some((c) => c.x === x && c.y === y));
+    if ((this.blockAsh || onCrust) && this.level) {
+      const crust = ashCrumble(this.blockAsh ?? 0, ashMoves(this.level));
+      for (const coat of this.coats) {
+        coat.visible = true;
+        coat.scale.set(1, 1, 1);
+        coat.material = crust;
+      }
+      return;
+    }
     coatColors(b, this.blockPaint).forEach((c, i) => {
       const coat = this.coats[i];
       coat.visible = c > 0;
       coat.scale.set(1, 1, 1);
       if (c) coat.material = paintMaterial(c);
     });
+  }
+
+  /**
+   * Ash coats spent on lava (the user, 2026-12-10): the crust fades off the block as the lava under it crusts
+   * over into a grey ash platform the block stands on. Nothing waits for it.
+   */
+  spendAsh(state: State, cells: { x: number; y: number }[]): void {
+    this.blockAsh = state.ash;
+    this.growCrusts(cells, true);
+    this.showCoats(state.block);
+    this.showTwinCoat(state);
+  }
+
+  /**
+   * An ash switch pressed (2026-12-10): it dips, a puff of ash goes up, and the block is crusted in ash all
+   * over, its counter full. Nothing waits for it.
+   */
+  coatAsh(state: State, at: { x: number; y: number }): void {
+    this.blockAsh = state.ash;
+    this.showCoats(state.block);
+    this.smokeOff([at]);
+    const sw = this.ashSwitches.get(`${at.x},${at.y}`);
+    if (!sw) return;
+    const base = 0.05;
+    void this.tween(260, (t) => {
+      sw.position.y = base - 0.035 * Math.sin(t * Math.PI);
+    });
+  }
+
+  /**
+   * At the start of a move: crusts nothing will rest on afterwards crack and sink back into the lava, as the
+   * block rolls off them. Nothing waits for it.
+   */
+  leaveCrusts(after: State): void {
+    if (!this.crusts.length || !this.level) return;
+    const keep = restingOnLava(this.level, after);
+    const going = this.crusts.filter((c) => !keep.some((k) => k.x === c.x && k.y === c.y));
+    // A block worn through rolls off its last crust: what was left of the coat flakes off in a puff.
+    if (!after.ash && this.coats[0].visible && !after.paint && going.length) {
+      for (const coat of this.coats) coat.visible = false;
+      this.smokeOff(going.map(({ x, y }) => ({ x, y })));
+    }
+    this.crusts = this.crusts.filter((c) => !going.includes(c));
+    for (const c of going) {
+      const plates = c.obj.children as THREE.Mesh[];
+      const start = plates.map((p) => p.position.clone());
+      void this.tween(CRUST_SINK_MS, (t) => {
+        const e = easeIn(t);
+        plates.forEach((p, i) => {
+          // Each plate tips outward over its own crack and goes under.
+          p.position.set(start[i].x * (1 + 0.2 * e), start[i].y - 0.3 * e, start[i].z * (1 + 0.2 * e));
+          p.rotation.set(Math.sign(start[i].z) * 0.3 * e, 0, -Math.sign(start[i].x) * 0.3 * e);
+          (p.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 * e;
+        });
+        if (t === 1) disposeCrust(c.obj);
+      });
+    }
+  }
+
+  /** Crusts on these lava cells, grown from the glowing lava (`grow`) or there at once. */
+  private growCrusts(cells: { x: number; y: number }[], grow: boolean): void {
+    for (const { x, y } of cells) {
+      if (this.crusts.some((c) => c.x === x && c.y === y)) continue;
+      const open = (cx: number, cy: number) => {
+        const t = this.level ? levelTileAt(this.level, cx, cy) : Tile.Empty;
+        return t === Tile.Empty || t === Tile.Lava || t === Tile.Vent;
+      };
+      const obj = makeCrust({ e: open(x + 1, y), w: open(x - 1, y), s: open(x, y + 1), n: open(x, y - 1) }, this.lavaSurface());
+      obj.position.set(x, 0, y);
+      this.frames[0].add(obj);
+      this.crusts.push({ x, y, obj });
+      if (!grow) continue;
+      this.smokeOff([{ x, y }]);
+      const plates = obj.children as THREE.Mesh[];
+      void this.tween(CRUST_GROW_MS, (t) => {
+        if (!obj.parent) return;
+        const e = easeOut(t);
+        obj.scale.set(0.55 + 0.45 * e, 1, 0.55 + 0.45 * e);
+        // The lava's own glow cools to grey ash.
+        for (const p of plates) (p.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.9 * (1 - e);
+      });
+    }
+  }
+
+  /** A clipping plane at the lava's surface: what's under it isn't drawn. */
+  private lavaSurface(layer = 0): THREE.Plane {
+    const y = this.frames[layer].localToWorld(new THREE.Vector3(0, LAVA_TOP, 0)).y;
+    return new THREE.Plane(new THREE.Vector3(0, 1, 0), -y);
+  }
+
+  private clearCrusts(): void {
+    for (const c of this.crusts) disposeCrust(c.obj);
+    this.crusts = [];
+  }
+
+  /** The idle cube's coat: its paint or its ash, darker. */
+  private showTwinCoat(state: State): void {
+    if (state.otherAsh && this.level) {
+      this.twinCoat.visible = true;
+      this.twinCoat.material = ashCrumble(state.otherAsh, ashMoves(this.level), true);
+      return;
+    }
+    this.twinCoat.visible = !!state.otherPaint;
+    if (state.otherPaint) this.twinCoat.material = paintMaterial(state.otherPaint, true);
   }
 
   private placeBlock(b: Block): void {
@@ -3295,7 +3447,7 @@ export class World {
    * The block touched lava: it flares up, chars and sinks away, in well under a second. It's wood, so the
    * whole block goes, whichever half touched.
    */
-  async burn(block: Block): Promise<void> {
+  async burn(block: Block, burned: { x: number; y: number }[] = blockCells(block).map(([x, y]) => ({ x, y }))): Promise<void> {
     this.clearBurn();
     const cells = blockCells(block);
     const [w, d] = [block.o === 'X' ? cells.length : 1, block.o === 'Y' ? cells.length : 1];
@@ -3304,23 +3456,36 @@ export class World {
     const from = mat.color.clone();
     const char = new THREE.Color(0x1c1210);
     const flames = makeFlames();
-    // The mesh's own axis that points up in this pose.
-    const upright = block.o === 'S' ? 'y' : block.o === 'X' ? 'x' : 'z';
-    const full = this.block.scale[upright];
     const start = this.block.position.clone();
+    const rot = this.block.rotation.clone();
     flames.position.set(start.x, 0, start.z);
     this.frames[this.layer].add(flames);
+    // It sinks into the lava (the user, 2026-12-10), cut off at the surface so nothing shows below it: the
+    // block, its edges and its coats. Half on the shore, it tips toward the lava half as it goes.
+    const plane = this.lavaSurface(this.layer);
+    const clipped: THREE.Material[] = [];
+    const clip = (o: THREE.Mesh | THREE.LineSegments) => {
+      if (Array.isArray(o.material)) return;
+      const m = o.material.clone();
+      m.clippingPlanes = [plane];
+      o.material = m;
+      clipped.push(m);
+    };
+    mat.clippingPlanes = [plane];
     this.block.material = mat;
-    this.burning = { mat, flames };
+    for (const child of this.block.children) if ((child as THREE.Mesh).isMesh || (child as THREE.LineSegments).isLineSegments) clip(child as THREE.Mesh);
+    const lean = new THREE.Vector3();
+    if (burned.length < blockCells(block).length) for (const { x, y } of burned) lean.add(new THREE.Vector3(x - start.x, 0, y - start.z));
+    const deep = (block.o === 'S' ? blockLength(block) : 1) + 0.2;
+    this.burning = { mat, flames, clipped };
     await this.tween(BURN_MS, (t) => {
       if (this.burning?.mat !== mat) return;
       mat.color.lerpColors(from, char, Math.min(t * 1.6, 1));
       mat.emissive.setHex(0xff5a14);
       mat.emissiveIntensity = 0.9 * Math.sin(Math.min(t * 1.3, 1) * Math.PI);
-      // It collapses into the lava where it lies, rather than sinking out through the tile's underside.
-      const left = Math.max(1 - easeIn(Math.max((t - 0.3) / 0.7, 0)), 0.01);
-      this.block.scale[upright] = full * left;
-      this.block.position.y = start.y * left;
+      const e = easeIn(Math.max((t - 0.15) / 0.85, 0));
+      this.block.position.set(start.x + lean.x * 0.35 * e, start.y - deep * e, start.z + lean.z * 0.35 * e);
+      this.block.rotation.set(rot.x + lean.z * 0.5 * e, rot.y, rot.z - lean.x * 0.5 * e);
       playFlames(flames, t, w, d, height);
     });
     if (this.burning?.mat !== mat) return;
@@ -3331,10 +3496,16 @@ export class World {
   /** Put the block's own material back, and the flames away. */
   private clearBurn(): void {
     if (!this.burning) return;
-    const { mat, flames } = this.burning;
+    const { mat, flames, clipped } = this.burning;
     this.burning = null;
     this.block.material = this.blockMat;
     mat.dispose();
+    // The edges and coats get their own materials back (the coats are set afresh with the block).
+    for (const child of this.block.children) {
+      const o = child as THREE.Mesh;
+      if (clipped.includes(o.material as THREE.Material)) o.material = o.isMesh ? this.blockMat : this.blockEdgeMat;
+    }
+    for (const m of clipped) m.dispose();
     flames.removeFromParent();
     for (const f of flames.children) ((f as THREE.Mesh).material as THREE.Material).dispose();
   }
@@ -6066,6 +6237,195 @@ const PAINT_COLORS = [0xffffff, 0xd8302a, 0x2357d6, 0xf4cf2e, 0x8a3fc4, 0xf28a1e
  * user's call over stripes and dots). The same splatter every load (a fixed seed).
  * `dim` is the idle cube's darker copy. Cached: one material each.
  */
+/** An ash switch's bar: one stroke of its X, as long as a heavy switch's. */
+const ASH_BAR = new THREE.BoxGeometry(0.8, 0.1, 0.2);
+
+/** Pale ash, speckled with darker grains and a few black cinders. One texture for the pit and the bands. */
+let ashCanvas: HTMLCanvasElement | null = null;
+function ashSpeckle(): HTMLCanvasElement {
+  if (ashCanvas) return ashCanvas;
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#cfcac3';
+  ctx.fillRect(0, 0, size, size);
+  let seed = 4111;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) {
+    const k = rand();
+    ctx.fillStyle = k < 0.06 ? '#2a2422' : k < 0.5 ? '#a8a29b' : '#e6e2dc';
+    ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 2, 1 + rand() * 2);
+  }
+  return (ashCanvas = c);
+}
+
+let ashMat: THREE.MeshStandardMaterial | null = null;
+function ashMaterial(): THREE.MeshStandardMaterial {
+  if (ashMat) return ashMat;
+  const map = new THREE.CanvasTexture(ashSpeckle());
+  map.colorSpace = THREE.SRGBColorSpace;
+  return (ashMat = new THREE.MeshStandardMaterial({ map, roughness: 1 }));
+}
+
+/** Pale ash crust, cracked into plates with darker seams. One texture for the coat and the crusts on lava. */
+let crustCanvas: HTMLCanvasElement | null = null;
+function crustTexture(): HTMLCanvasElement {
+  if (crustCanvas) return crustCanvas;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(ashSpeckle(), 0, 0, size, size);
+  let seed = 2027;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Cracks: wandering seams from a few points, a dark line with a pale lip.
+  for (let k = 0; k < 9; k++) {
+    let [x, y] = [rand() * size, rand() * size];
+    let a = rand() * Math.PI * 2;
+    const pts: [number, number][] = [[x, y]];
+    for (let n = 0; n < 14; n++) {
+      a += (rand() - 0.5) * 1.1;
+      x += Math.cos(a) * 11;
+      y += Math.sin(a) * 11;
+      pts.push([x, y]);
+    }
+    for (const [width, color, dy] of [[3, 'rgba(240,236,230,0.7)', 1], [1.6, '#4d4642', 0]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      pts.forEach(([px, py], n) => (n ? ctx.lineTo(px, py + dy) : ctx.moveTo(px, py + dy)));
+      ctx.stroke();
+    }
+  }
+  return (crustCanvas = c);
+}
+
+/**
+ * The ash coat (the user's pick, 2026-12-10, over a band): the whole half crusted in pale cracked ash, so a
+ * coated half reads as protected. `dim` is the idle cube's. Cached.
+ */
+const ashCoats = new Map<boolean, THREE.MeshStandardMaterial>();
+function ashCoat(dim = false): THREE.MeshStandardMaterial {
+  const cached = ashCoats.get(dim);
+  if (cached) return cached;
+  const map = new THREE.CanvasTexture(crustTexture());
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, color: dim ? 0xbdbdbd : 0xffffff });
+  ashCoats.set(dim, mat);
+  return mat;
+}
+
+/**
+ * The ash coat with `left` of `full` moves on lava left (the user's pick, 2026-12-10): the crust flakes away
+ * patch by patch as the moves run out, the block's wood showing through, and `left` dots pressed into every
+ * face, as on a die, give the exact count. Cached per count.
+ */
+const crumbles = new Map<string, THREE.MeshStandardMaterial>();
+const DIE: Record<number, [number, number][]> = {
+  1: [[0, 0]],
+  2: [[-1, -1], [1, 1]],
+  3: [[-1, -1], [0, 0], [1, 1]],
+  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
+  6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
+  7: [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]],
+};
+function ashCrumble(left: number, full: number, dim = false): THREE.MeshStandardMaterial {
+  const key = `${left}/${full}/${dim}`;
+  const cached = crumbles.get(key);
+  if (cached) return cached;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(crustTexture(), 0, 0);
+  // Flaked-off patches, the same ones in the same order at every count, kept off the dots in the middle.
+  let seed = 811;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const patches = [...Array(16).keys()].map(() => {
+    const edge = Math.floor(rand() * 4);
+    const along = 0.08 + rand() * 0.84;
+    const into = 0.04 + rand() * 0.16;
+    const [px, py] = [[along, into], [1 - into, along], [along, 1 - into], [into, along]][edge];
+    return { x: px * size, y: py * size, r: (0.07 + rand() * 0.08) * size };
+  });
+  const gone = Math.round((1 - left / full) * 13);
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const p of patches.slice(0, gone)) {
+    ctx.beginPath();
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2;
+      const r = p.r * (0.7 + rand() * 0.5);
+      if (k) ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+      else ctx.moveTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // The dots: dark hollows with a pale lip below, a die's layout in the middle of the face.
+  for (const [dx, dy] of DIE[Math.min(left, 7)] ?? []) {
+    const [x, y] = [size / 2 + dx * 54, size / 2 + dy * 54];
+    ctx.fillStyle = 'rgba(245,242,236,0.9)';
+    ctx.beginPath();
+    ctx.arc(x, y + 2, 19, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2f2926';
+    ctx.beginPath();
+    ctx.arc(x, y, 17, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, alphaTest: 0.5, color: dim ? 0xbdbdbd : 0xffffff });
+  crumbles.set(key, mat);
+  return mat;
+}
+
+/** How long lava takes to crust over under a coat, and a crust to crack and sink once left. */
+const CRUST_GROW_MS = 320;
+const CRUST_SINK_MS = 520;
+const CRUST_PLATE = new THREE.BoxGeometry(1, 0.07, 1);
+
+/**
+ * An ash crust on lava: four plates of the coat's crust, with glowing seams of lava between them, their tops
+ * level with the floor's, so the block stands on them. Toward lava or open air it spreads a little past the
+ * tile (`spread` says which way: east, west, south, north), so it shows round the block resting on it; it stops
+ * at the tile's edge beside floor. Each plate has its own material, for the glow.
+ */
+function makeCrust(spread: { e: boolean; w: boolean; s: boolean; n: boolean }, surface: THREE.Plane): THREE.Group {
+  const g = new THREE.Group();
+  const SEAM = 0.015;
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const outX = (dx > 0 ? spread.e : spread.w) ? 0.62 : 0.47;
+    const outZ = (dz > 0 ? spread.s : spread.n) ? 0.62 : 0.47;
+    const mat = ashCoat().clone();
+    mat.emissive.setHex(0xff6a1a);
+    mat.emissiveIntensity = 0;
+    // Cut off at the lava's surface, so a plate sinking past the board's edge doesn't show below it.
+    mat.clippingPlanes = [surface];
+    const plate = new THREE.Mesh(CRUST_PLATE, mat);
+    plate.scale.set(outX - SEAM, 1, outZ - SEAM);
+    plate.position.set(dx * (SEAM + outX) / 2, -0.035, dz * (SEAM + outZ) / 2);
+    plate.receiveShadow = true;
+    g.add(plate);
+  }
+  return g;
+}
+
+function disposeCrust(g: THREE.Group): void {
+  g.removeFromParent();
+  for (const p of g.children) ((p as THREE.Mesh).material as THREE.Material).dispose();
+}
+
+/** The cells where the block or the idle cube rests on live lava without burning: under spent coats. */
+function restingOnLava(level: Level | null | undefined, state: State): { x: number; y: number }[] {
+  if (!level || !level.tiles.includes(Tile.Ash)) return [];
+  const cells = [...blockCells(state.block), ...(state.other ? [[state.other.x, state.other.y] as [number, number]] : [])];
+  return cells.filter(([x, y]) => lavaAt(level, state, x, y)).map(([x, y]) => ({ x, y }));
+}
+
 const paintMats = new Map<string, THREE.MeshStandardMaterial>();
 function paintMaterial(color: Paint, dim = false): THREE.MeshStandardMaterial {
   const key = `${color}${dim ? 'd' : ''}`;

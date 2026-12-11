@@ -5,7 +5,7 @@ import { findLevel } from '../src/levels';
 import solutions from '../SOLUTIONS.md?raw';
 import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
-import { archPars, levelColors, lightReport, waterUses } from '../scripts/design/checks';
+import { archPars, ashFloor, levelColors, lightReport, waterUses } from '../scripts/design/checks';
 import { build } from '../scripts/design/block';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
@@ -428,6 +428,16 @@ describe('lava in the tools', () => {
     expect(lint(scenery).join('\n')).toContain('WARN: a switch works a lava source, but the best route never cuts or restarts a stream');
     expect(lavaWork(level, solve(level)!.steps)).toEqual(expect.arrayContaining(['stone loaded', 'launch', 'let back']));
     expect(report(launch)!.uses).toEqual(expect.arrayContaining(['let back']));
+  });
+
+  it('name the ash coat: a press, moves spent on lava, and the par with the switches as floor', () => {
+    const ash: Draft = { rows: ['S##g#zzzzz##G'], switches: [], on: [], shape: 2, ash: 4 };
+    const lv = toLevel(ash);
+    expect(lv.ash).toBe(4);
+    expect(lavaWork(lv, solve(lv)!.steps)).toEqual(['ash press', 'ash walk']);
+    expect(solve(ashFloor(lv)!)).toBeNull();
+    expect(block('a', ash)).toContain('!ash 4');
+    expect(ashFloor(toLevel({ rows: ['S##z##G'], switches: [], on: [], shape: 2 }))).toBeNull();
   });
 
   it('warn about a source no switch works', () => {

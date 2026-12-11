@@ -12,9 +12,10 @@ import { parseColors, parsePaint } from '../../src/levels/format';
  *   !paint red     the block's paint at the start (a color, or two words: bottom then top)
  *   !gates red purple  gate colors in reading order
  *   !lamps 6 held/1    light switches in reading order (a timer or `held`, then `/color`)
+ *   !ash 3         moves on lava an ash switch's press gives (default 3)
  *   !flow > > v o >H   each water tile's flow in reading order (`o` an eddy, `>H` a sluice gate; lava too, `@`, `@H`, `@h` its sources)
  */
-export function parseBlock(lines: string[]): { rows: string[]; switches: number[]; on: number[]; shape: number; paint?: [Paint, Paint]; gates?: number[]; lamps?: Lamp[]; flows?: Flow[] } {
+export function parseBlock(lines: string[]): { rows: string[]; switches: number[]; on: number[]; shape: number; paint?: [Paint, Paint]; gates?: number[]; lamps?: Lamp[]; flows?: Flow[]; ash?: number } {
   const opt = (k: string) =>
     (lines.find((l) => l.startsWith(`!${k} `)) ?? '').split(/\s+/).slice(1).filter(Boolean).map(Number);
   const shapeWord = (lines.find((l) => l.startsWith('!shape ')) ?? '!shape normal').split(/\s+/)[1];
@@ -23,7 +24,8 @@ export function parseBlock(lines: string[]): { rows: string[]; switches: number[
   const gates = parseColors((lines.find((l) => l.startsWith('!gates ')) ?? '').slice(7));
   const lamps = parseLamps((lines.find((l) => l.startsWith('!lamps ')) ?? '').slice(7));
   const flows = parseFlows((lines.find((l) => l.startsWith('!flow ')) ?? '').slice(6));
-  return { rows: lines.filter((l) => !l.startsWith('!') && !l.startsWith('@')), switches: opt('switches'), on: opt('on'), shape, ...(paint ? { paint } : {}), ...(gates.length ? { gates } : {}), ...(lamps.length ? { lamps } : {}), ...(flows.length ? { flows } : {}) };
+  const ash = opt('ash')[0];
+  return { rows: lines.filter((l) => !l.startsWith('!') && !l.startsWith('@')), switches: opt('switches'), on: opt('on'), shape, ...(paint ? { paint } : {}), ...(gates.length ? { gates } : {}), ...(lamps.length ? { lamps } : {}), ...(flows.length ? { flows } : {}), ...(ash ? { ash } : {}) };
 }
 
 export function build(rows: string[], switches: number[], on: number[], shape = 2, paint?: [Paint, Paint], gates: number[] = [], lamps: Lamp[] = [], flows: Flow[] = []): Level {

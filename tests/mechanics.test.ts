@@ -209,7 +209,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -258,6 +258,15 @@ describe('How To Play unlocks', () => {
     expect(rolls[4].outcome).toBe('win');
     expect(mechanicsIn(findLevel('lavalab-04')!.level)).not.toContain('lavaLaunch');
     expect(mechanicsIn(findLevel('lavalab-05')!.level)).toEqual(expect.arrayContaining(['lavaCut', 'lavaLaunch', 'lavaStones']));
+  });
+
+  it('show the ash switch coating a standing block, then three moves on lava counting it down', () => {
+    const ash = run(entry('ash'));
+    expect(ash[1].ashed).toEqual({ x: 3, y: 0 });
+    expect(ash.slice(1, 5).map((r) => r.state.ash)).toEqual([3, 2, 1, undefined]);
+    expect(ash[2].spent).toEqual([{ x: 5, y: 0 }]);
+    expect(ash[5].outcome).toBe('win');
+    expect(mechanicsIn(entry('ash').level)).toEqual(expect.arrayContaining(['lava', 'ash']));
   });
 
   it('show a ride held at a raised sluice, then carried over it once a press lowers it', () => {

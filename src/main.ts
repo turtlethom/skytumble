@@ -44,6 +44,8 @@ const HOWTO_REST_MS = 800;
 /** An extension's Esc can arrive as both a key and a lost focus: count them once. */
 const ESC_REPEAT_MS = 200;
 const BURNED_DETAIL = 'Lava burns the block if any part of it touches. Take back the last move, or try the island again.';
+/** In an ash level, a burn is the crust running out (or never put on). */
+const ASH_BURNED_DETAIL = 'With no ash left, lava burns the block if any part of it touches. Take back the last move, or try the island again.';
 const BURNED_EARLY_DETAIL = 'The stone hadn\'t got there yet: until it settles, the lava still burns. Take back the last move, or try the island again.';
 const FELL_DETAIL = 'Take back the last move, or try the island again.';
 /** A fall in the dark (the Chasm): undo goes back to when the light went out, not one move. */
@@ -408,7 +410,7 @@ class Game {
         if (scene !== this.scene) return;
         // A scene can show a burn: the block goes up in flames, then the move is taken back, as in play.
         if (result.burned) {
-          this.animating = this.world.burn(result.state.block);
+          this.animating = this.world.burn(result.state.block, result.burned);
           await this.animating;
           await pause(rollGap);
           if (scene !== this.scene) return;
@@ -545,7 +547,7 @@ class Game {
       const keep = darkRewind(level, this.history[0]?.state ?? from, this.played());
       this.rewindTo = keep;
       // An idle cube the lava came back onto goes as a lost cube does: no lava level splits yet (2026-12-04).
-      if (result.burned && !result.dropped) await this.world.burn(result.state.block);
+      if (result.burned && !result.dropped) await this.world.burn(result.state.block, result.burned);
       else if (result.dropped) await this.world.dropTwin();
       else await this.world.fall(level, result.state.block, result.broke);
       if (scene !== this.scene) return;
@@ -555,7 +557,7 @@ class Game {
       this.status = 'fallen';
       // In the Tutorial the panel says what went wrong, in place of the prompt.
       const id = this.lessonId();
-      $('fell-detail').innerHTML = id ? keysIn(lessonPrompt(id, { level, state: result.state, before: from, last: result, moves: this.moves })) : keep !== null ? DARK_FELL_DETAIL : early && step(level, from, dir).outcome !== 'fall' ? BURNED_EARLY_DETAIL : result.burned ? BURNED_DETAIL : FELL_DETAIL;
+      $('fell-detail').innerHTML = id ? keysIn(lessonPrompt(id, { level, state: result.state, before: from, last: result, moves: this.moves })) : keep !== null ? DARK_FELL_DETAIL : early && step(level, from, dir).outcome !== 'fall' ? BURNED_EARLY_DETAIL : result.burned ? (level.tiles.includes(Tile.Ash) ? ASH_BURNED_DETAIL : BURNED_DETAIL) : FELL_DETAIL;
       $('fell-title').textContent = result.burned ? 'You burned up!' : 'You fell!';
       this.showPrompt('');
       $('fell').classList.remove('hidden');
@@ -621,6 +623,8 @@ class Game {
     // waits for it to settle (`playMove` turns the move down if that's a while off).
     if (wait && this.world.stonesInWay(cellsMet(result))) await this.world.stoneArrival();
     if (scene !== this.scene) return;
+    // Ash crusts the block is rolling off crack and sink as it goes.
+    this.world.leaveCrusts(result.state);
     // A press that changes the streams can't leave a stone riding one that's been cut.
     if (result.toggled || result.pours) this.world.rushStones();
     if (result.joined) return this.world.joinCubes(result.state);
@@ -629,6 +633,8 @@ class Game {
     if (result.bumped) return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
     if (result.nudged) {
       this.shown = result.state;
+      // Standing on lava to nudge costs a move of ash, as any move ending there does.
+      if (result.spent) this.world.spendAsh(result.state, result.spent);
       const effects = async () => {
         if (scene !== this.scene) return;
         this.world.pressSwitches(result.pressed.filter((c) => !poured(c)));
@@ -700,6 +706,9 @@ class Game {
     // A tray painted the block: the fade runs on without holding up the next move (never on the same
     // move as a split: a splitter is its own tile).
     if (result.painted || result.washed) this.world.paintBlock(result.state);
+    // Ash coats spent on lava burn off with a puff of smoke.
+    if (result.ashed) this.world.coatAsh(result.state, result.ashed);
+    if (result.spent) this.world.spendAsh(result.state, result.spent);
     if (result.split) {
       const before = result.motions.length ? result.motions[result.motions.length - 1].to : result.rolled;
       // A cube that popped out onto a current shows up where it popped, then rides off.

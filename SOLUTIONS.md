@@ -2684,3 +2684,20 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 16-20  ← ↓ → → →
 21-23  → ↓ ↓✔
 ```
+
+## `lavalab-06` Firewalk
+
+```
+ 1- 5  → ↓ ↓ → ↑
+ 6-10  → ↓ → → →
+11-11  →✔
+```
+
+## `lavalab-07` Halfway Rock
+
+```
+ 1- 5  ↑ → ↓ → ↑
+ 6-10  ← ↓ → ↑ →
+11-15  → → → ↑ ↑
+16-17  ↑ ↑✔
+```

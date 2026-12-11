@@ -28,7 +28,8 @@ function blockKey(level: Level, s: State, b: State['block']): number {
  * puts the lower cell first. Levels with splitters have no hedges, which keeps the key a safe integer.
  */
 /** Whether a level's states carry paint: it has trays or starts painted. */
-export const hasPaint = (level: Level) => !!level.startPaint || level.tiles.includes(Tile.Tray) || level.tiles.includes(Tile.Wash);
+export const hasPaint = (level: Level) => !!level.startPaint || level.tiles.includes(Tile.Tray) || level.tiles.includes(Tile.Wash) || level.tiles.includes(Tile.Ash);
+
 
 export function stateKey(level: Level, s: State, splits = level.tiles.includes(Tile.Splitter), paints = hasPaint(level)): number {
   const key = baseKey(level, s, splits, paints);
@@ -47,15 +48,16 @@ export function stateKey(level: Level, s: State, splits = level.tiles.includes(T
 }
 
 function baseKey(level: Level, s: State, splits: boolean, paints: boolean): number {
-  // Paint: eight colors per half (levels with paint have no hedges either).
-  const colors = (s.paint?.[0] ?? 0) * 8 + (s.paint?.[1] ?? 0);
+  // Paint: eight colors per half (levels with paint have no hedges either). Ash, 0-7 moves left, takes the
+  // first half's digit: paint and lava, so ash, never share a level.
+  const colors = s.ash !== undefined ? s.ash * 8 : (s.paint?.[0] ?? 0) * 8 + (s.paint?.[1] ?? 0);
   if (!splits) return paints ? blockKey(level, s, s.block) * 64 + colors : blockKey(level, s, s.block);
   const cells = level.width * level.height;
   if (!s.other) return (blockKey(level, s, s.block) * 64 + colors) * (cells * 8 + 1);
   // The two cubes in a fixed order, each with its color.
   const a = s.block.y * level.width + s.block.x;
   const b = s.other.y * level.width + s.other.x;
-  const [ca, cb] = [s.paint?.[0] ?? 0, s.otherPaint ?? 0];
+  const [ca, cb] = s.ash !== undefined || s.otherAsh !== undefined ? [s.ash ?? 0, s.otherAsh ?? 0] : [s.paint?.[0] ?? 0, s.otherPaint ?? 0];
   const [lo, loColor, hi, hiColor] = a < b ? [s.block, ca, s.other, cb] : [s.other, cb, s.block, ca];
   return (blockKey(level, s, { x: lo.x, y: lo.y, o: 'S', n: 1 }) * 64 + loColor) * (cells * 8 + 1) + (hi.y * level.width + hi.x) * 8 + hiColor + 1;
 }

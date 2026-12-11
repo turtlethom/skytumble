@@ -62,3 +62,29 @@ S###......
 E$$$$$$$K.
 ..B##..h..
 ..###..G..
+
+=== lavalab-06
+par: 11
+name: Firewalk
+idea: Stand on the ash switch and the block is crusted for three moves on lava, the dots say how many, and each move that ends with any of it on lava costs one. Five tiles of lava take exactly three: lying, standing, lying, then up on the far side, starting from standing right at the edge. Roll straight off the switch and the block lies down too soon, and stands up on lava with nothing left, so first shift over a tile: up, across, down.
+ash: 3
+S####zzzzz.
+#####zzzzz.
+###g#zzzzzG
+#####zzzzz.
+
+=== lavalab-07
+par: 17
+name: Halfway Rock
+idea: An ash switch on a rock in the lake fills the crust back up, but the block has to stand on it, and the four tiles of lava before it bring a block starting at the edge down lying across the rock. Start a step back instead, so the first move lies half on the shore, then stand on the rock, and the five tiles north to the goal take the full three again.
+ash: 3
+.......#G#...
+....zzzzzzzzz
+....zzzzzzzzz
+....zzzzzzzzz
+....zzzzzzzzz
+####zzzzzzzzz
+#g##zzzzgzzzz
+S###zzzzzzzzz
+####zzzzzzzzz
+

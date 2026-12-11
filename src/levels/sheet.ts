@@ -169,8 +169,8 @@ export function lagoonSheet(): Level {
  * The lava world's tiles (`?sheet=crater`, `&bridges=0` retracts the bridges): still pools, a stream pouring
  * and one cut (its dry bed), two stones, raised and sunk basalt walls in all four switch colors (green, purple,
  * blue and white here), a held switch, bridges, planks, the pieces later batches bring (a pad, the splitter,
- * shape switches, belts, a tube) and the goal. The green switch at the top left lets the cut stream back.
- * Not a puzzle.
+ * shape switches, belts, a tube), ash switches (2026-12-10) and the goal. The green switch at the top left
+ * lets the cut stream back. Not a puzzle.
  */
 export function craterSheet(bridgesOn: number): Level {
   return parseLevel(
@@ -178,7 +178,7 @@ export function craterSheet(bridgesOn: number): Level {
       '#o#o#o#o##x#O##B#B',
       '##################',
       'E$$$$$###E$$$$$###',
-      '##################',
+      '###########ggg####',
       '#zz####zzz########',
       '#zz#####z#########',
       '##################',
