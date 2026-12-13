@@ -79,8 +79,7 @@ export async function loadDesigns(arg: string): Promise<Design[]> {
         // diagnosis lint points to works on the same file.
         const rows = parsed.rows.map((r) => r.replace(/\?/g, '#').replace(/%/g, '~'));
         const name = lines.find((l) => l.startsWith('@'))?.slice(1) ?? `#${i + 1}`;
-        const level = build(rows, switches, on, shape, paint, gates, lamps, flows);
-        if (ash) level.ash = ash;
+        const level = build(rows, switches, on, shape, paint, gates, lamps, flows, ash);
         // Re-print the rows from the parsed level so every layer is full height and width, and the
         // ceiling starts where textRow expects it.
         return { name, rows: formatLevel(level).split('\n'), switches, on, level };

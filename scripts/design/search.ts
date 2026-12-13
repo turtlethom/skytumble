@@ -37,7 +37,7 @@ const seeds = seedArg.includes('-')
   : seedArg.split(',').map(Number);
 const want = wantArg.split(',').filter(Boolean);
 const templateLines = readFileSync(file, 'utf8').trim().split('\n');
-const { rows: template, switches, on, shape, paint, gates, lamps, flows } = parseBlock(templateLines);
+const { rows: template, switches, on, shape, paint, gates, lamps, flows, ash } = parseBlock(templateLines);
 // Coral Cay's currents: the template's flow line, carried through (the search never lays water, so it still fits).
 const flowLine = templateLines.find((l) => l.startsWith('!flow '));
 const clutter = Number(process.env.CLUTTER ?? 0.5);
@@ -70,7 +70,7 @@ const render = (choice: string[]) => {
 function score(rows: string[], floor = -Infinity): number {
   let level;
   try {
-    level = build(rows, switches, on, shape, paint, gates, lamps, flows);
+    level = build(rows, switches, on, shape, paint, gates, lamps, flows, ash);
   } catch {
     return -1e9;
   }
@@ -121,17 +121,17 @@ function neededPlanks(rows: string[], par: number): number {
   for (const [x, y] of slots) {
     if (rows[y][x] !== 'f') continue;
     const swapped = rows.map((r, j) => (j === y ? r.slice(0, x) + '#' + r.slice(x + 1) : r));
-    const sol = solve(build(swapped, switches, on, shape, paint, gates, lamps, flows));
+    const sol = solve(build(swapped, switches, on, shape, paint, gates, lamps, flows, ash));
     if (sol && sol.moves.length < par) n++;
   }
   return n;
 }
 
 const skeleton = render(slots.map((_, i) => (slotPalette[i] === palette ? '#' : '~')));
-if (!solve(build(skeleton, switches, on, shape, paint, gates, lamps, flows))) {
+if (!solve(build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash))) {
   // On stderr, so a redirected results file stays empty rather than holding a non-design.
   console.error('The template is unsolvable even with every ? as floor, so no fill can work. Diagnosis:');
-  console.error(diagnose(skeleton, build(skeleton, switches, on, shape, paint, gates, lamps, flows)).join('\n'));
+  console.error(diagnose(skeleton, build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash)).join('\n'));
   process.exit(1);
 }
 
@@ -186,6 +186,7 @@ const opts = [
   ...paintOpts(paint, gates),
   // The Chasm's light switches, so analyze reads them back as they were searched (held, not the default timer).
   flowLine ?? '',
+  ash ? `!ash ${ash}` : '',
   lamps?.length ? `!lamps ${lamps.map((l) => `${l.timer || 'held'}${l.color ? `/${l.color}` : ''}`).join(' ')}` : '',
 ];
 console.log([`@score ${results[0].s.toFixed(1)} seed ${seedArg}`, ...opts.filter(Boolean), ...results[0].rows].join('\n'));

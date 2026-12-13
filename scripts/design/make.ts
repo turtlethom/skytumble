@@ -57,8 +57,8 @@ const candidates: Candidate[] = [];
 for (const text of found.split(/\n\s*\n/).map((b) => b.trim()).filter((b) => b.startsWith('@'))) {
   const lines = text.split('\n');
   const seed = /seed (\S+)/.exec(lines[0])?.[1] ?? '?';
-  const { rows, switches, on, shape, paint, gates, lamps, flows } = parseBlock(lines);
-  const searched = normalize({ rows, switches, on, shape, ...(paint ? { paint } : {}), ...(gates ? { gates } : {}), ...(lamps ? { lamps } : {}), ...(flows ? { flows } : {}) });
+  const { rows, switches, on, shape, paint, gates, lamps, flows, ash } = parseBlock(lines);
+  const searched = normalize({ rows, switches, on, shape, ...(paint ? { paint } : {}), ...(gates ? { gates } : {}), ...(lamps ? { lamps } : {}), ...(flows ? { flows } : {}), ...(ash ? { ash } : {}) });
   const full = process.env.PLANKS ? plankify(searched, (x, y) => t.rows[y]?.[x] === '?') : searched;
   const stripped = strip(full, process.env.KEEP ?? '');
   const sr = report(stripped);

@@ -437,6 +437,9 @@ describe('lava in the tools', () => {
     expect(lavaWork(lv, solve(lv)!.steps)).toEqual(['ash press', 'ash walk']);
     expect(solve(ashFloor(lv)!)).toBeNull();
     expect(block('a', ash)).toContain('!ash 4');
+    // search, make and sweep build their levels with it, not the default.
+    expect(build(['S##g#zzzzz##G'], [], [], 2, undefined, [], [], [], 4).ash).toBe(4);
+    expect(solve(build(['S##g#zzzzz##G'], [], [], 2, undefined, [], [], [], 3))).toBeNull();
     expect(ashFloor(toLevel({ rows: ['S##z##G'], switches: [], on: [], shape: 2 }))).toBeNull();
   });
 

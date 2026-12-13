@@ -28,8 +28,9 @@ export function parseBlock(lines: string[]): { rows: string[]; switches: number[
   return { rows: lines.filter((l) => !l.startsWith('!') && !l.startsWith('@')), switches: opt('switches'), on: opt('on'), shape, ...(paint ? { paint } : {}), ...(gates.length ? { gates } : {}), ...(lamps.length ? { lamps } : {}), ...(flows.length ? { flows } : {}), ...(ash ? { ash } : {}) };
 }
 
-export function build(rows: string[], switches: number[], on: number[], shape = 2, paint?: [Paint, Paint], gates: number[] = [], lamps: Lamp[] = [], flows: Flow[] = []): Level {
+export function build(rows: string[], switches: number[], on: number[], shape = 2, paint?: [Paint, Paint], gates: number[] = [], lamps: Lamp[] = [], flows: Flow[] = [], ash?: number): Level {
   const level = parseLevel(rows, switches, on.reduce((mask, g) => mask | (1 << g), 0), shape, gates, lamps, flows);
   if (paint) level.startPaint = paint;
+  if (ash) level.ash = ash;
   return level;
 }

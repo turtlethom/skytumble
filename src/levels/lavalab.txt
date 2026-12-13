@@ -116,3 +116,36 @@ switches: 0 1
 .....zzo#H##
 ............
 
+=== lavalab-10
+par: 25
+name: Touchdown
+idea: Two moves of ash, and a flight over lava costs nothing, but both pads land you half on lava, a move each. The rock island between them has two lava holes, one beside its pad and one behind it, so the pad can only be stood on from the south: work round the island the long way without touching a hole, since a move spent there leaves the last landing to burn.
+ash: 2
+zzzzzzzzzzzzzzzzzzzzzz
+zzzzzzzzzzz#####zzzzzz
+zzzzzzzzzzz#####zzzzzz
+zzzzzzzzzzz###z#zzzzzz
+S##g##Rzzzz##zR#zzz#G#
+zzzzzzzzzzzz#z##zzzzzz
+zzzzzzzzzzz####zzzzzzz
+zzzzzzzzzzz#####zzzzzz
+zzzzzzzzzzzzzzzzzzzzzz
+
+=== lavalab-11
+par: 23
+name: Backwash
+idea: The stream is the only road north, and the switches that cut it and let it back sit on spurs beside it. Lying across the stream onto the first cuts it under you, and that still costs your one move of ash; stand back on the ash switch to fill up, and walk the dry bed. At the top, the bridge home is out only while the lava pours, and pressing the second spur lets it back over the bed you have to cross: your last move.
+ash: 1
+switches: 0 0
+flow: @H v*
+.....E.....
+...##$.....
+G#a##$o....
+...##$.....
+.....$.....
+.....$.....
+#####$.....
+.S##g$o....
+#####$.....
+.....z.....
+
