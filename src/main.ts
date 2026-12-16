@@ -158,7 +158,12 @@ class Game {
   private arrival = new ChapterArrival($('arrival'));
   /** The chapter last announced: entering a different one shows its title. */
   private lastChapter: string | null = null;
-  private readout = new FrameReadout($('fps'), () => this.world.renderStats);
+  private readout = new FrameReadout(
+    $('fps'),
+    () => this.world.renderStats,
+    (on) => this.world.watchHitches(on),
+    () => this.world.hitches,
+  );
   private mode: Mode;
   private level: Level | null = null;
   private par = 0;
@@ -227,6 +232,25 @@ class Game {
     (window as unknown as { skytumbleIdle: () => boolean }).skytumbleIdle = () => this.status !== 'busy' && this.queued === null && this.world.stonesSettled();
     // Frames the scene has drawn, for the driver's frame-rate check (FRAMERATE=1).
     (window as unknown as { skytumbleFrames: () => number }).skytumbleFrames = () => this.world.drawn;
+    // Shader programs compiled so far, for finding what stalls a frame the first time it shows.
+    (window as unknown as { skytumblePrograms: () => string[] }).skytumblePrograms = () => this.world.programs();
+    (window as unknown as { skytumbleDraws: () => string[] }).skytumbleDraws = () => this.world.drawsBy();
+    // The frame log names the game's own work between frames when it takes 2 ms or more (World.work).
+    for (const name of ['renderDev', 'updatePreviews', 'refreshLights', 'renderChrome', 'updatePrompt', 'playMove', 'undo', 'restart'] as const) {
+      const self = this as unknown as Record<string, (...a: unknown[]) => unknown>;
+      const fn = self[name].bind(this);
+      self[name] = (...a: unknown[]) => {
+        const t = performance.now();
+        const r = fn(...a);
+        this.world.work(name, performance.now() - t);
+        // A move is logged from start to end, so a slow one (or a key waiting on it) shows in the frame log.
+        if (name === 'playMove' && r instanceof Promise) {
+          this.world.event(`move ${String(a[1])} starts`);
+          void r.then(() => this.world.event(`move ${String(a[1])} done in ${Math.round(performance.now() - t)} ms`));
+        }
+        return r;
+      };
+    }
     // Left alone, the scene stops drawing; the page's drifting clouds pause with it.
     this.world.onSleep = (asleep) => document.body.classList.toggle('asleep', asleep);
     const params = new URLSearchParams(location.search);
@@ -474,6 +498,8 @@ class Game {
 
   private move(dir: Dir): void {
     if (!this.level) return;
+    this.world.note(`key ${dir}${this.status === 'busy' ? ' (queued)' : ''}`);
+    this.world.event(`key ${dir}${this.status === 'busy' ? ' queued behind the move' : ''}`);
     // The hint gets out of the way as soon as you play on.
     this.showHint(false);
     if (this.status === 'busy') {

@@ -1,9 +1,33 @@
+import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * The frame log (2026-12-15): with the frame-rate readout open (F) on the dev server, the game posts its late
+ * frames here and they're appended to perf.log at the project's root, for Claude to read without anything copied.
+ */
+function perfLog(): Plugin {
+  const file = fileURLToPath(new URL('./perf.log', import.meta.url));
+  return {
+    name: 'perf-log',
+    configureServer(server) {
+      server.middlewares.use('/__perflog', (req, res) => {
+        let body = '';
+        req.on('data', (chunk) => (body += chunk));
+        req.on('end', () => {
+          appendFileSync(file, body.endsWith('\n') ? body : body + '\n');
+          res.statusCode = 204;
+          res.end();
+        });
+      });
+    },
+  };
+}
 
 export default defineConfig({
   // Relative base so the build works from any static host path (GitHub Pages, itch.io).
   base: './',
+  plugins: [perfLog()],
   worker: { format: 'es' },
   build: {
     rollupOptions: {

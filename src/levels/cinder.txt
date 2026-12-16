@@ -143,3 +143,35 @@ switches: 1 0
 S###$###o$.G.
 ####$####$...
 ....z....z...
+
+=== cinder-11
+par: 21
+name: Ember Walk
+idea: The ash switch crusts the block for three moves on lava. Roll straight off it and the block lies half on the lava too soon, so step back to stand right at the edge: lying, standing, lying, standing, the five tiles take exactly three. The rock in the middle has a second ash switch, and the far field is six tiles with the stream through it. Fill up, then cut the stream on the way to the east edge: the dry bed is a free step, and live, the last lava tile burns the block.
+flow: @H v v v v v v
+switches: 0
+ash: 3
+..S...........E......
+####zzzzz...zz$zzz...
+####zzzzz...zz$zzz...
+..g#zzzzz#g#zz$zzz##G
+####zzzzz##ozz$zzz###
+####zzzzz###zz$zzz###
+....zzzzz...zz$zzz...
+..............z......
+
+=== cinder-12
+par: 36
+name: Stand-In
+idea: The stream stays cut only while something rests on the held switch, and that switch sits out in a pool. Fill up, then split. One cube goes to hold the switch: straight up the pool is shorter, but three tiles of lava leave it nothing, so take the spur and step in over one, keeping two. The other cube crosses the dry bed and presses purple, which lowers the wall on the top path. Now the cube on the switch steps off, the lava comes back, and it spends its last two crossing the top to join the other by the goal.
+flow: ^ ^ ^ ^ @H > > > ^
+switches: 0 1
+ash: 3
+.##I#zz##.
+zOz#...z##
+zzz#...$#o
+zzz#...$#G
+zzz#...$..
+####...$..
+###E$$$$..
+S##g##]#..

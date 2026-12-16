@@ -489,6 +489,11 @@ const PUFFS = 4;
 const SMOKE_PALE = new THREE.Color(0xe4ddd8);
 const SMOKE_DARK = new THREE.Color(0x8b8280);
 let PUFF: THREE.CanvasTexture | null = null;
+/**
+ * One material for every puff, never disposed: a material thrown away with its last puff took its compiled
+ * shader with it, and the next puff stalled a frame building it again (the user: 60 fps down to 22, 2026-12-12).
+ */
+let SMOKE_MAT: THREE.MeshBasicMaterial | null = null;
 
 /** A soft round puff, thinning out to nothing at its edge. */
 function puffTexture(): THREE.CanvasTexture {
@@ -527,7 +532,8 @@ export function makeSmoke(cells: { x: number; y: number }[]): Smoke {
   geo.setAttribute('color', color);
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(puffs.flatMap(() => [0, 0, 1, 0, 1, 1, 0, 1]), 2));
   geo.setIndex(puffs.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)));
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: PUFF, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide }));
+  SMOKE_MAT ??= new THREE.MeshBasicMaterial({ map: PUFF, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geo, SMOKE_MAT);
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
   const [right, up, tint] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Color()];
@@ -550,5 +556,5 @@ export function makeSmoke(cells: { x: number; y: number }[]): Smoke {
     });
     position.needsUpdate = color.needsUpdate = true;
   };
-  return { mesh, play, dispose: () => { mesh.removeFromParent(); geo.dispose(); mesh.material.dispose(); } };
+  return { mesh, play, dispose: () => { mesh.removeFromParent(); geo.dispose(); } };
 }

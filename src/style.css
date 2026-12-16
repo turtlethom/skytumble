@@ -1,7 +1,7 @@
 :root {
   --ink: #23304a;
   --ink-soft: #5b6884;
-  --glass: rgba(255, 255, 255, 0.78);
+  --glass: rgba(255, 255, 255, 0.88);
   --glass-border: rgba(255, 255, 255, 0.9);
   --accent: #f4a940;
   --accent-ink: #5a3600;
@@ -40,7 +40,7 @@ body[data-theme='forest'],
 .theme-of[data-theme='forest'] {
   --accent: #a9713d;
   --accent-ink: #fff7e6;
-  --glass: rgba(255, 249, 234, 0.84);
+  --glass: rgba(255, 249, 234, 0.88);
   --glass-border: rgba(255, 246, 224, 0.95);
   --shadow: 0 6px 24px rgba(70, 60, 30, 0.2);
   --panel: linear-gradient(180deg, #fffaf0, #eee2c4);
@@ -97,7 +97,7 @@ body[data-theme='hollow'],
   --ink-soft: #a9c6c2;
   --accent: #5fb8ad;
   --accent-ink: #0b1b1c;
-  --glass: rgba(14, 34, 36, 0.82);
+  --glass: rgba(14, 34, 36, 0.88);
   --glass-border: rgba(120, 190, 182, 0.4);
   --shadow: 0 6px 24px rgba(0, 8, 9, 0.55);
   --hover: rgba(36, 78, 80, 0.95);
@@ -126,7 +126,7 @@ body[data-theme='lagoon'],
   --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.6 22.5C10.6 17 11.4 13 12.6 9.2l1.4.4c-.8 3.8-1.2 7.8-1.1 12.9zM13.2 9C10 6.2 5.5 6.4 2.5 9.8 6 8.6 9.5 8.6 13.2 9zM13.2 9C11 4.8 7.4 3.4 4.2 4.4 7.6 5.2 10.4 6.8 13.2 9zM13.2 9c3.2-2.8 7.4-2.4 9.8 1.4-3.4-1.6-6.4-1.8-9.8-1.4zM13.2 9c1.8-4.4 5.4-5.8 8.4-4.4-3.4.4-6.2 2-8.4 4.4zM13.2 9c-.6-3.4.4-6.4 2.4-7.6-.8 2.6-1.4 5-2.4 7.6z'/%3E%3Ccircle cx='12.3' cy='10.3' r='1.15'/%3E%3Ccircle cx='14.3' cy='10.5' r='1'/%3E%3Cpath d='M4.5 22.8c2.5-2 12.5-2 15 0z'/%3E%3C/svg%3E");
   --accent: #1f9aa8;
   --accent-ink: #ffffff;
-  --glass: rgba(255, 251, 240, 0.86);
+  --glass: rgba(255, 251, 240, 0.88);
   --glass-border: rgba(255, 248, 232, 0.95);
   --shadow: 0 6px 24px rgba(30, 80, 90, 0.22);
   --cloud-under: #cfe6ee;
@@ -150,7 +150,7 @@ body[data-theme='crater'],
   --ink-soft: #c9b9ad;
   --accent: #e0703a;
   --accent-ink: #1c0f09;
-  --glass: rgba(38, 30, 28, 0.84);
+  --glass: rgba(38, 30, 28, 0.88);
   --glass-border: rgba(214, 150, 110, 0.38);
   --shadow: 0 6px 24px rgba(10, 4, 2, 0.55);
   --hover: rgba(78, 52, 42, 0.95);
@@ -178,7 +178,7 @@ body[data-theme='studio'] .sky-map {
   color: #23304a;
   --ink: #23304a;
   --ink-soft: #5b6884;
-  --glass: rgba(255, 255, 255, 0.78);
+  --glass: rgba(255, 255, 255, 0.88);
   --glass-border: rgba(255, 255, 255, 0.9);
   --shadow: 0 6px 24px rgba(35, 60, 110, 0.18);
   --hover: #fff;
@@ -254,7 +254,7 @@ body[data-theme='frost'],
 .theme-of[data-theme='frost'] {
   --accent: #b1687e;
   --accent-ink: #fff8f6;
-  --glass: rgba(255, 251, 250, 0.84);
+  --glass: rgba(255, 251, 250, 0.88);
   --glass-border: rgba(255, 245, 244, 0.95);
   --shadow: 0 6px 24px rgba(90, 60, 90, 0.2);
   --cloud-under: #f4c489;
@@ -274,7 +274,7 @@ body[data-theme='peaks'],
 .theme-of[data-theme='peaks'] {
   --accent: #b8862f;
   --accent-ink: #fffaea;
-  --glass: rgba(252, 251, 247, 0.86);
+  --glass: rgba(252, 251, 247, 0.88);
   --glass-border: rgba(250, 248, 242, 0.95);
   --shadow: 0 6px 24px rgba(50, 55, 65, 0.22);
   --cloud-under: #b4bfca;
@@ -363,7 +363,7 @@ body[data-theme='toybox'],
 .theme-of[data-theme='toybox'] {
   --accent: #a8483f;
   --accent-ink: #fff8ec;
-  --glass: rgba(255, 249, 236, 0.86);
+  --glass: rgba(255, 249, 236, 0.88);
   --glass-border: rgba(255, 246, 228, 0.95);
   --shadow: 0 6px 24px rgba(80, 45, 70, 0.22);
   --cloud-puff: #f7e2e6;
@@ -386,7 +386,7 @@ body[data-theme='night'],
   --ink-soft: #c3c7ea;
   --accent: #8d6cf0;
   --accent-ink: #ffffff;
-  --glass: rgba(26, 28, 72, 0.82);
+  --glass: rgba(26, 28, 72, 0.88);
   --glass-border: rgba(150, 150, 225, 0.45);
   --shadow: 0 6px 24px rgba(5, 6, 30, 0.5);
   /* Hovering must stay dark: the text here is nearly white. */
@@ -408,7 +408,7 @@ body[data-theme='crater'] .sky-map {
   color: #23304a;
   --ink: #23304a;
   --ink-soft: #5b6884;
-  --glass: rgba(255, 255, 255, 0.78);
+  --glass: rgba(255, 255, 255, 0.88);
   --glass-border: rgba(255, 255, 255, 0.9);
   --shadow: 0 6px 24px rgba(35, 60, 110, 0.18);
   --hover: #fff;
@@ -463,7 +463,8 @@ body[data-theme='night'] .brand h1 {
   border: 1px solid var(--glass-border);
   border-radius: 16px;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
+  /* No backdrop blur (2026-12-12): Firefox blurred the moving scene behind every panel each frame, and froze
+     for a moment at every move pressed quickly. The glass is a little more opaque instead. */
 }
 
 button {
@@ -1323,6 +1324,7 @@ body[data-theme='studio'] .dialog h2::after {
   background: rgba(20, 28, 48, 0.82);
   color: #fff;
   font: 600 13px/1.4 ui-monospace, monospace;
+  white-space: pre;
   pointer-events: none;
 }
 .fps.hidden {
@@ -1693,7 +1695,6 @@ body.at-menu .bottom {
     rgba(230, 244, 255, 0.94) 78%,
     rgba(255, 241, 220, 0.95) 100%
   );
-  backdrop-filter: blur(6px);
   animation: map-in 0.25s ease both;
 }
 
@@ -1756,7 +1757,6 @@ body.at-menu .bottom {
 
 .sky-map.strip {
   background: #9bd3f4;
-  backdrop-filter: none;
 }
 
 .sm-backdrop {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Scenery, canvas, fbm, noise2, seeded, softDot } from './scenery';
 
 /**
@@ -96,7 +97,6 @@ interface Puff {
 }
 
 interface Spark {
-  sprite: THREE.Sprite;
   age: number;
   life: number;
   x: number;
@@ -363,9 +363,14 @@ function makeSalamander(mat: THREE.Material): Pick<Salamander, 'root' | 'neck' |
     const hip = new THREE.Group();
     hip.position.set(hx, -0.04, side * 0.18);
     const leg = new THREE.Group();
-    leg.add(new THREE.Mesh(spotted(new THREE.BoxGeometry(0.12, 0.09, 0.34).translate(0, 0, side * 0.17), 70), mat));
-    leg.add(new THREE.Mesh(spotted(new THREE.BoxGeometry(0.09, 0.24, 0.09).translate(0, -0.1, side * 0.32), 70), mat));
-    leg.add(new THREE.Mesh(spotted(new THREE.BoxGeometry(0.2, 0.04, 0.13).translate(0.04, -0.21, side * 0.34), 70), mat));
+    // Upper leg, shin and foot as one mesh (2026-12-12: one draw a leg, not three).
+    const parts = [
+      spotted(new THREE.BoxGeometry(0.12, 0.09, 0.34).translate(0, 0, side * 0.17), 70),
+      spotted(new THREE.BoxGeometry(0.09, 0.24, 0.09).translate(0, -0.1, side * 0.32), 70),
+      spotted(new THREE.BoxGeometry(0.2, 0.04, 0.13).translate(0.04, -0.21, side * 0.34), 70),
+    ];
+    leg.add(new THREE.Mesh(mergeGeometries(parts)!, mat));
+    parts.forEach((g) => g.dispose());
     hip.add(leg);
     body.add(hip);
     return { hip, side, lead };
@@ -406,6 +411,9 @@ export class CraterScenery implements Scenery {
   private uniforms = { uHeight: { value: 1 }, uGlow: { value: 1 } };
   private puffs: Puff[] = [];
   private sparks: Spark[] = [];
+  /** All the sparks as one set of points: a spark fades by its color, since they add light (one draw for 70). */
+  private sparkPoints: THREE.Points | null = null;
+  private sparkColor = new THREE.Color(SPARK);
   private haze: Haze[] = [];
   private fallMap = fallTexture();
   private poolMap = poolTexture();
@@ -510,18 +518,26 @@ export class CraterScenery implements Scenery {
       const t = p.age / SMOKE_LIFE;
       p.sprite.position.set(p.x + t * 3, -18 + p.age * SMOKE_RISE, p.z);
       (p.sprite.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * 0.1;
+      p.sprite.visible = t > 0.01 && t < 0.99;
       p.sprite.scale.setScalar(6 + t * 8);
     }
-    for (const s of this.sparks) {
-      s.age += dt;
-      if (s.age > s.life) {
-        this.respawnSpark(s, Math.random);
-        s.age = 0;
-      }
-      const t = s.age / s.life;
-      s.sprite.position.set(s.x + Math.sin(seconds * 1.3 + s.phase) * 0.8, s.y + s.age * s.rise, s.z + Math.cos(seconds * 1.1 + s.phase) * 0.6);
-      const flicker = 0.75 + Math.sin(seconds * 9 + s.phase * 5) * 0.25;
-      (s.sprite.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * flicker;
+    const geo = this.sparkPoints?.geometry;
+    if (geo) {
+      const [pos, col] = [geo.attributes.position, geo.attributes.color];
+      const c = this.sparkColor;
+      this.sparks.forEach((s, i) => {
+        s.age += dt;
+        if (s.age > s.life) {
+          this.respawnSpark(s, Math.random);
+          s.age = 0;
+        }
+        const t = s.age / s.life;
+        pos.setXYZ(i, s.x + Math.sin(seconds * 1.3 + s.phase) * 0.8, s.y + s.age * s.rise, s.z + Math.cos(seconds * 1.1 + s.phase) * 0.6);
+        const k = Math.sin(t * Math.PI) * (0.75 + Math.sin(seconds * 9 + s.phase * 5) * 0.25);
+        col.setXYZ(i, c.r * k, c.g * k, c.b * k);
+      });
+      pos.needsUpdate = true;
+      col.needsUpdate = true;
     }
     for (const h of this.haze) {
       h.angle += h.speed * dt;
@@ -876,12 +892,15 @@ export class CraterScenery implements Scenery {
   }
 
   private makeSparks(): void {
-    const dot = softDot();
-    for (let i = 0; i < SPARKS; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: SPARK, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-      sprite.scale.setScalar(0.22 + (i % 5) * 0.05);
-      this.group.add(sprite);
-      this.sparks.push({ sprite, age: 0, life: SPARK_LIFE, x: 0, z: 0, y: 0, rise: 3, phase: 0 });
-    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(SPARKS * 3), 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(SPARKS * 3), 3));
+    // As big on screen as the sprites were (0.32 across): points size by the screen's height, sprites by the view's.
+    const size = 0.32 / Math.tan((38 / 2) * (Math.PI / 180));
+    const mat = new THREE.PointsMaterial({ map: softDot(), vertexColors: true, size, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.sparkPoints = new THREE.Points(geo, mat);
+    this.sparkPoints.frustumCulled = false;
+    this.group.add(this.sparkPoints);
+    for (let i = 0; i < SPARKS; i++) this.sparks.push({ age: 0, life: SPARK_LIFE, x: 0, z: 0, y: 0, rise: 3, phase: 0 });
   }
 }

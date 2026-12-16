@@ -333,6 +333,12 @@ export class World {
   private split = false;
   /** Paint coats over the block's two halves (local +y, then −y) and over the idle cube. */
   private coats!: [THREE.Mesh, THREE.Mesh];
+  /**
+   * The ash coat: one shell over the whole block, not a coat per half (the user, 2026-12-15: a cube is the block
+   * squashed to half height, so its sides showed both halves' dice, four dots for two). Its sides carry one die
+   * per square of the block (`ashShellGeometry`).
+   */
+  private ashShell!: THREE.Mesh;
   private twinCoat!: THREE.Mesh;
   /** Old colors fading out over new coats, after a tray. */
   private fades: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
@@ -438,6 +444,19 @@ export class World {
   /** Ash switches by cell, to dip when pressed; and the block's ash (moves on lava left), as shown. */
   private ashSwitches = new Map<string, THREE.Group>();
   private blockAsh: number | undefined;
+  /**
+   * The coats changing (`wearCoat`), by which cube, with a token that a newer change or a fresh placing bumps to
+   * stop it; and the idle cube's ash, as shown.
+   */
+  private wearing = { block: false, twin: false };
+  private wearTokens = { block: 0, twin: 0 };
+  private twinAsh = 0;
+  /** The board's parts that never move, merged once the island is up (`batchStill`), and what they hide. */
+  private stillBatch: { merged: THREE.Mesh[]; hidden: THREE.Mesh[] } | null = null;
+  /** Bumped by every `setLevel`, so an old level's intro doesn't batch the new one's rising tiles. */
+  private builds = 0;
+  /** A coat, a crust and a puff kept for good, so their shaders stay compiled (`warmLava`). */
+  private lavaKeeper: THREE.Group | null = null;
   /** Eddies' swirls turning. The stream's streaks scroll in shared textures (`STREAM`), so tiles need no list. */
   private swirls: THREE.Object3D[] = [];
   /** Resting half on a current: the way it flows and the wet cell, where foam churns against the block. */
@@ -456,6 +475,25 @@ export class World {
   private blockBox = new THREE.Box3();
   private tubeAt = new THREE.Vector3();
   private last = performance.now();
+  /**
+   * Frames that came late (over 50 ms after the one before), for the frame-rate readout: how late, what the frame
+   * itself cost (all of it, and the draw), what the game did since the frame before (`note`), and whether shaders
+   * or textures were made then. Kept only while the readout is open (`watchHitches`).
+   */
+  hitches: string[] = [];
+  private watching = false;
+  private notes: string[] = [];
+  private lastFrameAt = 0;
+  private counts = { programs: 0, textures: 0, geometries: 0 };
+  /**
+   * The frame log (2026-12-15, the user: "is there a way we can have a log going so i can provide it to you"): on
+   * the dev server, while the readout is open, late frames and a line a second go to perf.log at the project's root
+   * (vite.config.ts). `ring` keeps the last frames as [start, gap from the frame before, frame's work, draw].
+   */
+  private ring: number[][] = [];
+  private logLines: string[] = [];
+  private second = { start: 0, frames: 0, worstGap: 0, worstWork: 0, late: 0 };
+  private lastStart = 0;
   /**
    * Idle rendering (the user's call, 2026-11-20: the game ate CPU when left open). Full frame rate while
    * something moves or for a moment after input; then the ambient motion runs at IDLE_FPS; after
@@ -533,6 +571,9 @@ export class World {
       return m;
     };
     this.coats = [coat(this.block, 0.49), coat(this.block, -0.49)];
+    this.ashShell = new THREE.Mesh(ashShellGeometry(2), paintMaterial(1));
+    this.ashShell.visible = false;
+    this.block.add(this.ashShell);
     this.twinCoat = new THREE.Mesh(new THREE.BoxGeometry(1.004, 1.97, 1.004), paintMaterial(1, true));
     this.twinCoat.visible = false;
     this.twin.add(this.twinCoat);
@@ -677,6 +718,8 @@ export class World {
   /** Build a level. The island rises into place once `ready` resolves, so a title covering it can lift first. */
   setLevel(level: Level, state: State, theme: Theme, ready: Promise<void> = Promise.resolve()): Promise<void> {
     this.flipTurn = null;
+    this.builds++;
+    this.unbatchStill();
     this.layerGroups.forEach((g) => g.clear());
     this.tiles.clear();
     this.layerMats = [[], []];
@@ -807,6 +850,13 @@ export class World {
     this.moonlight.position.copy(this.center).add(new THREE.Vector3(-8, -30, 12));
     this.fitShadows(level);
     this.syncState(state);
+    if (level.tiles.includes(Tile.Lava) || level.tiles.includes(Tile.Vent)) this.warmLava();
+    else this.lavaKeeper?.removeFromParent();
+    // The board's shaders compiled now, while it's built, not on the first frame that draws it (2026-12-15, the
+    // frame log: a level's first frame compiled 17 shaders in 200 ms).
+    const t = performance.now();
+    this.renderer.compile(this.scene, this.camera);
+    this.event(`level shaders ${Math.round(performance.now() - t)} ms`);
     return ready.then(() => this.intro());
   }
 
@@ -1092,7 +1142,7 @@ export class World {
     if (tile === Tile.Lava || tile === Tile.Vent) {
       const { dir, color } = lavaOf(group);
       const turn = dir === 4 ? null : BELT_ROTATION[DIRS[dir]];
-      g.add(earth(jitter, this.theme));
+      g.add(still(earth(jitter, this.theme)));
       if (tile === Tile.Vent) {
         const { body, lava } = makeVent(color === null ? null : this.groupColor(color), turn ?? 0, x * 7 + y * 13);
         g.add(body);
@@ -1100,7 +1150,9 @@ export class World {
         return g;
       }
       const { bed, lava } = makeLava(x, y, turn);
-      g.add(bed, lava);
+      g.add(still(bed), lava);
+      // Lava no switch can cut never moves.
+      if (color === null) still(lava);
       this.lavas.push({ x, y, group, lava, on: true });
       if (this.level) {
         const view = layerView(this.level, layer);
@@ -1121,7 +1173,7 @@ export class World {
         top.position.set(0, 0, 0);
         top.rotation.set(0, 0, 0);
         const slope = new THREE.Mesh(shore.slope, new THREE.MeshStandardMaterial({ color: rimColor(this.theme.earth.soil, 0.6), roughness: 1, side: THREE.DoubleSide }));
-        g.add(top, slope);
+        g.add(still(top), still(slope));
         const mats = lavaMaterials();
         for (const sheet of shore.spill) {
           lava.add(new THREE.Mesh(sheet, mats.runoff));
@@ -1130,7 +1182,7 @@ export class World {
           const crust = new THREE.Mesh(sheet, mats.crust);
           crust.scale.set(0.985, 0.96, 0.985);
           crust.position.y = -0.04;
-          g.add(crust);
+          g.add(still(crust));
         }
         if (shore.fall) lava.add(new THREE.Mesh(shore.fall, mats.fall));
       }
@@ -1832,7 +1884,7 @@ export class World {
       return g;
     }
 
-    g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
+    g.add(still(floorTile(jitter, this.theme, layer)), still(earth(jitter, this.theme)));
 
     const isSwitch = tile === Tile.ExtraHeavy || tile === Tile.SoftSwitch || tile === Tile.HeavySwitch;
     if (isSwitch && this.theme.finish.switchBase !== undefined) {
@@ -1960,6 +2012,7 @@ export class World {
     this.frames[this.layer].add(this.block);
     this.blockPaint = state.paint;
     this.blockAsh = state.ash;
+    this.stopWear();
     this.placeBlock(state.block);
     this.block.visible = true;
     this.showPair(state);
@@ -2197,6 +2250,7 @@ export class World {
   /** The rock smokes for a moment where its lava has just drained. Nothing waits for it. */
   private smokeOff(cells: { x: number; y: number }[]): void {
     if (!cells.length) return;
+    this.note('smoke');
     const smoke = makeSmoke(cells);
     this.smokes.push(smoke);
     this.frames[0].add(smoke.mesh);
@@ -2680,6 +2734,7 @@ export class World {
     this.markerHop = { from: this.activeMarker.position.clone(), start: performance.now() };
     this.blockPaint = state.paint;
     this.blockAsh = state.ash;
+    this.stopWear();
     this.placeBlock(state.block);
     this.showPair(state);
   }
@@ -2706,6 +2761,7 @@ export class World {
     });
     this.blockPaint = state.paint;
     this.blockAsh = state.ash;
+    this.stopWear();
     this.placeBlock(state.block);
     this.showPair(state);
   }
@@ -2721,6 +2777,7 @@ export class World {
     });
     this.blockPaint = state.paint;
     this.blockAsh = state.ash;
+    this.stopWear();
     this.placeBlock(state.block);
     this.showPair(state);
   }
@@ -2843,16 +2900,17 @@ export class World {
   private showCoats(b: Block): void {
     // Ash covers the whole block, crumbling as its moves on lava run out (never with paint). Resting on lava
     // with none left, the last of it holds on, worn through and with no dots, until the block rolls off.
+    if (this.wearing.block) return;
     const onCrust = blockCells(b).some(([x, y]) => this.crusts.some((c) => c.x === x && c.y === y));
     if ((this.blockAsh || onCrust) && this.level) {
-      const crust = ashCrumble(this.blockAsh ?? 0, ashMoves(this.level));
-      for (const coat of this.coats) {
-        coat.visible = true;
-        coat.scale.set(1, 1, 1);
-        coat.material = crust;
-      }
+      for (const coat of this.coats) coat.visible = false;
+      this.ashShell.geometry = ashShellGeometry(blockLength(b));
+      this.ashShell.visible = true;
+      this.ashShell.scale.set(1, 1, 1);
+      this.ashShell.material = ashCoatMaterial(this.blockAsh ?? 0, false);
       return;
     }
+    this.ashShell.visible = false;
     coatColors(b, this.blockPaint).forEach((c, i) => {
       const coat = this.coats[i];
       coat.visible = c > 0;
@@ -2866,10 +2924,17 @@ export class World {
    * over into a grey ash platform the block stands on. Nothing waits for it.
    */
   spendAsh(state: State, cells: { x: number; y: number }[]): void {
+    this.note(`ash ${this.blockAsh ?? 0}→${state.ash ?? 0}`);
+    const [block, twin] = [this.blockAsh ?? 0, this.twinAsh];
     this.blockAsh = state.ash;
     this.growCrusts(cells, true);
-    this.showCoats(state.block);
-    this.showTwinCoat(state);
+    if (block !== state.ash) this.wearCoat('block', state.ash ?? 0, 'pop');
+    else this.showCoats(state.block);
+    // The idle cube spends on lava too; with none left its coat comes off (it burns next).
+    const other = state.otherAsh ?? 0;
+    if (state.other && twin && other !== twin) this.wearCoat('twin', other, other ? 'pop' : 'off');
+    else if (!this.wearing.twin) this.showTwinCoat(state);
+    this.twinAsh = other;
   }
 
   /**
@@ -2877,8 +2942,12 @@ export class World {
    * over, its counter full. Nothing waits for it.
    */
   coatAsh(state: State, at: { x: number; y: number }): void {
+    this.note('ash press');
+    // A bare block's coat settles onto it; a worn one bumps to its new count.
+    const before = this.blockAsh ?? 0;
+    const bare = !this.ashShell.visible;
     this.blockAsh = state.ash;
-    this.showCoats(state.block);
+    if (before !== state.ash || bare) this.wearCoat('block', state.ash ?? 0, bare ? 'on' : 'pop');
     this.smokeOff([at]);
     const sw = this.ashSwitches.get(`${at.x},${at.y}`);
     if (!sw) return;
@@ -2897,11 +2966,12 @@ export class World {
     const keep = restingOnLava(this.level, after);
     const going = this.crusts.filter((c) => !keep.some((k) => k.x === c.x && k.y === c.y));
     // A block worn through rolls off its last crust: what was left of the coat flakes off in a puff.
-    if (!after.ash && this.coats[0].visible && !after.paint && going.length) {
-      for (const coat of this.coats) coat.visible = false;
+    if (!after.ash && this.ashShell.visible && !after.paint && going.length) {
+      this.wearCoat('block', 0, 'off');
       this.smokeOff(going.map(({ x, y }) => ({ x, y })));
     }
     this.crusts = this.crusts.filter((c) => !going.includes(c));
+    if (going.length) this.note('crust sinks');
     for (const c of going) {
       const plates = c.obj.children as THREE.Mesh[];
       const start = plates.map((p) => p.position.clone());
@@ -2926,6 +2996,7 @@ export class World {
         const t = this.level ? levelTileAt(this.level, cx, cy) : Tile.Empty;
         return t === Tile.Empty || t === Tile.Lava || t === Tile.Vent;
       };
+      this.note('crust');
       const obj = makeCrust({ e: open(x + 1, y), w: open(x - 1, y), s: open(x, y + 1), n: open(x, y - 1) }, this.lavaSurface());
       obj.position.set(x, 0, y);
       this.frames[0].add(obj);
@@ -2954,11 +3025,69 @@ export class World {
     this.crusts = [];
   }
 
+  /**
+   * The coat changes over a third of a second (the user, 2026-12-12: the shader wear was too much and froze the
+   * game when moves were pressed fast, but a straight swap was too sudden): the old count's embers dim out, then
+   * the coat bumps out and back with the new count's embers glowing up (`pop`); a bare block's coat settles on
+   * from a little bigger as its embers light (`on`); at the last the embers go out and the coat bumps and is gone
+   * (`off`, with the smoke puff). Only the coat's size and its glow's strength move, so nothing new is built or
+   * compiled. Never waits; a new change, a swap, a split, a join or a fresh placing stops it where it is.
+   */
+  private wearCoat(which: 'block' | 'twin', left: number, kind: 'pop' | 'on' | 'off'): void {
+    if (!this.level) return;
+    resetCoatGlows();
+    const token = ++this.wearTokens[which];
+    this.wearing[which] = true;
+    const meshes = which === 'block' ? [this.ashShell] : [this.twinCoat];
+    if (which === 'block') {
+      // A coat going on: the block's paint halves give way to the one shell, fitted to its shape.
+      for (const coat of this.coats) coat.visible = false;
+      this.ashShell.geometry = ashShellGeometry(THREE.MathUtils.clamp(Math.round(this.block.scale.y * 2), 1, 3));
+    }
+    const dim = which === 'twin';
+    const old = meshes[0].visible ? (meshes[0].material as THREE.MeshStandardMaterial) : null;
+    const next = ashCoatMaterial(left, dim);
+    const dimOut = kind === 'on' || !old?.userData.glow ? 0 : ASH_DIM_MS;
+    const total = dimOut + (kind === 'on' ? ASH_COAT_MS : ASH_POP_MS);
+    for (const m of meshes) m.visible = true;
+    void this.tween(total, (t) => {
+      if (token !== this.wearTokens[which]) return;
+      const ms = t * total;
+      if (ms < dimOut && old) {
+        // The old embers dim out.
+        old.emissiveIntensity = old.userData.glow * (1 - ms / dimOut);
+        for (const m of meshes) m.material = old;
+        return;
+      }
+      if (old) old.emissiveIntensity = old.userData.glow;
+      const u = Math.min((ms - dimOut) / (total - dimOut), 1);
+      for (const m of meshes) m.material = next;
+      next.emissiveIntensity = kind === 'off' ? 0 : next.userData.glow * easeOut(Math.min(u * 1.6, 1));
+      const size = kind === 'on' ? 1 + 0.14 * (1 - easeOut(u)) : 1 + 0.07 * Math.sin(Math.min(u * (kind === 'off' ? 2 : 1), 1) * Math.PI);
+      for (const m of meshes) m.scale.setScalar(size);
+      if (kind === 'off' && u >= 0.5) for (const m of meshes) m.visible = false;
+      if (t < 1) return;
+      next.emissiveIntensity = next.userData.glow;
+      this.wearing[which] = false;
+      for (const m of meshes) m.scale.setScalar(1);
+    });
+  }
+
+  /** Stop the coats wearing, before the block or the cubes are shown anew. */
+  private stopWear(): void {
+    resetCoatGlows();
+    for (const m of [...this.coats, this.ashShell, this.twinCoat]) m.scale.setScalar(1);
+    this.wearTokens.block++;
+    this.wearTokens.twin++;
+    this.wearing = { block: false, twin: false };
+  }
+
   /** The idle cube's coat: its paint or its ash, darker. */
   private showTwinCoat(state: State): void {
+    this.twinAsh = state.otherAsh ?? 0;
     if (state.otherAsh && this.level) {
       this.twinCoat.visible = true;
-      this.twinCoat.material = ashCrumble(state.otherAsh, ashMoves(this.level), true);
+      this.twinCoat.material = ashCoatMaterial(state.otherAsh, true);
       return;
     }
     this.twinCoat.visible = !!state.otherPaint;
@@ -3518,6 +3647,8 @@ export class World {
 
   async fall(level: Level, block: Block, broke?: { x: number; y: number }): Promise<void> {
     const key = (x: number, y: number) => this.cellKey(this.layer, x, y, level.width, level.height);
+    // A tile breaking moves as a whole: show the board's own pieces again, in case it was merged.
+    if (broke) this.unbatchStill();
     const tile = broke ? this.tiles.get(key(broke.x, broke.y)) : undefined;
     const start = this.block.position.clone();
     const spinX = (Math.random() - 0.5) * 2;
@@ -3606,11 +3737,154 @@ export class World {
       const local = Math.min(Math.max((t - 0.45) / 0.55, 0), 1);
       this.block.position.y = final.y + 8 * (1 - easeOutBounce(local));
     });
-    return Promise.all([tileAnim, blockAnim]).then(() => undefined);
+    const build = this.builds;
+    return Promise.all([tileAnim, blockAnim]).then(() => {
+      if (build === this.builds) this.batchStill();
+    });
+  }
+
+  /**
+   * Merge the board's parts that never move (soil, floor tops, lava beds and banks, lava nothing can cut) into one
+   * mesh per look, once the island has risen (2026-12-12: Cinderfall drew 700-800 meshes a frame, one per piece
+   * of every tile, against 100-200 in other worlds, and the user's Firefox stalled for half a second at a time).
+   * Only on tiles that never move or hide as a whole, and only on one floor (a second floor's soil comes and goes
+   * as the camera turns over). The pieces stay, hidden, so `unbatchStill` can show them again.
+   */
+  private batchStill(): void {
+    const level = this.level;
+    if (!level || this.hasCeiling || this.stillBatch) return;
+    const root = this.layerGroups[0];
+    root.updateMatrixWorld(true);
+    const toRoot = root.matrixWorld.clone().invert();
+    const sets = new Map<string, { mat: THREE.Material; cast: boolean; receive: boolean; geos: THREE.BufferGeometry[] }>();
+    const hidden: THREE.Mesh[] = [];
+    const seen = new Set<THREE.Object3D>();
+    for (const [key, view] of this.tiles) {
+      if (key < 0 || key >= level.width * level.height || !STILL_TILES.has(level.tiles[key])) continue;
+      view.obj.traverse((part) => {
+        if (!part.userData.still) return;
+        part.traverseVisible((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh || seen.has(mesh) || Array.isArray(mesh.material)) return;
+          seen.add(mesh);
+          const mat = mesh.material as THREE.Material;
+          if (mat.transparent || !mesh.geometry.attributes.position) return;
+          const look = `${materialLook(mat)}|${geometryShape(mesh.geometry)}|${mesh.castShadow}|${mesh.receiveShadow}`;
+          let set = sets.get(look);
+          if (!set) sets.set(look, (set = { mat, cast: mesh.castShadow, receive: mesh.receiveShadow, geos: [] }));
+          set.geos.push(mesh.geometry.clone().applyMatrix4(toRoot.clone().multiply(mesh.matrixWorld)));
+          hidden.push(mesh);
+        });
+      });
+    }
+    const merged: THREE.Mesh[] = [];
+    for (const set of sets.values()) {
+      const geo = mergeGeometries(set.geos.map((g) => (g.groups.length ? (g.clearGroups(), g) : g)));
+      set.geos.forEach((g) => g.dispose());
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, set.mat);
+      mesh.castShadow = set.cast;
+      mesh.receiveShadow = set.receive;
+      mesh.matrixAutoUpdate = false;
+      mesh.userData.batch = true;
+      root.add(mesh);
+      merged.push(mesh);
+    }
+    // Hide only what made it into a merged mesh.
+    for (const m of hidden) m.visible = false;
+    this.stillBatch = { merged, hidden };
+  }
+
+  /** Show the board's pieces again and drop their merged copies. */
+  private unbatchStill(): void {
+    if (!this.stillBatch) return;
+    for (const m of this.stillBatch.merged) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    for (const m of this.stillBatch.hidden) m.visible = true;
+    this.stillBatch = null;
   }
 
   // -------------------------------------------------------------------------
   // Loop.
+
+  /**
+   * Keep what lava levels show only now and then (the coat, a crust, a puff of smoke) drawn out of sight: three.js
+   * frees a shader once no material uses it, so each crust or puff after the last had sunk or faded stalled a
+   * frame compiling it again (the user: 60 fps down to 22 while moving with the ash coat, 2026-12-12). Drawn for
+   * real, not through `renderer.compile`, which skips the crust's clipping plane and so builds the wrong shader.
+   */
+  private warmLava(): void {
+    if (!this.lavaKeeper) {
+      this.lavaKeeper = new THREE.Group();
+      const crust = makeCrust({ e: true, w: true, s: true, n: true }, this.lavaSurface());
+      const parts = [new THREE.Mesh(fadeGeometry, ashCoatMaterial(0, false)), crust, makeSmoke([{ x: 0, y: 0 }]).mesh];
+      for (const o of parts) {
+        o.traverse((m) => (m.frustumCulled = false));
+        this.lavaKeeper.add(o);
+      }
+      // Far under the board and shrunk to nothing: the crust's plates are under the lava's clipping plane, the
+      // puff's quads are all at one point, the coats a thousandth of their size.
+      this.lavaKeeper.scale.setScalar(0.001);
+      this.lavaKeeper.position.set(0, -4, 0);
+    }
+    // Every count's dots uploaded now, so a count first shown mid-move doesn't wait for its texture.
+    if (this.level) {
+      for (let n = 0; n <= ashMoves(this.level); n++) {
+        for (const dim of [false, true]) {
+          const mat = ashCoatMaterial(n, dim);
+          this.renderer.initTexture(mat.map!);
+          this.renderer.initTexture(mat.emissiveMap!);
+        }
+      }
+    }
+    this.frames[0].add(this.lavaKeeper);
+  }
+
+
+  /** The shader programs compiled so far, by material type and cache key (for the driver's checks). */
+  programs(): string[] {
+    return (this.renderer.info.programs ?? []).map((p) => `${p.name} ${p.cacheKey}`);
+  }
+
+  /** Visible meshes per top-level group, most first: where a frame's draw calls go. */
+  drawsBy(): string[] {
+    const counts = new Map<string, number>();
+    const walk = (o: THREE.Object3D, top: string) => {
+      if (!o.visible) return;
+      if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine) {
+        const m = (o as THREE.Mesh).material;
+        const g = (o as THREE.Mesh).geometry;
+        const kind = `${g?.type}:${(Array.isArray(m) ? m[0] : m)?.type}`;
+        const key = `${top} ${kind} ${o === this.block || this.block.children.includes(o) ? 'block' : ''}`;
+        counts.set(key, (counts.get(key) ?? 0) + (Array.isArray(m) ? m.length : 1));
+      }
+      for (const c of o.children) walk(c, top);
+    };
+    const name = (o: THREE.Object3D, i: number) => o.name || `${o.type}#${i}`;
+    this.scene.children.forEach((c, i) => {
+      if (c === this.frames[0] || c.children.includes(this.frames[0])) {
+        const f = c === this.frames[0] ? c : this.frames[0];
+        f.children.forEach((g, j) => walk(g, `frame/${name(g, j)}(${g.children.length})`));
+      } else if (c.children.length < 40) c.children.forEach((g, j) => walk(g, `${name(c, i)}/${name(g, j)}(${g.children.length})`));
+      else walk(c, name(c, i));
+    });
+    // The biggest groups' children, by what they hold.
+    const big: string[] = [];
+    const meshes = (o: THREE.Object3D) => { let n = 0; o.traverseVisible((m) => { if ((m as THREE.Mesh).isMesh) n++; }); return n; };
+    this.scene.traverse((o) => {
+      if (o.children.length >= 20) {
+        const kids = new Map<string, number>();
+        for (const c of o.children) {
+          const k = `${c.type}(${c.children.length}) ${(c as THREE.Mesh).geometry?.type ?? ''} at y≈${c.position.y.toFixed(1)}`;
+          kids.set(k, (kids.get(k) ?? 0) + meshes(c));
+        }
+        big.push(`[${o.type} ${o.children.length} kids, parent ${o.parent?.type}] ` + [...kids].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${v}:${k}`).join(' | '));
+      }
+    });
+    return [...[...counts].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`), ...big];
+  }
 
   private tween(duration: number, update: (t: number) => void): Promise<void> {
     return new Promise((resolve) => {
@@ -3618,9 +3892,98 @@ export class World {
     });
   }
 
+  /** Record late frames from now on (the frame-rate readout is open), or stop. */
+  watchHitches(on: boolean): void {
+    this.watching = on;
+    this.hitches = [];
+    this.notes = [];
+    this.lastFrameAt = 0;
+    this.lastStart = 0;
+    this.ring = [];
+    this.second = { start: performance.now(), frames: 0, worstGap: 0, worstWork: 0, late: 0 };
+    if (!on) return this.flushLog();
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    const c = this.renderer.domElement;
+    this.log(`=== ${new Date().toISOString()} ${location.search} · ${navigator.userAgent} · ${gpu} · canvas ${c.width}x${c.height} at ${devicePixelRatio}x`);
+  }
+
+  /** Something the hitch record should name if the next frame comes late. */
+  note(what: string): void {
+    if (this.watching) this.notes.push(`${what}@${Math.round(performance.now() % 100000)}`);
+  }
+
+  /** A line in the frame log as it happens (keys, moves), with the time, so a late reaction shows. */
+  event(what: string): void {
+    if (this.watching) this.log(`${Math.round(performance.now() % 100000)} · ${what}`);
+  }
+
+  /** Game work done between frames (a move's rules, the dev corner): named if it took long enough to matter. */
+  work(what: string, ms: number): void {
+    if (ms >= 2) this.note(`${what} ${ms.toFixed(1)}ms`);
+  }
+
+  private log(line: string): void {
+    if (!import.meta.env.DEV) return;
+    this.logLines.push(line);
+  }
+
+  private flushLog(): void {
+    if (!this.logLines.length) return;
+    const body = this.logLines.join('\n') + '\n';
+    this.logLines = [];
+    void fetch('/__perflog', { method: 'POST', body, keepalive: true }).catch(() => {});
+  }
+
   private frame(): void {
     const now = performance.now();
-    if (!this.shouldDraw(now)) return;
+    if (!this.shouldDraw(now)) {
+      this.lastFrameAt = 0;
+      return;
+    }
+    if (this.watching) this.frameTimed(now);
+    else this.frameDrawn(now);
+  }
+
+  private frameTimed(now: number): void {
+    const late = this.lastFrameAt ? now - this.lastFrameAt : 0;
+    const gap = this.lastStart ? now - this.lastStart : 0;
+    this.lastStart = now;
+    const before = this.notes.splice(0);
+    const t0 = performance.now();
+    this.frameDrawn(now);
+    const work = performance.now() - t0;
+    this.ring = [...this.ring.slice(-23), [now, gap, work, this.drawMs]];
+    const sec = this.second;
+    sec.frames++;
+    sec.worstGap = Math.max(sec.worstGap, gap);
+    sec.worstWork = Math.max(sec.worstWork, work);
+    if (now - sec.start >= 1000) {
+      const { calls, triangles } = this.renderer.info.render;
+      this.log(`${Math.round(now % 100000)} · ${Math.round((sec.frames * 1000) / (now - sec.start))} fps · worst gap ${Math.round(sec.worstGap)} ms · worst frame ${Math.round(sec.worstWork)} ms · late frames ${sec.late} · ${calls} draws · ${Math.round(triangles / 1000)}k tris · ${this.tweens.length} tweens`);
+      this.flushLog();
+      this.second = { start: now, frames: 0, worstGap: 0, worstWork: 0, late: 0 };
+    }
+    const { programs, memory } = this.renderer.info;
+    const counts = { programs: programs?.length ?? 0, textures: memory.textures, geometries: memory.geometries };
+    const made = (['programs', 'textures', 'geometries'] as const).filter((k) => counts[k] !== this.counts[k]).map((k) => `${k} ${this.counts[k]}→${counts[k]}`);
+    this.counts = counts;
+    if (late > 50 || work > 30) {
+      const line = `late ${Math.round(late)} ms · frame ${Math.round(work)} ms (draw ${Math.round(this.drawMs)}) · ${[...before, ...made].join(', ') || 'nothing new'}`;
+      this.hitches = [...this.hitches.slice(-5), line];
+      console.warn(`[hitch] ${line}`);
+      sec.late++;
+      // The frames before it, oldest first: when each started, the gap before it, its work and its draw.
+      const frames = this.ring.map(([t, g, w, d]) => `${Math.round(t % 100000)}:${Math.round(g)}/${Math.round(w)}/${Math.round(d)}`).join(' ');
+      this.log(`HITCH at ${Math.round(now % 100000)} · ${line}\n  frames (start:gap/work/draw) ${frames}`);
+    }
+    this.lastFrameAt = performance.now();
+  }
+
+  private drawMs = 0;
+
+  private frameDrawn(now: number): void {
     this.drawn++;
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
@@ -3731,7 +4094,9 @@ export class World {
       this.sheen.position.set(2 * this.center.x - x, y, 2 * this.center.z - z);
       this.sheen.target.position.copy(this.center);
     }
+    const d0 = performance.now();
     this.renderer.render(this.scene, this.camera);
+    this.drawMs = performance.now() - d0;
   }
 
   private resize(): void {
@@ -4046,6 +4411,34 @@ export class World {
     });
     this.placeCamera(this.camAngle, this.camDist);
   }
+}
+
+/** Mark a part of a tile that never moves on its own, for `batchStill`. */
+function still<T extends THREE.Object3D>(o: T): T {
+  o.userData.still = true;
+  return o;
+}
+
+/** Tiles whose still parts are merged: none of them moves, falls or hides as a whole. */
+const STILL_TILES = new Set<Tile>([Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.ExtraHeavy, Tile.Lava, Tile.Ash]);
+
+/** What a material draws like, so pieces with equal but separate materials can share one merged mesh. */
+function materialLook(mat: THREE.Material): string {
+  // A material with its own shader code, or one something changes by itself later, stays on its own.
+  if (mat.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile || mat.userData.own) return mat.uuid;
+  const m = mat as THREE.MeshStandardMaterial & THREE.MeshBasicMaterial & { flatShading?: boolean };
+  const tex = (t: THREE.Texture | null | undefined) => t?.uuid ?? '-';
+  return [
+    mat.type, m.color?.getHexString(), m.roughness, m.metalness, m.emissive?.getHexString(), m.emissiveIntensity,
+    tex(m.map), tex(m.normalMap), tex(m.roughnessMap), tex(m.emissiveMap), tex(m.alphaMap), tex(m.aoMap),
+    mat.vertexColors, mat.side, m.flatShading, mat.opacity, mat.depthWrite, mat.userData.keptBetweenLevels ?? '',
+  ].join(',');
+}
+
+/** The attributes a geometry has, which must match for geometries to merge. */
+function geometryShape(geo: THREE.BufferGeometry): string {
+  const attrs = Object.entries(geo.attributes).map(([k, a]) => `${k}${a.itemSize}${a.normalized ? 'n' : ''}`).sort();
+  return `${geo.index ? 'i' : 'n'}:${attrs.join(' ')}`;
 }
 
 function box(
@@ -6324,12 +6717,7 @@ function ashCoat(dim = false): THREE.MeshStandardMaterial {
   return mat;
 }
 
-/**
- * The ash coat with `left` of `full` moves on lava left (the user's pick, 2026-12-10): the crust flakes away
- * patch by patch as the moves run out, the block's wood showing through, and `left` dots pressed into every
- * face, as on a die, give the exact count. Cached per count.
- */
-const crumbles = new Map<string, THREE.MeshStandardMaterial>();
+/** Dots as on a die, by count. */
 const DIE: Record<number, [number, number][]> = {
   1: [[0, 0]],
   2: [[-1, -1], [1, 1]],
@@ -6340,14 +6728,28 @@ const DIE: Record<number, [number, number][]> = {
   7: [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]],
 };
 /** Dots as on a die, `n` of them, `gap` apart in the middle of a square canvas: dark hollows with a pale lip. */
-function drawPips(ctx: CanvasRenderingContext2D, size: number, n: number, gap: number, r: number): void {
+function drawPips(ctx: CanvasRenderingContext2D, size: number, n: number, gap: number, r: number, glow = false): void {
+  // Embers pressed into the ash (the user, 2026-12-12: dark dots were lost on the dark wood): a dark socket, a
+  // bright core. The glow map (`glow`) has only the cores, so they light up in the crater's dark.
   for (const [dx, dy] of DIE[Math.min(n, 7)] ?? []) {
     const [x, y] = [size / 2 + dx * gap, size / 2 + dy * gap];
-    ctx.fillStyle = 'rgba(245,242,236,0.9)';
-    ctx.beginPath();
-    ctx.arc(x, y + r * 0.12, r * 1.12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2f2926';
+    if (!glow) {
+      // The color map has only the sockets: the cores' light is all in the glow map, so it can dim and come up.
+      ctx.fillStyle = '#1c1512';
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a2016';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    const core = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, r * 0.1, x, y, r);
+    core.addColorStop(0, '#fff3b0');
+    core.addColorStop(0.45, '#ffb020');
+    core.addColorStop(1, '#ff5a00');
+    ctx.fillStyle = core;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -6373,51 +6775,91 @@ function ashFace(n: number): THREE.MeshStandardMaterial {
   drawPips(ctx, size, n, 74, 30);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1 });
+  const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: pipGlow(n, 74, 30), emissive: 0xffffff, emissiveIntensity: 1, roughness: 1 });
   ashFaces.set(n, mat);
   return mat;
 }
 
-function ashCrumble(left: number, full: number, dim = false): THREE.MeshStandardMaterial {
-  const key = `${left}/${full}/${dim}`;
-  const cached = crumbles.get(key);
+/** Just the dots' glowing cores, as an emissive map. Cached per count and spacing. */
+const pipGlows = new Map<string, THREE.Texture>();
+function pipGlow(n: number, gap: number, r: number): THREE.Texture {
+  const key = `${n} ${gap} ${r}`;
+  const cached = pipGlows.get(key);
+  if (cached) return cached;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, size, size);
+  drawPips(ctx, size, n, gap, r, true);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  pipGlows.set(key, map);
+  return map;
+}
+
+/**
+ * The ash coat (the user's pick, 2026-12-10; made plain 2026-12-12): whole crust over the block, with the count
+ * as glowing dots, as on a die. One plain material per count, cached, so a change of count is a swap of
+ * materials that share one shader; the idle cube's is darker.
+ */
+const ashCountCoats = new Map<string, THREE.MeshStandardMaterial>();
+function ashCoatMaterial(n: number, dim: boolean): THREE.MeshStandardMaterial {
+  const key = `${n} ${dim}`;
+  const cached = ashCountCoats.get(key);
   if (cached) return cached;
   const size = 256;
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.drawImage(crustTexture(), 0, 0);
-  // Flaked-off patches, the same ones in the same order at every count, kept off the dots in the middle.
-  let seed = 811;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const patches = [...Array(16).keys()].map(() => {
-    const edge = Math.floor(rand() * 4);
-    const along = 0.08 + rand() * 0.84;
-    const into = 0.04 + rand() * 0.16;
-    const [px, py] = [[along, into], [1 - into, along], [along, 1 - into], [into, along]][edge];
-    return { x: px * size, y: py * size, r: (0.07 + rand() * 0.08) * size };
-  });
-  const gone = Math.round((1 - left / full) * 13);
-  ctx.globalCompositeOperation = 'destination-out';
-  for (const p of patches.slice(0, gone)) {
-    ctx.beginPath();
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2;
-      const r = p.r * (0.7 + rand() * 0.5);
-      if (k) ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
-      else ctx.moveTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  drawPips(ctx, size, left, 54, 17);
+  drawPips(ctx, size, n, 58, 20);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, alphaTest: 0.5, color: dim ? 0xbdbdbd : 0xffffff });
-  crumbles.set(key, mat);
+  // Repeated up the block's sides, a die per square (`ashShellGeometry`).
+  map.wrapT = THREE.RepeatWrapping;
+  const glow = pipGlow(n, 58, 20).clone();
+  glow.wrapT = THREE.RepeatWrapping;
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    emissiveMap: glow,
+    emissive: 0xffffff,
+    emissiveIntensity: dim ? 0.55 : 1.1,
+    roughness: 1,
+    color: dim ? 0xbdbdbd : 0xffffff,
+  });
+  mat.userData.glow = mat.emissiveIntensity;
+  ashCountCoats.set(key, mat);
   return mat;
 }
+
+/**
+ * The ash shell for a block `n` squares long: a box a hair over the whole block (in the block's own frame, where
+ * its length runs up y and the block is scaled to `n / 2`), its four long sides' texture repeated once per square,
+ * so each square of the block shows one die. Cached per length.
+ */
+const ashShells = new Map<number, THREE.BoxGeometry>();
+function ashShellGeometry(n: number): THREE.BoxGeometry {
+  const cached = ashShells.get(n);
+  if (cached) return cached;
+  const geo = new THREE.BoxGeometry(1.006, 1.975, 1.006);
+  const uv = geo.attributes.uv;
+  // Faces in order +x, -x, +y, -y, +z, -z, four corners each: the sides are 0, 1, 4 and 5, with v running up y.
+  for (const face of [0, 1, 4, 5]) for (let v = face * 4; v < face * 4 + 4; v++) uv.setY(v, uv.getY(v) * n);
+  ashShells.set(n, geo);
+  return geo;
+}
+
+/** Every coat's embers back to full, as a change of count stopped part way could leave one dimmed. */
+function resetCoatGlows(): void {
+  for (const mat of ashCountCoats.values()) mat.emissiveIntensity = mat.userData.glow;
+}
+
+/** How long the old count's embers take to dim, the coat to bump to the new count (or off), and to settle onto a bare block. */
+const ASH_DIM_MS = 110;
+const ASH_POP_MS = 220;
+const ASH_COAT_MS = 260;
 
 /** How long lava takes to crust over under a coat, and a crust to crack and sink once left. */
 const CRUST_GROW_MS = 320;
