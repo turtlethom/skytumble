@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SkyTumble Sounds</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet" />
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; font-family: Nunito, system-ui, sans-serif; background: #1d2433; color: #e8ecf4; }
+      header { padding: 24px 32px 8px; display: flex; gap: 32px; align-items: end; flex-wrap: wrap; }
+      h1 { margin: 0; font-weight: 900; font-size: 28px; }
+      header p { margin: 6px 0 0; color: #aab4c8; max-width: 720px; line-height: 1.45; }
+      label.volume { display: flex; gap: 10px; align-items: center; font-weight: 800; color: #cfd6e4; }
+      main { padding: 8px 32px 48px; }
+      h2 { font-weight: 900; font-size: 18px; margin: 28px 0 12px; color: #ffd98a; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+      .card { background: #263045; border-radius: 14px; padding: 14px 16px; }
+      .card.playing { outline: 2px solid #ffd98a; }
+      .top { display: flex; align-items: center; gap: 10px; }
+      .top h3 { margin: 0; font-size: 16px; font-weight: 900; flex: 1; }
+      button { font: inherit; font-weight: 800; border: 0; border-radius: 9px; padding: 6px 12px; background: #3b4a66; color: #fff; cursor: pointer; }
+      button:hover { background: #4c5e80; }
+      button.play { background: #e0a83c; color: #1d2433; }
+      kbd { font-size: 11px; background: #1d2433; border-radius: 4px; padding: 1px 5px; color: #aab4c8; }
+      canvas { width: 100%; height: 56px; display: block; margin: 10px 0 6px; background: #1d2433; border-radius: 8px; }
+      .stats { font-size: 12px; color: #aab4c8; }
+      .stats .warn { color: #ff8f7a; font-weight: 900; }
+      ul { margin: 8px 0 0; padding-left: 18px; color: #cfd6e4; font-size: 13.5px; line-height: 1.45; }
+      li + li { margin-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>SkyTumble sounds</h1>
+        <p>Every sound is a recipe in code, rendered into a clip when this page loads. Click Play, or press the key on its button. The picture is the clip's waveform: how far the speaker moves over time, so its outline is how loud the sound is from start to end. Under each, what its layers are.</p>
+      </div>
+      <label class="volume">Effects <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
+    </header>
+    <main id="groups"><p>Rendering…</p></main>
+    <script type="module" src="/src/sounds-page.ts"></script>
+  </body>
+</html>

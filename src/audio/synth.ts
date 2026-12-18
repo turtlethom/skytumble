@@ -1,0 +1,195 @@
+// The building blocks every sound is made from (*Sound* in DESIGN.md, 2026-12-18). A sound is a recipe: a
+// function that wires oscillators, noise, envelopes and filters into an OfflineAudioContext, which the
+// browser renders, faster than real time, into a clip (an AudioBuffer). Playing a clip later costs almost
+// nothing, so a key press never waits on synthesis.
+
+export const SAMPLE_RATE = 44100;
+
+/** What a recipe gets: the context to build in, where to send its sound, and a seeded random source. */
+export interface Kit {
+  ctx: BaseAudioContext;
+  out: AudioNode;
+  rand: () => number;
+}
+
+export interface SoundDef {
+  id: string;
+  name: string;
+  /** Where it's heard, for the sound sheet's headings. */
+  group: string;
+  /** How long the clip runs, tail included. */
+  seconds: number;
+  /** Rendered this many times with different seeds, and one picked at random each play, so it never repeats exactly. */
+  variants?: number;
+  /** Each layer of the recipe in plain words, for the sound sheet (and for learning how it's made). */
+  parts: string[];
+  recipe: (k: Kit) => void;
+}
+
+/** A small seeded random generator (mulberry32), so a recipe renders the same each time for the same seed. */
+export function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A value spread a little either way: `vary(rand, 440, 0.03)` is 440 give or take 3%. */
+export function vary(rand: () => number, value: number, spread: number): number {
+  return value * (1 + (rand() * 2 - 1) * spread);
+}
+
+/**
+ * An envelope on a gain (or any) parameter: silent, up to `peak` over `attack` seconds, then a curved fall
+ * to silence over `decay`. The fall is exponential, the way a struck thing rings out: fast at first, then a
+ * long soft tail. Envelopes are most of what makes a sound read as a knock, a pluck or a swell.
+ */
+export function envelope(param: AudioParam, t: number, attack: number, peak: number, decay: number): void {
+  param.setValueAtTime(0.0001, t);
+  param.linearRampToValueAtTime(peak, t + Math.max(attack, 0.001));
+  param.exponentialRampToValueAtTime(0.0001, t + Math.max(attack, 0.001) + decay);
+}
+
+/** A gain node sent to `to`, for building chains. */
+export function gainTo(ctx: BaseAudioContext, to: AudioNode, value = 1): GainNode {
+  const g = ctx.createGain();
+  g.gain.value = value;
+  g.connect(to);
+  return g;
+}
+
+export interface ToneOptions {
+  freq: number;
+  t?: number;
+  type?: OscillatorType;
+  attack?: number;
+  decay: number;
+  gain: number;
+  /** Slide the pitch to this frequency over the decay (a thump that drops, a whistle that falls). */
+  glideTo?: number;
+  glideTime?: number;
+}
+
+/** One oscillator with an envelope: a sine is a pure tone; triangle, square and sawtooth add overtones. */
+export function tone(k: Kit, o: ToneOptions, to: AudioNode = k.out): void {
+  const t = o.t ?? 0;
+  const osc = k.ctx.createOscillator();
+  osc.type = o.type ?? 'sine';
+  osc.frequency.setValueAtTime(o.freq, t);
+  if (o.glideTo) osc.frequency.exponentialRampToValueAtTime(o.glideTo, t + (o.glideTime ?? o.decay));
+  const g = k.ctx.createGain();
+  envelope(g.gain, t, o.attack ?? 0.002, o.gain, o.decay);
+  osc.connect(g).connect(to);
+  osc.start(t);
+  osc.stop(t + (o.attack ?? 0.002) + o.decay + 0.05);
+}
+
+/**
+ * A struck bar (modal synthesis): a few sine waves at fixed ratios to the main pitch, each dying away on
+ * its own, the higher ones faster. Real wood and metal bars ring at uneven ratios like these, which is why
+ * they sound like a thing and not like a note from a keyboard. `ratios` pick the material.
+ */
+export function bar(k: Kit, o: { freq: number; t?: number; gain: number; decay: number; ratios: number[]; gains?: number[] }, to: AudioNode = k.out): void {
+  o.ratios.forEach((r, i) => {
+    const g = o.gains?.[i] ?? 1 / (1 + i * 1.6);
+    tone(k, { freq: o.freq * r, t: o.t, attack: 0.001, decay: o.decay / (1 + i * 1.3), gain: o.gain * g }, to);
+  });
+}
+
+/** Wood: a block of hard wood rings at roughly these ratios (strongly uneven, so it reads as a knock, not a note). */
+export const WOOD = [1, 2.57, 4.9];
+/** A glockenspiel's steel bar: brighter and longer-ringing. */
+export const BELL = [1, 2.76, 5.4, 8.93];
+/** A marimba's tuned bar: its overtones sit near whole multiples, so it sounds like a soft note. */
+export const MARIMBA = [1, 3.93, 9.24];
+
+let noiseCache: { ctx: BaseAudioContext; buffer: AudioBuffer } | null = null;
+
+/** A second of white noise (every frequency at once, like the hiss of a radio between stations), from the seed. */
+function noiseBuffer(k: Kit): AudioBuffer {
+  if (noiseCache?.ctx === k.ctx) return noiseCache.buffer;
+  const buffer = k.ctx.createBuffer(1, SAMPLE_RATE, SAMPLE_RATE);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = k.rand() * 2 - 1;
+  noiseCache = { ctx: k.ctx, buffer };
+  return buffer;
+}
+
+export interface NoiseOptions {
+  t?: number;
+  attack?: number;
+  decay: number;
+  gain: number;
+  /** A filter keeps only part of the noise: lowpass the low part (a thud, a rumble), highpass the hiss, bandpass a band (a tap, a whoosh). */
+  filter: BiquadFilterType;
+  freq: number;
+  q?: number;
+  /** Sweep the filter to this frequency over the sound: a rising or falling whoosh. */
+  sweepTo?: number;
+}
+
+/** Filtered noise with an envelope: contact (a short bright burst), air (a long soft band), grit. */
+export function noise(k: Kit, o: NoiseOptions, to: AudioNode = k.out): void {
+  const t = o.t ?? 0;
+  const src = k.ctx.createBufferSource();
+  src.buffer = noiseBuffer(k);
+  src.loop = true;
+  const f = k.ctx.createBiquadFilter();
+  f.type = o.filter;
+  f.frequency.setValueAtTime(o.freq, t);
+  if (o.sweepTo) f.frequency.exponentialRampToValueAtTime(o.sweepTo, t + (o.attack ?? 0.002) + o.decay);
+  f.Q.value = o.q ?? 1;
+  const g = k.ctx.createGain();
+  envelope(g.gain, t, o.attack ?? 0.002, o.gain, o.decay);
+  src.connect(f).connect(g).connect(to);
+  src.start(t, k.rand() * 0.5);
+  src.stop(t + (o.attack ?? 0.002) + o.decay + 0.05);
+}
+
+/**
+ * A small room: the sound's echoes off nearby walls, made by convolving it with a short burst of decaying
+ * noise (an impulse response). A little of it, mixed under the dry sound, takes the edge off a synthetic
+ * sound and places it somewhere, like a toy on a wooden table. Returns the node to send sound into.
+ */
+export function room(k: Kit, o: { seconds: number; mix: number; tone?: number }): AudioNode {
+  const len = Math.floor(o.seconds * SAMPLE_RATE);
+  const ir = k.ctx.createBuffer(1, len, SAMPLE_RATE);
+  const d = ir.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (k.rand() * 2 - 1) * Math.pow(1 - i / len, 3) * 0.25;
+  const input = k.ctx.createGain();
+  input.connect(k.out);
+  const conv = k.ctx.createConvolver();
+  conv.buffer = ir;
+  const damp = k.ctx.createBiquadFilter();
+  damp.type = 'lowpass';
+  damp.frequency.value = o.tone ?? 3000;
+  input.connect(conv).connect(damp).connect(gainTo(k.ctx, k.out, o.mix));
+  return input;
+}
+
+/** A filter on the way to `to`: send sound into the node returned. `sweepTo` moves its frequency over `sweepTime`. */
+export function filtered(k: Kit, type: BiquadFilterType, freq: number, to: AudioNode, o: { q?: number; sweepTo?: number; sweepTime?: number } = {}): BiquadFilterNode {
+  const f = k.ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.setValueAtTime(freq, 0);
+  if (o.sweepTo) f.frequency.exponentialRampToValueAtTime(o.sweepTo, o.sweepTime ?? 1);
+  f.Q.value = o.q ?? 0.7;
+  f.connect(to);
+  return f;
+}
+
+/** Render a sound with one seed into a clip. */
+export function render(def: SoundDef, seed = 1): Promise<AudioBuffer> {
+  const ctx = new OfflineAudioContext(1, Math.ceil(def.seconds * SAMPLE_RATE), SAMPLE_RATE);
+  def.recipe({ ctx, out: ctx.destination, rand: seeded(seed * 7919 + def.id.length) });
+  return ctx.startRendering();
+}
+
+/** Every variant of a sound, rendered. */
+export function renderAll(def: SoundDef): Promise<AudioBuffer[]> {
+  return Promise.all(Array.from({ length: def.variants ?? 1 }, (_, i) => render(def, i + 1)));
+}

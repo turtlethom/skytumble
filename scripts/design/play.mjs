@@ -9,6 +9,7 @@
 // W=1366 H=682 sets the window size (default 1280x800), to see what a different screen shape shows.
 // PAGES='sheet=peaks&walls;sheet=peaks&walls&gray' skips playing: it opens each query, waits for the
 // world to settle and saves page-1.png, page-2.png... (for tile sheets and samples; solutions unused).
+// A page starting with '/' is a path instead (PAGES='/sounds.html', the sound sheet on a dev server).
 // DPR=3 renders shots at three times the pixel density, for crops of small details.
 // HOWTO=padWalls skips playing too: it opens How To Play on that entry (unlocking it first) and saves
 // howto-NN.png every HOWTO_MS (default 500) for HOWTO_SHOTS shots (default 16), one loop of its scene.
@@ -122,7 +123,7 @@ const shot = async (name) => {
   const r = await send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(`${outDir}/${name}.png`, Buffer.from(r.result.data, 'base64'));
 };
-const evalJs = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result.result?.value;
+const evalJs = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result.result?.value;
 const key = (code) => evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { code: '${code}' }))`);
 
 const codes = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
@@ -170,15 +171,19 @@ if (process.env.FRAMERATE === '1') {
 } else if (process.env.PAGES) {
   const pages = process.env.PAGES.split(';').filter(Boolean);
   for (const [i, q] of pages.entries()) {
-    await send('Page.navigate', { url: `${base}/?${q}` });
-    // PAGE_JS runs on each page once it has loaded, to open a screen before the shot (the Labs, say).
+    // A query (`sheet=peaks`) opens the game; a path (`/sounds.html`, on the dev server) opens that page.
+    const url = q.startsWith('/') ? `${base}${q}` : `${base}/?${q}`;
+    await send('Page.navigate', { url });
+    // PAGE_JS runs on each page once it has loaded, to open a screen before the shot (the Labs, say);
+    // what it returns, if anything, is printed (JSON for objects).
     if (process.env.PAGE_JS) {
       await sleep(1500);
-      await evalJs(process.env.PAGE_JS);
+      const value = await evalJs(process.env.PAGE_JS);
+      if (value !== undefined && value !== null) console.log(typeof value === 'string' ? value : JSON.stringify(value));
     }
     await sleep(Number(process.env.SETTLE ?? 4000));
     await shot(`page-${i + 1}`);
-    console.log(`page-${i + 1}.png  ?${q}`);
+    console.log(`page-${i + 1}.png  ${url}`);
   }
 } else if (process.env.HOWTO) {
   const id = process.env.HOWTO;
