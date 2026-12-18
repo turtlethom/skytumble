@@ -1990,6 +1990,16 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 16-20  ↑ ↑ ↑ ↑ ↑✔
 ```
 
+## `cinder-19` Crossfire
+
+```
+ 1- 5  → → ↓ → ↓
+ 6-10  ← ↓ → ↓● ↑
+11-15  → → ↑ → →
+16-20  ↑● ↓ ↓ ↓ ←
+21-24  ← ↓ → →✔
+```
+
 ## `lab-01` Glide
 
 ```
