@@ -23,6 +23,7 @@ import { ToyboxScenery } from './toybox';
 import { makeToySamples, plasticEnvironment } from './toys';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { SoundId } from '../audio/sfx';
 
 const COLORS = {
   hole: 0x1d1a2b,
@@ -207,7 +208,12 @@ const FIT_Y = 0.72;
 /** Hover height of the goal marker: its tip stays above a standing block's top (y = 2). */
 const MARKER_Y = 2.45;
 /** A won block fills the goal's hole: its top rests this far above the floor, its bottom at the hole's depth. */
-const GOAL_FILL_TOP = 0.03;
+const GOAL_FILL_TOP = 0;
+/** The rim's opening, as a share of a tile: the block slims to it as it sinks. */
+const GOAL_OPENING = 0.8;
+/** How long the block takes to turn the goal's gold once flush, and how much of the rim's glow it takes on. */
+const GOLD_MS = 360;
+const GOLD_GLOW = 0.35;
 const GOAL_DEPTH = 0.55;
 
 interface Tween {
@@ -422,6 +428,10 @@ export class World {
   /** The hedge lying across each gap one has been knocked into, built when first needed. */
   private fallen = new Map<number, THREE.Object3D>();
   private goalMarker: THREE.Object3D | null = null;
+  /** After a win: the block's parts turned gold, with the materials to give back. */
+  private golden: { mesh: THREE.Mesh; was: THREE.Material }[] | null = null;
+  /** Each goal's gold cap, shown once the block seats in it. */
+  private goalCaps: THREE.Mesh[] = [];
   /** Conveyor chevrons, each with a phase offset so they stream along the belt; cell keys as for switches. */
   private chevrons: {
     obj: THREE.Object3D;
@@ -506,6 +516,8 @@ export class World {
   drawn = 0;
   /** Told when the scene falls asleep or wakes, so the page can pause its own animations. */
   onSleep?: (asleep: boolean) => void;
+  /** Sounds a mechanic makes as its animation starts (the game decides whether they're heard: scenes are silent). */
+  sound: (id: SoundId) => void = () => {};
 
   private center = new THREE.Vector3();
   private viewSize = 10;
@@ -742,6 +754,8 @@ export class World {
     this.hedges.clear();
     this.fallen.clear();
     this.goalMarker = null;
+    this.clearGold();
+    this.goalCaps = [];
     this.chevrons = [];
     this.padArrows.clear();
     this.gusts = [];
@@ -795,7 +809,8 @@ export class World {
       this.layerGroups[layer].traverse((o) => {
         if (o.userData.earth) this.earths[layer].push(o);
         const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
-        if (mat && !Array.isArray(mat)) {
+        // A goal's gold cap fades itself in at the win, after which the level is over.
+        if (mat && !Array.isArray(mat) && !mat.userData.ownFade) {
           // A material kept between levels may still be faded out from the last one: read its true values.
           const kept = mat.userData.keptBetweenLevels;
           this.layerMats[layer].push({ mat, opacity: kept ? 1 : mat.opacity, transparent: kept ? false : mat.transparent });
@@ -1068,6 +1083,27 @@ export class World {
           }
         }
       }
+      // Once the block seats, a gold cap fades in over the whole tile, hiding the rim's joints and the seam
+      // round the block: the goal finished, one clean gold tile (the user, 2026-12-18). Lit like the rim.
+      const cap = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({
+          color: COLORS.goal,
+          emissive: COLORS.goal,
+          emissiveIntensity: iron !== undefined ? 0.5 : (rim.emissiveIntensity as number),
+          roughness: iron !== undefined ? 0.6 : (rim.roughness as number),
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      (cap.material as THREE.Material).userData.ownFade = true;
+      cap.position.y = 0.008;
+      cap.visible = false;
+      cap.receiveShadow = true;
+      this.goalCaps.push(cap);
+      g.add(cap);
       // A goal marked for a cube or a tall block carries the shape switches' sign on its rim: the
       // same bar (a nub for the cube, three long for tall) inlaid on two opposite edges.
       if (group === 1 || group === 3) {
@@ -2031,6 +2067,7 @@ export class World {
       b.slab.scale.set(1, 1, 1);
     }
     this.clearBurn();
+    this.clearGold();
     this.clearSmoke();
     this.clearCrusts();
     this.growCrusts(restingOnLava(this.level, state), false);
@@ -2284,6 +2321,8 @@ export class World {
       w.up = !w.up;
       w.pillar.visible = true;
     }
+    if (changes.some((w) => w.up)) this.sound('wallUp');
+    if (changes.some((w) => !w.up)) this.sound('wallDown');
     return this.tween(WALL_MS, (t) => {
       for (const w of changes) {
         w.pillar.scale.y = Math.max(w.up ? easeOutBack(t) : 1 - easeOut(t), 0.001);
@@ -2310,9 +2349,10 @@ export class World {
       await this.tween(BUMP_MS, (t) => {
         const s = TUBE_SHOVE * Math.sin(Math.PI * t ** 0.6);
         this.block.position.set(at.x + dx * s, at.y, at.z + dy * s);
-        if (!touched && t >= BUMP_TOUCH && wall) {
+        if (!touched && t >= BUMP_TOUCH) {
           touched = true;
-          void this.shake(wall.pillar, dx, dy);
+          this.sound('bump');
+          if (wall) void this.shake(wall.pillar, dx, dy);
         }
       });
       this.placeBlock(from);
@@ -2340,6 +2380,8 @@ export class World {
       pivot.rotation[axis] = lean * Math.sin(Math.PI * t ** 0.6);
       if (touched || t < BUMP_TOUCH) return;
       touched = true;
+      // The block's tap: on stone, or into the leaves of a hedge (which, knocked over, makes its own sound).
+      this.sound(hedge ? (knocked ? 'hedgeTip' : 'hedgeBrush') : 'bump');
       if (knocked && hedge) fell = this.fellHedge(hedge, dx, dy, bridged);
       else if (hedge) void this.shake(hedge.bush, dx, dy);
       else if (wall) void this.shake(wall.pillar, dx, dy);
@@ -2383,6 +2425,7 @@ export class World {
       h.bush.position.copy(edge).add(edge.clone().negate().applyAxisAngle(axis, a));
     };
     if (!bridged) {
+      this.sound('hedgeLost');
       return this.tween(HEDGE_FALL_MS, (t) => {
         const e = easeIn(t);
         lean(HEDGE_CRUMPLE_ANGLE * e);
@@ -2390,9 +2433,14 @@ export class World {
         if (t === 1) h.bush.visible = false;
       });
     }
+    let landed = false;
     return this.tween(HEDGE_BRIDGE_MS, (t) => {
       lean((Math.PI / 2) * easeIn(Math.min(t / HEDGE_TIP_SHARE, 1)));
       const drop = Math.max((t - HEDGE_TIP_SHARE) / (1 - HEDGE_TIP_SHARE), 0);
+      if (drop > 0 && !landed) {
+        landed = true;
+        this.sound('hedgeLand');
+      }
       h.bush.position.y -= HEDGE_DROP * easeOut(drop);
       if (t === 1) {
         h.bush.visible = false;
@@ -3498,6 +3546,9 @@ export class World {
   }
 
   pressSwitches(cells: { x: number; y: number }[]): void {
+    const view = this.level && layerView(this.level, this.layer);
+    const heavy = cells.some(({ x, y }) => view && [Tile.HeavySwitch, Tile.ExtraHeavy].includes(levelTileAt(view, x, y)));
+    if (cells.some(({ x, y }) => this.switches.has(this.layer * 1e8 + y * 10000 + x))) this.sound(heavy ? 'heavySwitch' : 'switch');
     for (const { x, y } of cells) {
       const sw = this.switches.get(this.layer * 1e8 + y * 10000 + x);
       if (sw) void this.tween(260, (t) => (sw.scale.y = 1 - Math.sin(t * Math.PI) * 0.7));
@@ -3514,7 +3565,8 @@ export class World {
       h.down = down;
       const [from, to] = down ? [1, 0.35] : [0.35, 1];
       if (!animate) h.obj.scale.y = to;
-      else void this.tween(160, (t) => (h.obj.scale.y = from + (to - from) * easeOut(t)));
+      else if (down) this.sound('switch');
+      if (animate) void this.tween(160, (t) => (h.obj.scale.y = from + (to - from) * easeOut(t)));
     }
   }
 
@@ -3568,6 +3620,8 @@ export class World {
     const changes = this.bridges.filter((b) => b.slab.visible !== bridgeOut(b.tile, b.group, mask));
     if (changes.length === 0) return Promise.resolve();
     for (const b of changes) b.slab.visible = true;
+    if (changes.some((b) => bridgeOut(b.tile, b.group, mask))) this.sound('bridgeOut');
+    if (changes.some((b) => !bridgeOut(b.tile, b.group, mask))) this.sound('bridgeIn');
     return this.tween(260, (t) => {
       for (const b of changes) {
         const on = bridgeOut(b.tile, b.group, mask);
@@ -3649,6 +3703,7 @@ export class World {
     const key = (x: number, y: number) => this.cellKey(this.layer, x, y, level.width, level.height);
     // A tile breaking moves as a whole: show the board's own pieces again, in case it was merged.
     if (broke) this.unbatchStill();
+    if (broke) this.sound('plankBreak');
     const tile = broke ? this.tiles.get(key(broke.x, broke.y)) : undefined;
     const start = this.block.position.clone();
     const spinX = (Math.random() - 0.5) * 2;
@@ -3691,16 +3746,66 @@ export class World {
       const bottom = bottom0 + (bottom1 - bottom0) * e;
       this.block.position.y = (top + bottom) / 2;
       this.block.scale.y = (top - bottom) / 1.96;
-      // Slim down a touch to slot inside the glowing rim.
-      const fit = 1 - 0.12 * e;
+      // Slim down to slot inside the glowing rim's opening.
+      const fit = 1 - (1 - GOAL_OPENING) * e;
       this.block.scale.x = fit;
       this.block.scale.z = fit;
       // The marker swells briefly, then shrinks away as the block sinks.
       if (marker) marker.scale.setScalar(Math.max((1 - t) * (1 + Math.sin(t * Math.PI) * 0.5), 0.001));
     });
     onFlush?.();
-    // A little settle, so it reads as filling the hole rather than stopping.
-    await this.tween(160, (t) => (this.block.position.y = (top1 + bottom1) / 2 - 0.03 * Math.sin(t * Math.PI)));
+    // A little settle, so it reads as filling the hole rather than stopping; meanwhile the block warms to the
+    // goal rim's gold (the user, 2026-12-18), as if it became part of the goal.
+    const gold = this.goldBlock(GOLD_MS); // first: it clears any gold left from before, caps included
+    const at = this.block.getWorldPosition(new THREE.Vector3());
+    const cap = this.goalCaps.reduce<THREE.Mesh | null>((best, c) => (!best || c.getWorldPosition(new THREE.Vector3()).distanceTo(at) < best.getWorldPosition(new THREE.Vector3()).distanceTo(at) ? c : best), null);
+    if (cap) cap.visible = true;
+    const capMat = cap?.material as THREE.MeshStandardMaterial | undefined;
+    await Promise.all([
+      this.tween(160, (t) => (this.block.position.y = (top1 + bottom1) / 2 - 0.03 * Math.sin(t * Math.PI))),
+      gold,
+      this.tween(GOLD_MS, (t) => capMat && (capMat.opacity = easeOut(t))),
+    ]);
+  }
+
+  /** Turn every part of the block (its body, edges and coats) the goal's gold, with a little of its glow. */
+  private goldBlock(ms: number): Promise<void> {
+    this.clearGold();
+    const gold = new THREE.Color(COLORS.goal);
+    const parts: { mesh: THREE.Mesh; was: THREE.Material; mat: THREE.MeshStandardMaterial; from: THREE.Color; glow: THREE.Color }[] = [];
+    this.block.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const was = mesh.material as THREE.MeshStandardMaterial | undefined;
+      if (!mesh.isMesh || !was?.color) return;
+      const mat = was.clone();
+      mesh.material = mat;
+      parts.push({ mesh, was, mat, from: mat.color.clone(), glow: mat.emissive ? mat.emissive.clone().multiplyScalar(mat.emissiveIntensity ?? 1) : new THREE.Color() });
+    });
+    this.golden = parts.map(({ mesh, was }) => ({ mesh, was }));
+    return this.tween(ms, (t) => {
+      const e = easeOut(t);
+      for (const p of parts) {
+        p.mat.color.copy(p.from).lerp(gold, e);
+        if (p.mat.emissive) {
+          p.mat.emissiveIntensity = 1;
+          p.mat.emissive.copy(p.glow).lerp(gold, e * GOLD_GLOW);
+        }
+      }
+    });
+  }
+
+  /** The block's own materials back, after a win turned it gold. */
+  private clearGold(): void {
+    for (const cap of this.goalCaps) {
+      cap.visible = false;
+      (cap.material as THREE.MeshStandardMaterial).opacity = 0;
+    }
+    if (!this.golden) return;
+    for (const { mesh, was } of this.golden) {
+      (mesh.material as THREE.Material).dispose();
+      mesh.material = was;
+    }
+    this.golden = null;
   }
 
   /** Drop the block onto the board from above, as it arrives in a level. */

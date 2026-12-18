@@ -22,7 +22,7 @@ playtest notes) moves word for word to `DESIGN-archive.md`; search it when a pas
   `main`. End each turn's summary by proposing the next commit message and step.
 - **Deploys:** every push to `main` runs the tests, then publishes the game to
   <https://turtlethom.github.io/skytumble/> (`.github/workflows/deploy.yml`). The repo is public.
-  A commit stays private until pushed, so "commit it" does not mean "push it": ask before pushing. When to offer a push (the user, 2026-12-18): after each existing world's sounds are finished, and a new world only once its levels and its sounds are both done (DESIGN.md *Sound*, the Release line).
+  A commit stays private until pushed, so "commit it" does not mean "push it": ask before pushing. When to offer a push (the user, 2026-12-18): once every existing world's sounds are finished (one push for all of them, not one per world), and a new world only once its levels and its sounds are both done (DESIGN.md *Sound*, the Release line).
 - **How To Play grows too:** every new mechanic gets its entry in `src/levels/mechanics.ts` (text, a scene on
   the real rules, an unlock in `mechanicsIn`, a test) when its lab is built. Splatter Studio's were missed until the user asked.
 - **Tools grow with the game:** when a new mechanic or feature lands, extend the design tools to
@@ -257,7 +257,7 @@ src/ui/        progress (localStorage), map (the world picker and Labs screen in
                menu (a keyboard-driven button list: main menu, Esc menu, Settings), unlock (world locks on stars),
                commands, phrase and dev (the `/` prompt, hashed phrases, dev mode's corner)
 src/audio/     sound (*Sound* in DESIGN.md): synth.ts (the building blocks: tones, struck bars, filtered noise, a room, rendering a
-               recipe into a clip with OfflineAudioContext), shared.ts (the shared set), sfx.ts (playing them in the game: clips rendered at idle, the volumes); sounds-page.ts is the sound sheet
+               recipe into a clip with OfflineAudioContext), shared.ts (the shared set), glade.ts (First Glade's block and world sounds, and the mechanics: every world's default), sfx.ts (playing them in the game: clips rendered at idle, the volumes); sounds-page.ts is the sound sheet
 src/main.ts    game controller: modes, the stack of open screens, HUD, splash, key focus sink (for Vimium)
 scripts/       check-levels.ts; design/ (lib and block, explore, checks, analyze, sim, search, strip, plankify, lattice, make, sweep and slots, lint, walls, regrow, solutions, play, verify)
 ```

@@ -24,6 +24,8 @@ export interface SoundDef {
   /** Each layer of the recipe in plain words, for the sound sheet (and for learning how it's made). */
   parts: string[];
   recipe: (k: Kit) => void;
+  /** A world sound's share of the picks (default 1): a dove at 2 against a breeze at 3 is heard less often. */
+  weight?: number;
 }
 
 /** A small seeded random generator (mulberry32), so a recipe renders the same each time for the same seed. */
@@ -102,6 +104,10 @@ export function bar(k: Kit, o: { freq: number; t?: number; gain: number; decay: 
 
 /** Wood: a block of hard wood rings at roughly these ratios (strongly uneven, so it reads as a knock, not a note). */
 export const WOOD = [1, 2.57, 4.9];
+/** Metal: an iron part (a link, a hinge) rings at clashing ratios, which is what makes it clank rather than chime. */
+export const METAL = [1, 2.92, 4.17];
+/** Stone: a struck lump rings briefly at uneven ratios, and dies far faster than wood. */
+export const STONE = [1, 2.21, 3.73];
 /** A glockenspiel's steel bar: brighter and longer-ringing. */
 export const BELL = [1, 2.76, 5.4, 8.93];
 /** A marimba's tuned bar: its overtones sit near whole multiples, so it sounds like a soft note. */

@@ -1434,7 +1434,33 @@ body[data-theme='night'] {
 
 /* An earned star fills in turn, with a swell (its delay set by main.ts, with its bell). */
 .big-stars .fill {
-  animation: star-fill 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  animation: star-fill 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* All three: once filled, they swell in a wave with a golden glow (delays set by main.ts). No backwards fill,
+   so it doesn't hold the stars at its first frame while they're still filling. */
+.big-stars.perfect .fill {
+  animation:
+    star-fill 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) both,
+    star-cheer 0.55s ease-out forwards;
+}
+
+@keyframes star-cheer {
+  0% {
+    transform: scale(1);
+    text-shadow: 0 0 0 transparent;
+  }
+  35% {
+    transform: scale(1.45) rotate(-6deg);
+    text-shadow: 0 0 18px var(--star);
+  }
+  65% {
+    transform: scale(0.95) rotate(3deg);
+  }
+  100% {
+    transform: scale(1);
+    text-shadow: 0 0 8px var(--star);
+  }
 }
 
 @keyframes star-fill {

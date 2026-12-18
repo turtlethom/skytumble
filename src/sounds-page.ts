@@ -2,17 +2,20 @@
 // with a button to play it, its waveform, its loudness, and what each layer does. Sounds are tuned here
 // before they go in the game, as the tile sheets do for looks.
 
-import { SHARED } from './audio/shared';
+import { SOUND_SETS } from './audio/sfx';
 import { renderAll, type SoundDef } from './audio/synth';
 
 interface Rendered {
+  /** The set it's in: `default`, or a world's chapter id. */
+  set: string;
   def: SoundDef;
   clips: AudioBuffer[];
   peak: number;
   card: HTMLElement;
 }
 
-const KEYS = '1234567890qwertyuiop';
+// `w` and `g` play the walks.
+const KEYS = '1234567890qertyuiopasdfhjklzxcvbnm';
 const ROLL_MS = 170; // the game's roll (src/render/world.ts)
 
 let audio: AudioContext | null = null;
@@ -103,10 +106,12 @@ const db = (v: number) => (v > 0 ? `${(20 * Math.log10(v)).toFixed(1)} dB` : 'si
 async function main(): Promise<void> {
   const root = document.querySelector('#groups')!;
   const rendered: Rendered[] = [];
-  for (const def of SHARED) rendered.push({ def, clips: await renderAll(def), peak: 0, card: document.createElement('section') });
+  for (const [set, { sounds, ambience }] of Object.entries(SOUND_SETS)) {
+    for (const def of [...sounds, ...ambience]) rendered.push({ set, def, clips: await renderAll(def), peak: 0, card: document.createElement('section') });
+  }
   root.innerHTML = '';
-  const byId = new Map(rendered.map((r) => [r.def.id, r]));
-  const groups = [...new Set(SHARED.map((d) => d.group))];
+  const byId = new Map(rendered.map((r) => [`${r.set}:${r.def.id}`, r]));
+  const groups = [...new Set(rendered.map((r) => r.def.group))];
   let keyIndex = 0;
   const keyed = new Map<string, () => void>();
   for (const group of groups) {
@@ -117,42 +122,48 @@ async function main(): Promise<void> {
     root.append(h, grid);
     for (const r of rendered.filter((x) => x.def.group === group)) {
       r.peak = peakOf(r.clips);
-      const key = KEYS[keyIndex++];
+      const key = KEYS[keyIndex++] ?? '';
       const card = r.card;
       card.className = 'card';
       const n = r.clips.length;
+      // A world's sound that replaces a shared one can play the shared one, to compare.
+      const shared = r.set !== 'default' ? byId.get(`default:${r.def.id}`) : undefined;
       const ms = Math.round(r.clips[0].duration * 1000);
       card.innerHTML = `
         <div class="top"><h3>${r.def.name}</h3>
+          ${shared ? '<button class="shared">Shared one</button>' : ''}
           ${n > 1 ? `<button class="each">All ${n}</button>` : ''}
-          <button class="play">Play <kbd>${key}</kbd></button></div>
+          <button class="play">Play${key ? ` <kbd>${key}</kbd>` : ''}</button></div>
         <canvas></canvas>
         <div class="stats">${ms} ms · peak ${r.peak > 0.99 ? `<span class="warn">${db(r.peak)} (clips)</span>` : db(r.peak)} · on laptop speakers ${db(speakerLoudness(r.clips[0]))}${n > 1 ? ` · ${n} versions, one picked at random each play` : ''}</div>
         <ul>${r.def.parts.map((p) => `<li>${p}</li>`).join('')}</ul>`;
       grid.append(card);
       drawWave(card.querySelector('canvas')!, r.clips[0]);
       const go = () => play(r);
-      keyed.set(key, go);
+      if (key) keyed.set(key, go);
       card.querySelector('.play')!.addEventListener('click', go);
-      card.querySelector('.each')?.addEventListener('click', () => r.clips.forEach((_, i) => play(r, i * 0.45, i)));
+      card.querySelector('.each')?.addEventListener('click', () => r.clips.forEach((_, i) => play(r, i * Math.max(0.45, r.clips[0].duration + 0.2), i)));
+      if (shared) card.querySelector('.shared')!.addEventListener('click', () => play(shared));
     }
-    if (group === 'The block') {
+    const walkOf = group === 'The block' ? 'default' : group === 'First Glade: the block' ? 'glade' : null;
+    if (walkOf) {
       // A walk: lying and standing rolls alternating at the game's pace, the way a player hears them.
       const card = document.createElement('section');
       card.className = 'card';
-      card.innerHTML = `<div class="top"><h3>A walk of eight rolls</h3><button class="play">Play <kbd>w</kbd></button></div>
+      const walkKey = walkOf === 'default' ? 'w' : 'g';
+      card.innerHTML = `<div class="top"><h3>A walk of eight rolls</h3><button class="play">Play <kbd>${walkKey}</kbd></button></div>
         <ul><li>Lying and standing rolls taking turns, one every ${ROLL_MS + 80} ms (the game's ${ROLL_MS} ms roll and a short pause), each a random version. This is how they'll be heard most: listen for whether it grates.</li></ul>`;
       grid.append(card);
       const walk = () => {
-        for (let i = 0; i < 8; i++) play(byId.get(i % 2 ? 'stand' : 'roll')!, (i * (ROLL_MS + 80)) / 1000);
+        for (let i = 0; i < 8; i++) play(byId.get(`${walkOf}:${i % 2 ? 'stand' : 'roll'}`)!, (i * (ROLL_MS + 80)) / 1000);
       };
-      keyed.set('w', walk);
+      keyed.set(walkKey, walk);
       card.querySelector('.play')!.addEventListener('click', walk);
     }
   }
   document.addEventListener('keydown', (e) => keyed.get(e.key.toLowerCase())?.());
   // For the headless check (play.mjs PAGE_JS): every sound's length, peak and versions.
-  (window as unknown as { soundCheck: unknown }).soundCheck = rendered.map((r) => ({ id: r.def.id, ms: Math.round(r.clips[0].duration * 1000), peak: Number(r.peak.toFixed(3)), laptopDb: Number((20 * Math.log10(speakerLoudness(r.clips[0]))).toFixed(1)), versions: r.clips.length }));
+  (window as unknown as { soundCheck: unknown }).soundCheck = rendered.map((r) => ({ id: r.set === 'default' ? r.def.id : `${r.set}:${r.def.id}`, ms: Math.round(r.clips[0].duration * 1000), peak: Number(r.peak.toFixed(3)), laptopDb: Number((20 * Math.log10(speakerLoudness(r.clips[0]))).toFixed(1)), versions: r.clips.length }));
 }
 
 void main();

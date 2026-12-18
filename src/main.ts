@@ -1,6 +1,6 @@
 import './style.css';
 import { randomSeed } from './game/rng';
-import { blockCells, initialState, rollPaint, step, swap } from './game/rules';
+import { blockCells, initialState, isBridge, layerView, rollPaint, step, swap, tileAt } from './game/rules';
 import { Solution, reachStats, solve } from './game/solver';
 import { Played, darkRewind, lightingAt } from './game/lights';
 import { Block, DIRS, DIR_DELTA, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
@@ -21,7 +21,7 @@ import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
 import { loadProgress, resetProgress, saveProgress, starsFor } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
-import { prepareSounds, setVolumes, sfx, soundsReady, type SoundId } from './audio/sfx';
+import { prepareSounds, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId } from './audio/sfx';
 import { normalizePhrase, phraseHash } from './ui/phrase';
 import { WorldLock, clearFirst, worldLock } from './ui/unlock';
 import type { GenerateRequest, GenerateResponse } from './worker';
@@ -31,8 +31,11 @@ type Status = 'loading' | 'playing' | 'busy' | 'fallen' | 'won';
 
 /** The win panel: it pops in this long after showing (style.css, `.modal.end .dialog`), then the stars fill. */
 const WIN_PANEL_IN_S = 0.7;
-const STAR_FIRST_S = 0.25;
-const STAR_GAP_S = 0.4;
+const STAR_FIRST_S = 0.15;
+const STAR_GAP_S = 0.28;
+/** Three stars: once the third has filled, all three swell in a wave, with the perfect chord. */
+const CHEER_AFTER_S = 0.3;
+const CHEER_S = 0.7;
 /** After the last star, the text and buttons fade in. */
 const STAR_MENU_S = 0.45;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -266,7 +269,11 @@ class Game {
       };
     }
     // Left alone, the scene stops drawing; the page's drifting clouds pause with it.
-    this.world.onSleep = (asleep) => document.body.classList.toggle('asleep', asleep);
+    this.world.onSleep = (asleep) => {
+      document.body.classList.toggle('asleep', asleep);
+      quietAmbience(asleep);
+    };
+    this.world.sound = (id) => this.sound(id);
     const params = new URLSearchParams(location.search);
     this.themeOverride = THEMES[params.get('theme') ?? params.get('sheet') ?? ''] ?? null;
     if (params.has('fps')) this.readout.toggle();
@@ -383,6 +390,9 @@ class Game {
     $('loading').classList.remove('show');
     this.level = level;
     this.audible = true;
+    // A campaign world's own sounds; the Tutorial, the Labs and generated levels use the defaults.
+    const chapter = this.mode.kind === 'hand' ? chapterOf(this.mode.id) : undefined;
+    setSoundWorld(chapter && CAMPAIGN.includes(chapter) ? chapter.id : null);
     this.par = par;
     this.state = initialState(level);
     this.history = [];
@@ -422,6 +432,7 @@ class Game {
     const start = initialState(level);
     const pause = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
     this.audible = false;
+    setSoundWorld(null);
     this.lastChapter = null;
     this.world.setViewShift(MENU_VIEW_SHIFT);
     await this.world.setLevel(level, start, theme);
@@ -558,7 +569,6 @@ class Game {
       const { dx, dy } = DIR_DELTA[dir];
       const [x, y] = blockCells(from.block).reduce((a, b) => (b[0] * dx + b[1] * dy > a[0] * dx + a[1] * dy ? b : a));
       this.status = 'busy';
-      this.sound('bump');
       await this.world.bump(from.block, { x: x + dx, y: y + dy }, dir, false);
       if (scene !== this.scene) return;
       this.status = 'playing';
@@ -617,6 +627,8 @@ class Game {
       this.queued = null;
       // The goal sounds once the block sits flush in it, not as it touches (the user, 2026-12-18); the stars
       // follow on the panel (`recordWin`).
+      // The slide in has its own sound, rising until the block seats (the user, 2026-12-18).
+      this.sound('sink');
       await this.world.win(() => this.sound('win'));
       if (scene !== this.scene) return;
       this.queued = null;
@@ -681,10 +693,8 @@ class Game {
     if (result.joined) return this.world.joinCubes(result.state);
     // A press by a stone the lava carried off shows when it gets there.
     const poured = (c: { x: number; y: number }) => !!result.pours?.some((p) => p.pressed.some((q) => q.x === c.x && q.y === c.y));
-    if (result.bumped) {
-      this.sound('bump');
-      return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
-    }
+    // The bump's sound comes from the world, at the touch: stone, or a hedge's leaves.
+    if (result.bumped) return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
     if (result.nudged) {
       this.shown = result.state;
       // Standing on lava to nudge costs a move of ash, as any move ending there does.
@@ -729,7 +739,14 @@ class Game {
     this.world.carryPaint(carried);
     await this.world.roll(from.block, result.rolled, dir);
     // The landing sounds as it happens: the roll's animation ends on it. Standing lands smaller and higher.
-    if (result.outcome !== 'fall' || result.motions.length) this.sound(result.rolled.o === 'S' ? 'stand' : 'roll');
+    if (result.outcome !== 'fall' || result.motions.length) {
+      this.sound(result.rolled.o === 'S' ? 'stand' : 'roll');
+      // Lying down on an old plank: it creaks, and holds (standing, it breaks: the fall's sound).
+      const view = this.level && layerView(this.level, from.layer ?? 0);
+      if (view && result.rolled.o !== 'S' && blockCells(result.rolled).some(([x, y]) => tileAt(view, x, y) === Tile.Fragile)) this.sound('plankCreak');
+      // Onto a drawbridge (one that's out, or the block would fall): its chains take the weight.
+      if (view && result.outcome !== 'fall' && blockCells(result.rolled).some(([x, y]) => isBridge(tileAt(view, x, y)))) this.sound('bridgeStep');
+    }
     // Belts a wall held flare right after the motion before them, without holding up the next move; a
     // slide a wall braked inside a glass tube knocks, and the next motion waits for that.
     const holds = (after: number, at: Block) =>
@@ -920,8 +937,13 @@ class Game {
     // The card shows three hollow stars, fills the ones earned one by one, each with its bell, then shows the
     // rest (the user, 2026-12-18). Keys work all along: Enter goes on at once, any other key skips to the end.
     const fillAt = (n: number) => WIN_PANEL_IN_S + STAR_FIRST_S + STAR_GAP_S * (n - 1);
-    const menuAt = lesson ? WIN_PANEL_IN_S : fillAt(stars) + STAR_MENU_S;
-    $('win-stars').innerHTML = lesson ? '' : [1, 2, 3].map((n) => (n <= stars ? `<span class="fill" style="animation-delay:${fillAt(n)}s">★</span>` : '<span>★</span>')).join('');
+    const perfect = !lesson && stars === 3;
+    const cheerAt = fillAt(3) + CHEER_AFTER_S;
+    const menuAt = lesson ? WIN_PANEL_IN_S : perfect ? cheerAt + CHEER_S : fillAt(stars) + STAR_MENU_S;
+    // A perfect run: after the fills, a wave across the three stars (each a little after the one before).
+    const delays = (n: number) => (perfect ? `${fillAt(n)}s, ${cheerAt + 0.07 * (n - 1)}s` : `${fillAt(n)}s`);
+    $('win-stars').innerHTML = lesson ? '' : [1, 2, 3].map((n) => (n <= stars ? `<span class="fill" style="animation-delay:${delays(n)}">★</span>` : '<span>★</span>')).join('');
+    $('win-stars').classList.toggle('perfect', perfect);
     $('win').style.setProperty('--menu-at', `${menuAt}s`);
     $('win').classList.remove('skip');
     if (lesson) {
@@ -940,6 +962,7 @@ class Game {
     }
     $('win').classList.remove('hidden');
     const bells = lesson ? [] : Array.from({ length: stars }, (_, i) => this.sound(`star${i + 1}` as SoundId, fillAt(i + 1)));
+    if (perfect) bells.push(this.sound('perfect', cheerAt));
     // A world opened swells in as the menu shows, under its note.
     if (opened.length) bells.push(this.sound('unlock', menuAt));
     this.skipWin = () => {

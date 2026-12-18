@@ -1,15 +1,15 @@
-// The shared set (*Sound* in DESIGN.md): what every world, the Tutorial and the Labs hear. A world will give the
-// block its own rolls, bumps and landings later; until then these are the block's. Soft and toylike: a
+// The shared set (*Sound* in DESIGN.md): what every world, the Tutorial and the Labs hear. A world can give the
+// block its own rolls, bumps and landings (glade.ts); a world without them uses these. Soft and toylike: a
 // wooden block on a wooden table, chimes for good news.
 
-import { BELL, MARIMBA, WOOD, bar, filtered, gainTo, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
+import { BELL, MARIMBA, STONE, WOOD, bar, filtered, gainTo, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
 
-/** The block coming down on the table: a low body, a wooden knock, and the click of contact. */
-function knock(k: Kit, o: { body: number; wood: number; click: number; weight: number; t?: number }, to: AudioNode): void {
+/** The block coming down on the table: a low body, a wooden knock, and the click of contact (a world can soften the last two). */
+export function knock(k: Kit, o: { body: number; wood: number; click: number; weight: number; t?: number; woodGain?: number; clickGain?: number }, to: AudioNode): void {
   const t = o.t ?? 0;
   tone(k, { freq: vary(k.rand, o.body, 0.04), glideTo: o.body * 0.7, t, decay: 0.07 + o.weight * 0.05, gain: 0.55 * o.weight }, to);
-  bar(k, { freq: vary(k.rand, o.wood, 0.04), t, gain: 0.32, decay: 0.09, ratios: WOOD }, to);
-  noise(k, { t, decay: 0.018, gain: 0.22, filter: 'bandpass', freq: vary(k.rand, o.click, 0.1), q: 1.4 }, to);
+  bar(k, { freq: vary(k.rand, o.wood, 0.04), t, gain: o.woodGain ?? 0.32, decay: 0.09, ratios: WOOD }, to);
+  noise(k, { t, decay: 0.018, gain: o.clickGain ?? 0.22, filter: 'bandpass', freq: vary(k.rand, o.click, 0.1), q: 1.4 }, to);
 }
 
 export const SHARED: SoundDef[] = [
@@ -121,6 +121,27 @@ export const SHARED: SoundDef[] = [
     },
   },
   {
+    id: 'sink',
+    name: 'Sliding into the goal',
+    group: 'Wins',
+    seconds: 0.75,
+    parts: [
+      'Stone sliding down against stone, with no noise in it at all (the first try, air through a rising filter, sounded sandy, "like sliding into fabric"): stone catches and lets go as it slides, so the slide is a run of tiny stone knocks (a bar at stone\'s ratios, 35 ms each), slow at first and quicker as the block sinks faster, climbing from 420 Hz to 720 Hz.',
+      'Under them, the deep hum of a heavy stone moving (a sine gliding from 55 Hz to 80 Hz). It stops as the block seats at 0.65 s, where the goal\'s chord comes in.',
+    ],
+    recipe: (k) => {
+      const T = 0.65;
+      const r = room(k, { seconds: 0.3, mix: 0.18, tone: 2600 });
+      // Stick-slip: the gaps shrink as the block speeds up (its sink eases in).
+      for (let t = 0.02, i = 0; t < T - 0.02; i++) {
+        const s = t / T;
+        bar(k, { freq: vary(k.rand, 420 + 300 * s * s, 0.04), t, gain: (0.2 + 0.25 * s) * (0.7 + 0.3 * k.rand()), decay: 0.035, ratios: STONE, gains: [1, 0.35, 0.12] }, r);
+        t += vary(k.rand, 0.07 - 0.05 * s, 0.25);
+      }
+      tone(k, { freq: 55, glideTo: 80, attack: 0.15, decay: T, gain: 0.3 }, r);
+    },
+  },
+  {
     id: 'win',
     name: 'Goal reached',
     group: 'Wins',
@@ -165,6 +186,23 @@ export const SHARED: SoundDef[] = [
       },
     }),
   ),
+  {
+    id: 'perfect',
+    name: 'Perfect (all three stars)',
+    group: 'Wins',
+    seconds: 2.4,
+    parts: [
+      'The one place the set allows a full major chord: the star bells struck together as G, B, D and high G, strummed 40 ms apart. The third (B), left out everywhere else so nothing sounds too cheerful, is what makes this one say "wow, perfect".',
+      'A soft high G bell blooms a quarter second later, and a breath of rising air (noise sweeping up from 2 to 6 kHz) lifts it, in time with the stars swelling on the panel.',
+    ],
+    recipe: (k) => {
+      const r = room(k, { seconds: 1.4, mix: 0.35, tone: 3500 });
+      const warm = filtered(k, 'lowpass', 4500, r);
+      [392, 493.88, 587.33, 783.99].forEach((f, i) => bar(k, { freq: f, t: i * 0.04, gain: 0.13, decay: 1.6, ratios: BELL, gains: [1, 0.2, 0.06, 0.02] }, warm));
+      bar(k, { freq: 1567.98, t: 0.25, gain: 0.05, decay: 1.4, ratios: BELL, gains: [1, 0.15, 0.04, 0.01] }, warm);
+      noise(k, { t: 0.05, attack: 0.35, decay: 0.4, gain: 0.05, filter: 'bandpass', freq: 2000, sweepTo: 6000, q: 1.2 }, r);
+    },
+  },
   {
     id: 'unlock',
     name: 'World opened',

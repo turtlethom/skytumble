@@ -1,17 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { SHARED } from '../src/audio/shared';
+import { SOUND_SETS } from '../src/audio/sfx';
 import { seeded, vary } from '../src/audio/synth';
 
 // Rendering needs a browser (OfflineAudioContext); the sound sheet's headless check covers that (play.mjs
 // PAGES='/sounds.html' with PAGE_JS reading window.soundCheck). These check the parts that don't.
 describe('sounds', () => {
-  it('names every shared sound once, with its layers explained', () => {
-    const ids = SHARED.map((d) => d.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const d of SHARED) {
-      expect(d.parts.length, d.id).toBeGreaterThan(0);
-      expect(d.seconds, d.id).toBeGreaterThan(0);
-      expect(d.seconds, d.id).toBeLessThanOrEqual(3);
+  it('names every sound once in its set, with its layers explained', () => {
+    for (const [set, { sounds, ambience }] of Object.entries(SOUND_SETS)) {
+      const ids = [...sounds, ...ambience].map((d) => d.id);
+      expect(new Set(ids).size, set).toBe(ids.length);
+      for (const d of sounds) {
+        expect(d.parts.length, d.id).toBeGreaterThan(0);
+        expect(d.seconds, d.id).toBeGreaterThan(0);
+        expect(d.seconds, d.id).toBeLessThanOrEqual(3);
+      }
+      // World sounds can run longer (a breeze), but stay well short of the gap between them.
+      for (const d of ambience) {
+        expect(d.parts.length, d.id).toBeGreaterThan(0);
+        expect(d.seconds, d.id).toBeLessThanOrEqual(5);
+      }
+    }
+  });
+
+  it('lets a world replace only sounds the default set has (a typo would never play)', () => {
+    const defaults = new Set(SOUND_SETS.default.sounds.map((d) => d.id));
+    for (const [set, { sounds }] of Object.entries(SOUND_SETS)) {
+      if (set === 'default') continue;
+      for (const d of sounds) expect(defaults.has(d.id), `${set}:${d.id}`).toBe(true);
     }
   });
 
