@@ -22,7 +22,7 @@ playtest notes) moves word for word to `DESIGN-archive.md`; search it when a pas
   `main`. End each turn's summary by proposing the next commit message and step.
 - **Deploys:** every push to `main` runs the tests, then publishes the game to
   <https://turtlethom.github.io/skytumble/> (`.github/workflows/deploy.yml`). The repo is public.
-  A commit stays private until pushed, so "commit it" does not mean "push it": ask before pushing.
+  A commit stays private until pushed, so "commit it" does not mean "push it": ask before pushing. When to offer a push (the user, 2026-12-18): after each existing world's sounds are finished, and a new world only once its levels and its sounds are both done (DESIGN.md *Sound*, the Release line).
 - **How To Play grows too:** every new mechanic gets its entry in `src/levels/mechanics.ts` (text, a scene on
   the real rules, an unlock in `mechanicsIn`, a test) when its lab is built. Splatter Studio's were missed until the user asked.
 - **Tools grow with the game:** when a new mechanic or feature lands, extend the design tools to
