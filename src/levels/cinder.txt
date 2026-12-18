@@ -175,3 +175,34 @@ zzz#...$..
 ####...$..
 ###E$$$$..
 S##g##]#..
+
+=== cinder-13
+par: 26
+name: Hopscotch
+idea: A cube can't press the ash switch, so fill up before the cube switch. The cube hops a ribbon of rock through the pool, but the refill on the far pillar is two moves of lava from the normal switch (lie across, roll over, stand on it), so it has to reach the island with two of its three: the ribbon over the top crosses one gap, the lower one two. Full again, the pillar's column is five tiles of lava: lying, standing, lying takes exactly three.
+ash: 3
+....zzz###z.......
+###c##z#z#zzzzz...
+S##g##zzz#zzzzg...
+....z#zzz##nzzz...
+....zz##z#zzzzzz..
+...........zzzzz..
+............zzz...
+..............z...
+...........G####..
+
+=== cinder-14
+par: 24
+name: Archipelago
+idea: Islands in a lava sea and no ash to start. Stand on the first pad and it lands you free on the middle island, but that island's east pad lands half on lava: drop by the south pad to the refill first. Two rows of lava part the south island from the middle one: cross them lying (one move of ash) from the top row in the east pad's column, and you stand up right on the pad, which fires; its landing takes the other.
+ash: 2
+z###zzz####zzzzzzz
+z##Rzzz####zzzzzzz
+zS##zzz#D##zzzzzzz
+z###zzz###Rzzzz#Gz
+zzzzzzzzzzzzzzz##z
+zzzzzzzzzzzzzzzzzz
+zzzzzz#####zzzzzzz
+zzzzzz#####zzzzzzz
+zzzzzz###g#zzzzzzz
+zzzzzzzzzzzzzzzzzz

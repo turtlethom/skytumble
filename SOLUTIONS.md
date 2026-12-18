@@ -1929,6 +1929,27 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 36-36  ↓✔
 ```
 
+## `cinder-13` Hopscotch
+
+```
+ 1- 5  → → ← ↑ →
+ 6-10  → → → → ↑
+11-15  → → ↓ ↓ ↓
+16-20  → → → ↑ →
+21-25  ↓ ↓ ↓ ↓ ←
+26-26  ←✔
+```
+
+## `cinder-14` Archipelago
+
+```
+ 1- 5  ↑ → → ↓ ←
+ 6-10  ↑ →✈ ↓ → ↑
+11-15  ← ↓✈ → ↓ ↑
+16-20  → ↓ ← ↑ ↑
+21-24  → ↑ ↑✈ →✔
+```
+
 ## `lab-01` Glide
 
 ```
