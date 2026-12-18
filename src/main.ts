@@ -21,6 +21,7 @@ import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
 import { loadProgress, resetProgress, saveProgress, starsFor } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
+import { prepareSounds, setVolumes, sfx, soundsReady, type SoundId } from './audio/sfx';
 import { normalizePhrase, phraseHash } from './ui/phrase';
 import { WorldLock, clearFirst, worldLock } from './ui/unlock';
 import type { GenerateRequest, GenerateResponse } from './worker';
@@ -28,6 +29,12 @@ import type { GenerateRequest, GenerateResponse } from './worker';
 type Mode = { kind: 'menu' } | { kind: 'gen'; tier: Tier; seed: string } | { kind: 'hand'; id: string };
 type Status = 'loading' | 'playing' | 'busy' | 'fallen' | 'won';
 
+/** The win panel: it pops in this long after showing (style.css, `.modal.end .dialog`), then the stars fill. */
+const WIN_PANEL_IN_S = 0.7;
+const STAR_FIRST_S = 0.25;
+const STAR_GAP_S = 0.4;
+/** After the last star, the text and buttons fade in. */
+const STAR_MENU_S = 0.45;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const CHAIN_BEAT_MS = 110;
@@ -150,7 +157,11 @@ class Game {
     (root) => this.refreshLessons(root),
   );
   private prefs = loadSettings();
-  private settings = new Menu($('settings'), (action) => this.settingsAction(action), () => this.refreshSettings());
+  /** Skips the win panel's stars to the end (calling off their bells), while they're still filling. */
+  private skipWin: (() => void) | null = null;
+  /** Play sounds for the block: off for the scenes that play themselves (the main menu's, How To Play's). */
+  private audible = false;
+  private settings = new Menu($('settings'), (action) => this.settingsAction(action), () => this.refreshSettings(), undefined, (button, delta) => this.adjustVolume(button.dataset.action!, delta));
   private confirmReset = new Menu($('confirm-reset'), (action) => this.confirmResetAction(action));
   /** The open screens, bottom first; empty during play. */
   private panels: Panel[] = [];
@@ -204,6 +215,8 @@ class Game {
 
   constructor() {
     this.mode = modeFromUrl();
+    setVolumes({ effects: this.prefs.effectsVolume, ambience: this.prefs.ambienceVolume });
+    prepareSounds();
     this.worker.onmessage = (e: MessageEvent<GenerateResponse>) => {
       if (e.data.id === this.requestId) void this.start(e.data.level, e.data.par);
     };
@@ -235,6 +248,7 @@ class Game {
     // Shader programs compiled so far, for finding what stalls a frame the first time it shows.
     (window as unknown as { skytumblePrograms: () => string[] }).skytumblePrograms = () => this.world.programs();
     (window as unknown as { skytumbleDraws: () => string[] }).skytumbleDraws = () => this.world.drawsBy();
+    (window as unknown as { skytumbleSounds: () => string[] }).skytumbleSounds = soundsReady;
     // The frame log names the game's own work between frames when it takes 2 ms or more (World.work).
     for (const name of ['renderDev', 'updatePreviews', 'refreshLights', 'renderChrome', 'updatePrompt', 'playMove', 'undo', 'restart'] as const) {
       const self = this as unknown as Record<string, (...a: unknown[]) => unknown>;
@@ -357,6 +371,10 @@ class Game {
     this.worker.postMessage(req);
   }
 
+  private sound(id: SoundId, delay = 0): () => void {
+    return this.audible ? sfx(id, delay) : () => {};
+  }
+
   private async start(level: Level, par: number): Promise<void> {
     const scene = this.scene;
     await this.animating;
@@ -364,6 +382,7 @@ class Game {
     if (scene !== this.scene) return;
     $('loading').classList.remove('show');
     this.level = level;
+    this.audible = true;
     this.par = par;
     this.state = initialState(level);
     this.history = [];
@@ -402,6 +421,7 @@ class Game {
     if (scene !== this.scene) return;
     const start = initialState(level);
     const pause = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+    this.audible = false;
     this.lastChapter = null;
     this.world.setViewShift(MENU_VIEW_SHIFT);
     await this.world.setLevel(level, start, theme);
@@ -538,6 +558,7 @@ class Game {
       const { dx, dy } = DIR_DELTA[dir];
       const [x, y] = blockCells(from.block).reduce((a, b) => (b[0] * dx + b[1] * dy > a[0] * dx + a[1] * dy ? b : a));
       this.status = 'busy';
+      this.sound('bump');
       await this.world.bump(from.block, { x: x + dx, y: y + dy }, dir, false);
       if (scene !== this.scene) return;
       this.status = 'playing';
@@ -573,6 +594,8 @@ class Game {
       const keep = darkRewind(level, this.history[0]?.state ?? from, this.played());
       this.rewindTo = keep;
       // An idle cube the lava came back onto goes as a lost cube does (2026-12-04).
+      // A burn gets its own sound with Cinderfall's set; for now it is silent rather than a fall.
+      if (!result.burned) this.sound('fall');
       if (result.burned && !result.dropped) await this.world.burn(result.state.block, result.burned);
       else if (result.dropped) await this.world.dropTwin();
       else await this.world.fall(level, result.state.block, result.broke);
@@ -592,7 +615,9 @@ class Game {
     }
     if (result.outcome === 'win') {
       this.queued = null;
-      await this.world.win();
+      // The goal sounds once the block sits flush in it, not as it touches (the user, 2026-12-18); the stars
+      // follow on the panel (`recordWin`).
+      await this.world.win(() => this.sound('win'));
       if (scene !== this.scene) return;
       this.queued = null;
       this.status = 'won';
@@ -656,7 +681,10 @@ class Game {
     if (result.joined) return this.world.joinCubes(result.state);
     // A press by a stone the lava carried off shows when it gets there.
     const poured = (c: { x: number; y: number }) => !!result.pours?.some((p) => p.pressed.some((q) => q.x === c.x && q.y === c.y));
-    if (result.bumped) return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
+    if (result.bumped) {
+      this.sound('bump');
+      return this.world.bump(from.block, result.bumped, dir, !!result.knocked, result.bridged);
+    }
     if (result.nudged) {
       this.shown = result.state;
       // Standing on lava to nudge costs a move of ash, as any move ending there does.
@@ -700,6 +728,8 @@ class Game {
     let carried = rollPaint(from.block, from.paint, dir);
     this.world.carryPaint(carried);
     await this.world.roll(from.block, result.rolled, dir);
+    // The landing sounds as it happens: the roll's animation ends on it. Standing lands smaller and higher.
+    if (result.outcome !== 'fall' || result.motions.length) this.sound(result.rolled.o === 'S' ? 'stand' : 'roll');
     // Belts a wall held flare right after the motion before them, without holding up the next move; a
     // slide a wall braked inside a glass tube knocks, and the next motion waits for that.
     const holds = (after: number, at: Block) =>
@@ -716,6 +746,8 @@ class Game {
       }
       await this.world.move(motion);
       if (scene !== this.scene) return;
+      // A flight lands like a roll (slides and rides get their sounds with each world's set).
+      if (motion.kind === 'fly') this.sound(motion.to.o === 'S' ? 'stand' : 'roll');
       await holds(i + 1, motion.to);
     }
     if (scene !== this.scene) return;
@@ -834,6 +866,7 @@ class Game {
       prev = entry.state;
       if (entry.counted) this.moves--;
     }
+    this.sound('undo');
     this.rewindTo = null;
     this.queued = null;
     this.state = prev;
@@ -849,6 +882,7 @@ class Game {
 
   private restart(): void {
     if (!this.level || this.status === 'loading' || this.status === 'busy') return;
+    if (this.history.length || this.status !== 'playing') this.sound('restart');
     this.state = initialState(this.level);
     this.history = [];
     this.moves = 0;
@@ -883,7 +917,13 @@ class Game {
     saveProgress(this.progress);
 
     $('win-title').textContent = lesson ? 'Lesson done!' : 'Landed!';
-    $('win-stars').innerHTML = lesson ? '' : [1, 2, 3].map((n) => `<span class="${n <= stars ? 'on' : 'off'}">★</span>`).join('');
+    // The card shows three hollow stars, fills the ones earned one by one, each with its bell, then shows the
+    // rest (the user, 2026-12-18). Keys work all along: Enter goes on at once, any other key skips to the end.
+    const fillAt = (n: number) => WIN_PANEL_IN_S + STAR_FIRST_S + STAR_GAP_S * (n - 1);
+    const menuAt = lesson ? WIN_PANEL_IN_S : fillAt(stars) + STAR_MENU_S;
+    $('win-stars').innerHTML = lesson ? '' : [1, 2, 3].map((n) => (n <= stars ? `<span class="fill" style="animation-delay:${fillAt(n)}s">★</span>` : '<span>★</span>')).join('');
+    $('win').style.setProperty('--menu-at', `${menuAt}s`);
+    $('win').classList.remove('skip');
     if (lesson) {
       $('win-detail').innerHTML = keysIn(lessonDone(lesson));
     } else {
@@ -899,6 +939,15 @@ class Game {
       $('win-detail').append(note);
     }
     $('win').classList.remove('hidden');
+    const bells = lesson ? [] : Array.from({ length: stars }, (_, i) => this.sound(`star${i + 1}` as SoundId, fillAt(i + 1)));
+    // A world opened swells in as the menu shows, under its note.
+    if (opened.length) bells.push(this.sound('unlock', menuAt));
+    this.skipWin = () => {
+      this.skipWin = null;
+      $('win').classList.add('skip');
+      bells.forEach((stop) => stop());
+    };
+    window.setTimeout(() => (this.skipWin = null), menuAt * 1000 + 400);
     this.renderChrome();
   }
 
@@ -1018,6 +1067,7 @@ class Game {
   }
 
   private hideModals(): void {
+    this.skipWin?.();
     $('win').classList.add('hidden');
     $('fell').classList.add('hidden');
     for (const panel of this.panels) panel.hide();
@@ -1202,6 +1252,7 @@ class Game {
 
   /** Close the top screen and return to the one below, or to the level. */
   private back(): void {
+    sfx('menuBack');
     this.panels.pop()?.hide();
     this.topPanel?.show();
     this.syncPanelsOpen();
@@ -1221,7 +1272,7 @@ class Game {
     this.lastEscape = now;
     if (this.arrival.active) this.arrival.dismiss();
     else if (!this.topPanel) this.openPause();
-    else if (this.topPanel.escape?.()) return;
+    else if (this.topPanel.escape?.()) sfx('menuBack');
     else if (this.topPanel !== this.mainMenu) this.back();
   }
 
@@ -1229,6 +1280,7 @@ class Game {
     this.queued = null;
     this.world.setPeek(false);
     this.pause.forget();
+    sfx('menuSelect');
     this.open(this.pause);
   }
 
@@ -1304,6 +1356,12 @@ class Game {
 
   private settingsAction(action: string): void {
     if (action === 'reset') this.open(this.confirmReset);
+    // Enter on a volume row steps it up, round to silent after full.
+    else if (action === 'effects' || action === 'ambience') {
+      const key = action === 'effects' ? 'effectsVolume' : 'ambienceVolume';
+      const now = Math.round(this.prefs[key] * 10);
+      this.setVolume(key, now === 10 ? 0 : now + 1);
+    }
     else if (action === 'slides') {
       this.prefs.slidePreview = !this.prefs.slidePreview;
       saveSettings(this.prefs);
@@ -1312,7 +1370,29 @@ class Game {
     } else this.back();
   }
 
+  /** ← → on a volume row: ten steps. Returns false on any other row, so the key goes on. */
+  private adjustVolume(action: string, delta: number): boolean {
+    const key = action === 'effects' ? 'effectsVolume' : action === 'ambience' ? 'ambienceVolume' : null;
+    if (!key) return false;
+    this.setVolume(key, Math.round(this.prefs[key] * 10) + delta);
+    return true;
+  }
+
+  private setVolume(key: 'effectsVolume' | 'ambienceVolume', step: number): void {
+    this.prefs[key] = Math.max(0, Math.min(10, step)) / 10;
+    saveSettings(this.prefs);
+    setVolumes({ effects: this.prefs.effectsVolume, ambience: this.prefs.ambienceVolume });
+    this.refreshSettings();
+    // The effects row answers at the new volume, so you hear where you set it.
+    if (key === 'effectsVolume') sfx('roll');
+  }
+
   private refreshSettings(): void {
+    for (const [id, key] of [['setting-effects', 'effectsVolume'], ['setting-ambience', 'ambienceVolume']] as const) {
+      const on = Math.round(this.prefs[key] * 10);
+      $(id).querySelector('.level-bar')!.innerHTML = Array.from({ length: 10 }, (_, i) => `<i data-step="${i + 1}" class="${i < on ? 'on' : ''}"></i>`).join('');
+      $(id).setAttribute('aria-label', `${id === 'setting-effects' ? 'Sound effects' : 'World sounds'}: ${on * 10}%`);
+    }
     $('setting-slides').querySelector('.setting-value')!.textContent = this.prefs.slidePreview ? 'On' : 'Off';
   }
 
@@ -1366,6 +1446,15 @@ class Game {
     click('btn-new', () => this.nextLevel());
     click('btn-prev', () => this.previousLevel());
     click('btn-restart', () => this.restart());
+    // A click on a volume step sets it there (the row itself, clicked elsewhere, steps up as Enter does).
+    for (const [id, key] of [['setting-effects', 'effectsVolume'], ['setting-ambience', 'ambienceVolume']] as const) {
+      $(id).querySelector('.level-bar')!.addEventListener('click', (e) => {
+        const step = (e.target as HTMLElement).closest<HTMLElement>('[data-step]')?.dataset.step;
+        if (!step) return;
+        e.stopPropagation();
+        this.setVolume(key, Number(step));
+      });
+    }
     click('btn-undo', () => this.undo());
     click('btn-link', () => void this.copyLink());
     click('btn-hint', () => this.showHint());
@@ -1389,6 +1478,8 @@ class Game {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // A key while the win panel's stars fill shows it finished (Enter and R still act, below).
+      if (this.skipWin && !e.repeat) this.skipWin();
       // The `/` prompt takes every key while it's open, so WASD types instead of rolling.
       if (this.promptKey(e)) {
         e.preventDefault();

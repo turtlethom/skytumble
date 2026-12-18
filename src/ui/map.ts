@@ -5,6 +5,7 @@
 // for jumping. The Labs keep it plain: a compact grid of cards. Worlds open on stars (DESIGN.md *World
 // locks*): a locked island says what it needs and doesn't open. Within an open world each level opens
 // once the one before it is cleared; a locked card names the level to play toward it.
+import { sfx } from '../audio/sfx';
 import { Chapter, HandmadeLevel } from '../levels/format';
 import { miniMap } from '../render/minimap';
 import { CHAPTER_THEMES } from '../render/themes';
@@ -221,7 +222,17 @@ export class SkyMap {
   }
 
   /** Handle a key while the map is open. Returns true if the map used it. */
+  /** Keys sound as the menus do: a tick for a step, a tap for a choice. */
   key(e: KeyboardEvent): boolean {
+    const was = `${this.world}/${this.island}/${this.picked}`;
+    const used = this.keyAt(e);
+    if (used && (e.code === 'Enter' || e.code === 'Space')) sfx('menuSelect');
+    else if (used && e.code === 'Backspace') sfx('menuBack');
+    else if (used && `${this.world}/${this.island}/${this.picked}` !== was) sfx('menuMove');
+    return used;
+  }
+
+  private keyAt(e: KeyboardEvent): boolean {
     if (this.world === null) return this.overview === 'strip' ? this.stripKey(e) : this.cardsKey(e);
     const count = this.chapters[this.world].levels.length;
     if (e.code in STEP) this.pickLevel(gridStep(this.picked, count, STEP[e.code], 0));

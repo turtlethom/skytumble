@@ -7,6 +7,8 @@
   --accent-ink: #5a3600;
   --star: #f4b400;
   --star-off: rgba(35, 48, 74, 0.18);
+  /* A star not yet earned on the win panel: an outline (pale on the dark panels, below). */
+  --star-hollow: rgba(35, 48, 74, 0.3);
   --shadow: 0 6px 24px rgba(35, 60, 110, 0.18);
   --hover: #fff;
   /* Menus and dialogs: each world below sets its own. */
@@ -1417,12 +1419,60 @@ body.panel-open .modal.end {
   letter-spacing: 6px;
 }
 
-.big-stars .on {
-  color: var(--star);
+body[data-theme='studio'],
+body[data-theme='hollow'],
+body[data-theme='crater'],
+body[data-theme='night'] {
+  --star-hollow: rgba(255, 255, 255, 0.35);
 }
 
-.big-stars .off {
-  color: var(--star-off);
+.big-stars span {
+  display: inline-block;
+  color: transparent;
+  -webkit-text-stroke: 2.5px var(--star-hollow);
+}
+
+/* An earned star fills in turn, with a swell (its delay set by main.ts, with its bell). */
+.big-stars .fill {
+  animation: star-fill 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes star-fill {
+  0% {
+    color: transparent;
+    -webkit-text-stroke-color: var(--star-hollow);
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.35);
+  }
+  100% {
+    color: var(--star);
+    -webkit-text-stroke-color: var(--star);
+    transform: scale(1);
+  }
+}
+
+/* The text and buttons come once the stars have filled. */
+#win #win-detail,
+#win .dialog-actions {
+  animation: menu-in 0.3s ease var(--menu-at, 0s) both;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* A key during the stars shows the panel finished. */
+#win.skip .dialog,
+#win.skip .big-stars .fill,
+#win.skip #win-detail,
+#win.skip .dialog-actions {
+  animation-delay: 0s;
+  animation-duration: 0s;
 }
 
 .dialog-actions {
@@ -1485,6 +1535,32 @@ body.panel-open .modal.end {
 
 .menu-list button.danger {
   color: #a3271c;
+}
+
+/* A volume row in Settings: ten steps, ← → or a click on a step to set it. */
+.setting-level {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.level-bar {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.level-bar i {
+  width: 12px;
+  height: 18px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.18;
+  cursor: pointer;
+}
+
+.level-bar i.on {
+  opacity: 0.85;
 }
 
 body[data-theme='night'] .menu-list button.danger,

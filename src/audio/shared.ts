@@ -70,18 +70,54 @@ export const SHARED: SoundDef[] = [
     id: 'fall',
     name: 'Fall',
     group: 'The block',
-    seconds: 1.3,
+    seconds: 1.6,
     parts: [
-      'Air: noise through a band filter that sweeps down from 1.8 kHz to 250 Hz over a second: the rush of something dropping away, getting deeper as it goes.',
-      'Depth: a quiet low tone sliding down from 220 Hz to 90 Hz under the air, so the fall has weight. No wobble and no whistle: a steady, plain slide reads as real, a wobbling one as a cartoon.',
-      'Distance: the whole sound goes through a lowpass filter closing from 4 kHz to 500 Hz, so it gets duller as well as quieter, the way a sound does as it moves away.',
-      'A longer, darker room than the rolls, for open air.',
+      'A Doppler fall: a sound moving away from you drops in pitch, because each wave leaves from a little farther off than the last, so they arrive stretched out. The faster it goes, the lower it sounds, and a falling block keeps speeding up, so the pitch starts high (900 Hz) and sinks ever faster, to about 300 Hz.',
+      'The source is a soft tone (a sine and a quiet triangle) and a band of air noise whose band follows the same pitch, so it sounds like something rushing past rather than a whistle. No wobble: vibrato is what made the first version a cartoon.',
+      'Distance does three things at once: the direct sound gets quieter (it falls off with distance squared), duller (a lowpass closing from 6 kHz to 700 Hz, as air soaks up the highs first), and the echo stays while the direct sound fades, so by the end you hear mostly the room. That last one is what makes it sound far away rather than just quiet.',
     ],
     recipe: (k) => {
-      const r = room(k, { seconds: 0.6, mix: 0.28, tone: 1500 });
-      const away = filtered(k, 'lowpass', 4000, r, { sweepTo: 500, sweepTime: 1.1 });
-      noise(k, { attack: 0.06, decay: 1.0, gain: 0.4, filter: 'bandpass', freq: 1800, sweepTo: 250, q: 0.7 }, away);
-      tone(k, { freq: 220, glideTo: 90, glideTime: 1.0, attack: 0.08, decay: 1.0, gain: 0.2 }, away);
+      const c = k.ctx;
+      const T = 1.25;
+      const N = 64;
+      // Pitch: f0 / (1 + speed-ish), the speed growing as the block accelerates.
+      const pitch = Float32Array.from({ length: N }, (_, i) => 900 / (1 + 2 * Math.pow(i / (N - 1), 1.3)));
+      // The direct sound fades with distance (and to nothing at the end); the echo is fed at a steady level.
+      const near = Float32Array.from({ length: N }, (_, i) => {
+        const s = i / (N - 1);
+        return (Math.min(1, s / 0.04) / (1 + 8 * s * s)) * (1 - s);
+      });
+      const r = room(k, { seconds: 1.1, mix: 0.5, tone: 1800 });
+      const dull = filtered(k, 'lowpass', 6000, r, { sweepTo: 700, sweepTime: T });
+      const dry = c.createGain();
+      dry.gain.setValueCurveAtTime(near, 0, T);
+      dry.connect(dull);
+      // The room gets the source at a level that only fades late, so it outlasts the direct sound.
+      const wet = c.createGain();
+      wet.gain.setValueCurveAtTime(Float32Array.from({ length: N }, (_, i) => 0.35 * (1 - i / (N - 1))), 0, T);
+      const sink = c.createGain();
+      sink.connect(dry);
+      sink.connect(wet).connect(r);
+      for (const [type, gain] of [['sine', 0.095], ['triangle', 0.03]] as const) {
+        const o = c.createOscillator();
+        o.type = type;
+        o.frequency.setValueCurveAtTime(pitch, 0, T);
+        o.connect(gainTo(c, sink, gain));
+        o.start(0);
+        o.stop(T + 0.02);
+      }
+      // Air: a band of noise riding two octaves above the tone.
+      const src = c.createBufferSource();
+      const len = Math.floor(c.sampleRate * T);
+      src.buffer = c.createBuffer(1, len, c.sampleRate);
+      const d = src.buffer.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = k.rand() * 2 - 1;
+      const band = c.createBiquadFilter();
+      band.type = 'bandpass';
+      band.Q.value = 1.2;
+      band.frequency.setValueCurveAtTime(pitch.map((f) => f * 4), 0, T);
+      src.connect(band).connect(gainTo(c, sink, 0.18));
+      src.start(0);
     },
   },
   {
@@ -111,16 +147,21 @@ export const SHARED: SoundDef[] = [
       parts:
         n === 1
           ? [
-              'A single warm bell, its bright overtones turned down, with a slow shimmer: a second copy 1.5 Hz off, so the two drift in and out of step and the note swells gently, like a real bell.',
-              'Each star a step up an open chord (G, C, D), lower than a chime, so three stars climb without sounding like a jingle.',
+              'A warm bell, its bright overtones turned down, with a slow shimmer: a second copy 1.5 Hz off, so the two drift in and out of step and the note swells gently, like a real bell.',
+              'They play while the block sinks into the goal, before the goal chord. Each star a clear leap higher (G, D, high G: a fifth, then a fourth), wide enough apart that you can count them by ear.',
             ]
-          : [`The same bell, a step higher for star ${n}.`],
+          : n === 2
+            ? ['The same bell a fifth higher (D), a little brighter.']
+            : ['The top G, an octave over the first star, with that first G sounding softly under it, and a longer ring: three stars should feel like arriving, not just the next step.'],
       recipe: (k: Kit) => {
         const r = room(k, { seconds: 1.0, mix: 0.3, tone: 3000 });
-        const warm = filtered(k, 'lowpass', 3500, r);
-        const f = [392, 523.25, 587.33][n - 1];
-        bar(k, { freq: f, gain: 0.12, decay: 1.2, ratios: BELL, gains: [1, 0.2, 0.06, 0.02] }, warm);
-        bar(k, { freq: f + 1.5, gain: 0.07, decay: 1.2, ratios: BELL, gains: [1, 0.2, 0.06, 0.02] }, warm);
+        const warm = filtered(k, 'lowpass', [3200, 3800, 4200][n - 1], r);
+        const f = [392, 587.33, 783.99][n - 1];
+        const decay = [1.0, 1.1, 1.5][n - 1];
+        const gain = [0.12, 0.11, 0.11][n - 1];
+        bar(k, { freq: f, gain, decay, ratios: BELL, gains: [1, 0.2, 0.06, 0.02] }, warm);
+        bar(k, { freq: f + 1.5, gain: gain * 0.6, decay, ratios: BELL, gains: [1, 0.2, 0.06, 0.02] }, warm);
+        if (n === 3) bar(k, { freq: 392, gain: 0.07, decay: 1.5, ratios: BELL, gains: [1, 0.15, 0.04, 0.01] }, warm);
       },
     }),
   ),

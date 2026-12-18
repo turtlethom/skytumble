@@ -1,7 +1,10 @@
 // A list of buttons driven by mouse or keyboard: the main menu, the Esc menu and Settings.
 // Its root holds `[data-action]` buttons; Esc and M are handled by the game, which knows what's underneath.
 
+import { sfx } from '../audio/sfx';
+
 const STEP: Record<string, number> = { ArrowUp: -1, KeyW: -1, KeyK: -1, ArrowDown: 1, KeyS: 1, KeyJ: 1 };
+const ADJUST: Record<string, number> = { ArrowLeft: -1, KeyA: -1, KeyH: -1, ArrowRight: 1, KeyD: 1, KeyL: 1 };
 
 export class Menu {
   private selected: HTMLButtonElement | null = null;
@@ -13,12 +16,14 @@ export class Menu {
     private beforeShow: (root: HTMLElement) => void = () => {},
     /** Runs whenever the keyboard or the pointer lands on an entry. */
     private onSelect: (button: HTMLButtonElement) => void = () => {},
+    /** ← and → on an entry (Settings' volumes): true if the entry took it. */
+    private onAdjust: (button: HTMLButtonElement, delta: number) => boolean = () => false,
   ) {
     root.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
       if (!button) return;
       this.select(button);
-      this.onAction(button.dataset.action!);
+      this.act(button.dataset.action!);
     });
     root.addEventListener('mouseover', (e) => {
       const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]:not(:disabled)');
@@ -53,12 +58,21 @@ export class Menu {
       const items = this.items;
       const at = items.indexOf(this.selected!);
       this.select(items[(at + STEP[e.code] + items.length) % items.length], true);
+      sfx('menuMove');
+    } else if (e.code in ADJUST && this.selected) {
+      return this.onAdjust(this.selected, ADJUST[e.code]);
     } else if (e.code === 'Enter' || e.code === 'Space') {
-      if (!e.repeat && this.selected) this.onAction(this.selected.dataset.action!);
+      if (!e.repeat && this.selected) this.act(this.selected.dataset.action!);
     } else {
       return false;
     }
     return true;
+  }
+
+  /** A choice made: it sounds (the game sounds a step back itself, with Esc too), then acts. */
+  private act(action: string): void {
+    if (action !== 'back' && action !== 'cancel') sfx('menuSelect');
+    this.onAction(action);
   }
 
   /** `scroll`: keep it in view (from the keyboard; the pointer is already on it). */

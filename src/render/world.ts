@@ -3679,7 +3679,8 @@ export class World {
    * and it stays there, like a peg pushed into its socket. (The part below the floor is squashed
    * into the hole's depth, so nothing pokes out under the island.)
    */
-  async win(): Promise<void> {
+  /** The block sinks into the goal; `onFlush` runs as its top comes level with the goal (the win's sound). */
+  async win(onFlush?: () => void): Promise<void> {
     const height = 1.96 * this.block.scale.y;
     const [top0, bottom0] = [height, 0];
     const [top1, bottom1] = [GOAL_FILL_TOP, -GOAL_DEPTH];
@@ -3697,6 +3698,7 @@ export class World {
       // The marker swells briefly, then shrinks away as the block sinks.
       if (marker) marker.scale.setScalar(Math.max((1 - t) * (1 + Math.sin(t * Math.PI) * 0.5), 0.001));
     });
+    onFlush?.();
     // A little settle, so it reads as filling the hole rather than stopping.
     await this.tween(160, (t) => (this.block.position.y = (top1 + bottom1) / 2 - 0.03 * Math.sin(t * Math.PI)));
   }

@@ -257,7 +257,7 @@ src/ui/        progress (localStorage), map (the world picker and Labs screen in
                menu (a keyboard-driven button list: main menu, Esc menu, Settings), unlock (world locks on stars),
                commands, phrase and dev (the `/` prompt, hashed phrases, dev mode's corner)
 src/audio/     sound (*Sound* in DESIGN.md): synth.ts (the building blocks: tones, struck bars, filtered noise, a room, rendering a
-               recipe into a clip with OfflineAudioContext), shared.ts (the shared set); sounds-page.ts is the sound sheet
+               recipe into a clip with OfflineAudioContext), shared.ts (the shared set), sfx.ts (playing them in the game: clips rendered at idle, the volumes); sounds-page.ts is the sound sheet
 src/main.ts    game controller: modes, the stack of open screens, HUD, splash, key focus sink (for Vimium)
 scripts/       check-levels.ts; design/ (lib and block, explore, checks, analyze, sim, search, strip, plankify, lattice, make, sweep and slots, lint, walls, regrow, solutions, play, verify)
 ```
