@@ -206,3 +206,36 @@ zzzzzz#####zzzzzzz
 zzzzzz#####zzzzzzz
 zzzzzz###g#zzzzzzz
 zzzzzzzzzzzzzzzzzz
+
+=== cinder-15
+par: 22
+name: Ferryman
+idea: The far crossing is three tiles of lava wide, one move of ash too many after the near one, unless a stone stands at its edge. The stream ends there, so it will ferry the one stone across. The stone sits with lava on three sides: fill up, stand in the lava south of it and nudge it north, a move of ash for the stand and one for the nudge. Then line up behind it and nudge it into the stream. Fill up again on the way out: one move across the near band, then stand on the stone the lava cooled and lie across the rest.
+ash: 2
+flow: @ >*11 v*
+E$$$$$$$$$$$$...
+.####z#z####$...
+.#####B#####$...
+.#####z#####$...
+.##S#####g##$...
+.zzzzzzzzzzz$...
+.zzzzzzzzzzz$zz.
+.###########$zzG
+.###########Kzz#
+
+=== cinder-16
+par: 27
+name: Tide Clock
+idea: The dry bed is the only road north, the gate past it stands while the lava is cut, and the goal's purple wall has its switch out past the gate. Cut the stream and walk the bed; let the lava back at the top, which lowers the gate; fill up and walk two moves of lava down to purple and back. Cut the stream again to walk home, and let it back once more on the way into the goal.
+ash: 2
+switches: 0 1 0
+flow: @H v*
+.....E.......
+.####$z......
+.####$o#h##g.
+....z$z....z.
+....z$z....z.
+....z$z...#o#
+..GIo$###....
+.#.##$###....
+.S###z###....

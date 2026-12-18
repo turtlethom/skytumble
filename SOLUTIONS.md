@@ -1950,6 +1950,27 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 21-24  → ↑ ↑✈ →✔
 ```
 
+## `cinder-15` Ferryman
+
+```
+ 1- 5  → → → → ←
+ 6-10  ↑ ← ↑◼ ← ↑
+11-15  → ↑◼ → ↓ ↓
+16-20  → ↓ ↓ → →
+21-22  → →✔
+```
+
+## `cinder-16` Tide Clock
+
+```
+ 1- 5  → → ↑● → ↑
+ 6-10  ↑ ↑ →● → →
+11-15  → ↓ ↓● ↑ ↑
+16-20  ← ← ←● ← ↓
+21-25  ↓ ↓ ↓ ← ↑
+26-27  ↑● ←✔
+```
+
 ## `lab-01` Glide
 
 ```
