@@ -174,12 +174,18 @@ describe('lava', () => {
   });
 
   describe('with split cubes and the cube switch (frozen 2026-12-09)', () => {
-    it('never splits toward lava, as toward a gap', () => {
+    it('splits toward lava, popping the cube into it: it spends a move of ash, or burns (2026-12-18)', () => {
       // Standing up onto the splitter from lying north-south below it.
-      const onto = (rows: string[]) => step(lv(rows), at(lv(rows), { x: 1, y: 1, o: 'Y' }), 'up');
-      expect(onto(['z[#', 'S##', '###']).split).toBeUndefined();
-      expect(onto(['#]z', 'S##', '###']).split).toBeUndefined();
+      const onto = (rows: string[], ash?: number) => step(lv(rows), at(lv(rows), { x: 1, y: 1, o: 'Y' }, ash ? { ash } : {}), 'up');
       expect(onto(['z]#', 'S##', '###']).split).toEqual({ x: 2, y: 0 });
+      const burnt = onto(['#]z', 'S##', '###']);
+      expect(burnt.split).toEqual({ x: 2, y: 0 });
+      expect(burnt.outcome).toBe('fall');
+      expect(burnt.burned).toBeTruthy();
+      const coated = onto(['#]z', 'S##', '###'], 2);
+      expect(coated.outcome).toBe('ok');
+      expect(coated.state.ash).toBe(1);
+      expect(coated.state.otherAsh).toBe(2);
     });
 
     it('lets an idle cube hold a held switch, keeping the stream cut, and burns it when lava comes back', () => {

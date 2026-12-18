@@ -241,6 +241,22 @@ flow: @H v*
 .S###z###....
 
 === cinder-17
+par: 21
+name: Hot Seat
+idea: Fill up and stand on the splitter: the cube that pops out lands in the stream, with two ash left after the split, and its only land is the splitter its twin is standing on. The twin walks two tiles of lava south to the switch that cuts the stream, and each of its moves costs the cube in the stream one: exactly enough. Step that cube back onto the splitter to be safe, and the twin, waiting in the lava, spends the ash it needs for its last tile. Once the stream is cut, the twin crosses its last lava and the other walks the dry bed round to join it.
+ash: 3
+flow: @H v > > v*
+........E....
+........$....
+.S##g##]$$$..
+.......z..$..
+.......z..$..
+.......o..$..
+.......z..$..
+.......####..
+........G##..
+
+=== cinder-18
 par: 20
 name: Burn Rate
 idea: Fill up and lie across the lava to the splitter: both cubes get the three ash left, twice what the block had. One crosses a tile of lava to the orange held switch and stays, lowering the orange wall; the other goes through it, over a tile of lava to the purple switch and back. Then the holder comes home over its tile. The join keeps the lower count: one each, exactly the one move of lava the last crossing takes lying. Waste a move of lava, or leave a cube waiting on lava while the other moves, and the joined block is a move short.

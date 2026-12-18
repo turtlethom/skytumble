@@ -312,7 +312,7 @@ export function waterErrors(level: Level): string[] {
 }
 /** The tiles lava shares a level with so far: the basics, stones, walls, held switches and pads (splitters, shapes, belts and tubes come with the world's batches). */
 // Splitters and the cube switch joined 2026-12-09 (Cinderfall's batch 3; frozen as the code had them:
-// no split toward lava, an idle cube holds a held switch, lava coming back burns it). Shapes stay to
+// no split toward lava until 2026-12-18, when the user allowed it for Hot Seat; an idle cube holds a held switch, lava coming back burns it). Shapes stay to
 // the cube and the normal block.
 const LAVA_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Pad, Tile.Lava, Tile.Vent, Tile.Splitter, Tile.ShapeSwitch, Tile.Ash]);
 

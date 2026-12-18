@@ -572,7 +572,7 @@ class Game {
       // A fall beside a dark tile while its light is out rewinds to when the light went out.
       const keep = darkRewind(level, this.history[0]?.state ?? from, this.played());
       this.rewindTo = keep;
-      // An idle cube the lava came back onto goes as a lost cube does: no lava level splits yet (2026-12-04).
+      // An idle cube the lava came back onto goes as a lost cube does (2026-12-04).
       if (result.burned && !result.dropped) await this.world.burn(result.state.block, result.burned);
       else if (result.dropped) await this.world.dropTwin();
       else await this.world.fall(level, result.state.block, result.broke);
@@ -734,7 +734,8 @@ class Game {
     if (result.painted || result.washed) this.world.paintBlock(result.state);
     // Ash coats spent on lava burn off with a puff of smoke.
     if (result.ashed) this.world.coatAsh(result.state, result.ashed);
-    if (result.spent) this.world.spendAsh(result.state, result.spent);
+    // A cube popped out into lava spends after it has popped out (2026-12-18).
+    if (result.spent && !result.split) this.world.spendAsh(result.state, result.spent);
     if (result.split) {
       const before = result.motions.length ? result.motions[result.motions.length - 1].to : result.rolled;
       // A cube that popped out onto a current shows up where it popped, then rides off.
@@ -746,6 +747,7 @@ class Game {
       }
       if (scene !== this.scene) return;
       this.world.pressSwitches(result.pressed.filter(atRideEnd));
+      if (result.spent) this.world.spendAsh(result.state, result.spent);
     }
     // The idle cube, held on a current, rides on once the move has cleared its way.
     // A gate the move lowered (a press, or a held switch taken or let go) sinks before the cube goes through.

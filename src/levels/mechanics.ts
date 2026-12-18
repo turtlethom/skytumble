@@ -369,7 +369,7 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'ash',
     name: 'The ash coat',
-    text: 'An ash switch is a heavy switch: stand the block on it and it\'s crusted in ash, good for as many moves on lava as the dots on the switch show, and the same dots on the block count them down. Each move that ends with any part of the block on lava costs one, whether it covers one lava tile or two, so tumbling along the lava gets further than rolling sideways across it. Under the block the lava crusts over, and sinks again once it rolls off. With none left, the next lava burns. Standing on the switch again fills it back up, never past full. Lava cut or let back under the block costs a move too, and a split cube spends one each move it waits on lava.',
+    text: 'An ash switch is a heavy switch: stand the block on it and it\'s crusted in ash, good for as many moves on lava as the dots on the switch show, and the same dots on the block count them down. Each move that ends with any part of the block on lava costs one, whether it covers one lava tile or two, so tumbling along the lava gets further than rolling sideways across it. Under the block the lava crusts over, and sinks again once it rolls off. With none left, the next lava burns. Standing on the switch again fills it back up, never past full. Lava cut or let back under the block costs a move too, and a split cube spends one each move it waits on lava, starting with the split itself if the splitter pops it out into lava.',
     basic: false,
     // Stood on the switch, three moves of ash: three moves ending on lava (lying across the first, standing
     // on the second, lying across the third) take it to none, and it stands on the goal.

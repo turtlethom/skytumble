@@ -413,6 +413,18 @@ describe('lava in the tools', () => {
     expect(uses.flat()).toEqual(expect.arrayContaining(['launch', 'let back']));
   });
 
+  it('name a split that pops the cube out into lava', () => {
+    const pop = toLevel({ rows: ['.S##g##]zz##G', '...........#.'], switches: [], on: [], shape: 2, ash: 3 } as Draft);
+    let s = initialState(pop);
+    const seen: string[] = [];
+    for (const m of ['right', 'right', 'right', 'right'] as const) {
+      const r = play(pop, s, m);
+      seen.push(...lavaUses(pop, s, r));
+      s = r.state;
+    }
+    expect(seen).toEqual(expect.arrayContaining(['ash press', 'lava pop', 'ash walk']));
+  });
+
   it('count a source among what its color moves, and keep lava when stripping', () => {
     // Cut for good, the bed is a shorter way: this level never needs its lava to move, and the check says so.
     expect(wallColors(level)).toEqual([expect.objectContaining({ group: 0, vents: 1, allDown: 4, allUp: 5, moves: false })]);

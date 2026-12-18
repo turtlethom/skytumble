@@ -68,6 +68,8 @@ export function lavaUses(level: Level, before: State, r: ReturnType<typeof play>
   });
   if (r.ashed) uses.push('ash press');
   const spent = (x: number, y: number) => !!r.spent?.some((c) => c.x === x && c.y === y);
+  // A split that pops the cube out into lava (allowed 2026-12-18, for Hot Seat).
+  if (r.split && lava(r.split.x, r.split.y)) uses.push('lava pop');
   if (r.spent?.some((c) => blockCells(r.state.block).some(([x, y]) => x === c.x && y === c.y))) uses.push('ash walk');
   if (r.spent && r.state.other && spent(r.state.other.x, r.state.other.y)) uses.push('ash wait');
   const bed = r.outcome === 'fall' ? [] : blockCells(r.state.block).filter(([x, y]) => lava(x, y) && !spent(x, y) && !r.state.lodged?.includes(y * w + x));

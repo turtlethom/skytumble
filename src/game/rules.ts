@@ -1154,8 +1154,9 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     const { dx, dy } = DIR_DELTA[DIRS[groupAt(view, block.x, block.y)]];
     const [sx, sy] = [block.x + dx, block.y + dy];
     const after = { ...state, bridges };
-    // Toward lava it won't split either, as toward a gap.
-    if (isSolid(view, sx, sy, bridges, state.hedges ?? 0) && !standsUp(view, sx, sy, after) && !lavaAt(view, after, sx, sy)) {
+    // Toward lava it splits too (the user's call, 2026-12-18, for Hot Seat): the cube that pops out
+    // lands in the lava and spends ash there like any move, or burns without it.
+    if (isSolid(view, sx, sy, bridges, state.hedges ?? 0) && !standsUp(view, sx, sy, after)) {
       split = { x: sx, y: sy };
       waiting = { x: block.x, y: block.y };
       block = withLength({ ...block, x: sx, y: sy }, 1);
@@ -1253,6 +1254,9 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     const now: State = { ...state, bridges, ...lodged };
     const late = pours.length ? { pours } : {};
     burned = burns(view, now, block, ash);
+    // A cube popped out into lava with no ash burns there, in the split move (2026-12-18): the split
+    // still shows, with the other cube left on the splitter.
+    if (burned.length && split) return { ...fell(bridges), state: { ...fell(bridges).state, other: waiting }, pressed, ...late, split };
     if (burned.length) return { ...fell(bridges), pressed, ...late };
     const spent = spendAsh(view, state, now, block, ash, waiting, waitingAsh);
     if (!spent) {
