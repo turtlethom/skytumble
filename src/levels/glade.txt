@@ -201,13 +201,13 @@ switches: 1 0 0
 === glade-17
 par: 30
 name: Combination
-idea: Three colors, and three switches in one short lane. Think of it as a combination lock: find the setting before you leave, because the walls at the end won't take any other.
-switches: 0 0 2 1 1
+idea: Two colors, two heavy switches in one short lane and a round one beside each. Think of it as a combination lock: find the setting before you leave, because the walls at the end won't take any other.
+switches: 0 0 1 1
 #######......
 #.....#......
 #.....#......
 #..x#o#..G#I#
-#..o........#
+#..#........#
 #..#........H
 S..x#o#&.#&.#
 .............
