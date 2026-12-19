@@ -2369,6 +2369,7 @@ export class World {
     }
     if (changes.some((w) => w.up)) this.sound('wallUp');
     if (changes.some((w) => !w.up)) this.sound('wallDown');
+    if (changes.some((w) => isSluice(w.tile))) this.sound('sluice');
     return this.tween(WALL_MS, (t) => {
       for (const w of changes) {
         w.pillar.scale.y = Math.max(w.up ? easeOutBack(t) : 1 - easeOut(t), 0.001);
@@ -2727,6 +2728,7 @@ export class World {
    */
   async nudge(from: Block, n: NonNullable<StepResult['nudged']>, dir: Dir, arrived?: () => void): Promise<boolean> {
     const m = this.stoneMesh(n.from);
+    if (m) this.sound('stoneNudge');
     const { pivot, axis, angle } = this.tipPivot(from, dir);
     const { dx, dy } = DIR_DELTA[dir];
     const lean = Math.sign(angle) * NUDGE_LEAN;
@@ -2766,6 +2768,8 @@ export class World {
     const epoch = this.stoneEpoch;
     const segs = path.length - 1;
     const end = path[segs];
+    const water = !this.inLava(stone);
+    const rapids = segs > 0 && water ? this.sound('waterRide') : null;
     if (segs > 0) {
       await this.stoneTween(flight, this.stonePace(stone) * segs, (t) => {
         if (epoch !== this.stoneEpoch) return;
@@ -2778,6 +2782,7 @@ export class World {
         m.rotation.set(Math.sin(at * 4.1) * 0.08, 0, Math.sin(at * 3.3) * 0.08);
       });
     }
+    rapids?.(RAPIDS_FADE_S);
     if (epoch !== this.stoneEpoch) return;
     if (lost) {
       const last = segs > 0 ? DIR_DELTA[dirBetween(path[segs - 1], end)] : { dx: 0, dy: 0 };
@@ -2787,6 +2792,7 @@ export class World {
     m.position.set(end.x, STONE_Y, end.y);
     m.rotation.set(0, 0, 0);
     if (!lodged) return;
+    if (water) this.sound('stoneLodge');
     m.userData.lodged = true;
     await this.stoneTween(flight, LODGE_MS, (t) => {
       if (epoch === this.stoneEpoch) m.position.y = STONE_Y + (LODGED_Y - STONE_Y) * easeOut(t);
@@ -2812,6 +2818,7 @@ export class World {
   }
 
   private dropStone(m: THREE.Mesh, dx: number, dy: number): void {
+    this.sound('stoneLost');
     const epoch = this.stoneEpoch;
     const start = m.position.clone();
     const spin = m.rotation.clone();
@@ -2880,6 +2887,7 @@ export class World {
 
   /** The idle cube, left on a current, rides on once the way is clear: it bobs along like the block does. */
   async rideTwin(motions: Motion[]): Promise<void> {
+    const stop = motions.length ? this.sound('waterRide') : null;
     for (const m of motions) {
       const start = blockPosition(m.from);
       const end = blockPosition(m.to);
@@ -2890,6 +2898,29 @@ export class World {
       });
       this.twin.position.copy(end);
     }
+    if (stop) (stop(RAPIDS_FADE_S), this.sound('waterSettle'));
+  }
+
+  /**
+   * The rapids, held while the block rides the water (the user, 2026-12-19: "there should be sound as the block or
+   * the stone is being carried by water"): started by the first ride of a move, kept through its bends (a ride
+   * motion follows straight on), and faded with a lap once nothing follows.
+   */
+  private rapids: { stop: (fade?: number) => void; timer: number } | null = null;
+  private rapidsOn(): void {
+    if (this.rapids) clearTimeout(this.rapids.timer);
+    else this.rapids = { stop: this.sound('waterRide'), timer: 0 };
+  }
+  private rapidsOff(): void {
+    const r = this.rapids;
+    if (!r) return;
+    clearTimeout(r.timer);
+    r.timer = window.setTimeout(() => {
+      if (this.rapids !== r) return;
+      this.rapids = null;
+      r.stop(RAPIDS_FADE_S);
+      this.sound('waterSettle');
+    }, 50);
   }
 
   /** A press took the floor from under the idle cube: it falls. */
@@ -3361,6 +3392,7 @@ export class World {
       const q = new THREE.Quaternion();
       const lead = m.from.o === 'S' ? 0.5 : (m.from.o === 'X') === (dx !== 0) ? 1 : 0.5;
       this.riding = true;
+      this.rapidsOn();
       this.foam.visible = true;
       // Turned round (+x upstream), the crest sits ahead of the block's front, like a bow wave.
       this.foam.rotation.y = -Math.atan2(dy, dx) + Math.PI;
@@ -3379,6 +3411,7 @@ export class World {
       this.block.position.copy(end);
       this.block.quaternion.copy(base);
       this.riding = false;
+      this.rapidsOff();
       this.foam.visible = false;
     } else {
       // Dragged from below, the block's top lags behind and then swings upright: a push you can see
@@ -5124,6 +5157,8 @@ const STREAM_SLOW_MS = 2600;
 const STREAM_FAST_MS = 1500;
 const EDDY_MS = 3600;
 const RIDE_MS_PER_TILE = 120;
+/** How long the rapids take to fade once a ride ends. */
+const RAPIDS_FADE_S = 0.25;
 /** A hurried stone's ride, and then its sinking in, each take at most this: both fit inside one roll. */
 const STONE_RUSH_MS = 75;
 const RIDE_PITCH = 0.045;
