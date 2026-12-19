@@ -216,6 +216,58 @@ export function renderAll(def: SoundDef): Promise<AudioBuffer[]> {
   return Promise.all(Array.from({ length: def.variants ?? 1 }, (_, i) => render(def, i + 1)));
 }
 
+let airCache: { ctx: BaseAudioContext; buffer: AudioBuffer } | null = null;
+
+/** Five seconds of smooth noise, so a long wind never repeats on a beat you'd hear (`noise` loops every second). */
+function airBuffer(k: Kit): AudioBuffer {
+  if (airCache?.ctx === k.ctx) return airCache.buffer;
+  const buffer = k.ctx.createBuffer(1, 5 * SAMPLE_RATE, SAMPLE_RATE);
+  const data = buffer.getChannelData(0);
+  const r = seeded(4271);
+  for (let i = 0; i < data.length; i++) data[i] = r() * 2 - 1;
+  airCache = { ctx: k.ctx, buffer };
+  return buffer;
+}
+
+/** A curve over a sound's length: points spread evenly from start to end, or a function of seconds in. */
+export type Curve = number[] | ((s: number) => number);
+
+function sample(c: Curve, seconds: number, n: number): Float32Array {
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    if (typeof c === 'function') out[i] = c(u * seconds);
+    else {
+      const x = u * (c.length - 1);
+      const j = Math.min(Math.floor(x), c.length - 2);
+      out[i] = c[j] + (c[j + 1] - c[j]) * (x - j);
+    }
+  }
+  return out;
+}
+
+/**
+ * Moving air: smooth noise through a filter whose frequency and level follow curves over the sound's length
+ * (wind, a gust, a whoosh, a wingbeat, a moan over an arch). No grains in it: one filtered stream.
+ */
+export function air(k: Kit, o: { t?: number; seconds: number; filter?: BiquadFilterType; freq: Curve; gain: Curve; q?: number }, to: AudioNode = k.out): void {
+  const t = o.t ?? 0;
+  const n = Math.max(32, Math.ceil(o.seconds * 60));
+  const src = k.ctx.createBufferSource();
+  src.buffer = airBuffer(k);
+  src.loop = true;
+  const f = k.ctx.createBiquadFilter();
+  f.type = o.filter ?? 'bandpass';
+  f.Q.value = o.q ?? 0.8;
+  f.frequency.setValueCurveAtTime(sample(o.freq, o.seconds, n), t, o.seconds);
+  const g = k.ctx.createGain();
+  g.gain.value = 0;
+  g.gain.setValueCurveAtTime(sample(o.gain, o.seconds, n), t, o.seconds);
+  src.connect(f).connect(g).connect(to);
+  src.start(t, k.rand() * 4.5);
+  src.stop(t + o.seconds + 0.02);
+}
+
 /** A far-off sound: muffled (the air takes the highs), quiet, and mostly echo. */
 export function far(k: Kit, o: { tone: number; seconds?: number; mix?: number }): AudioNode {
   const r = room(k, { seconds: o.seconds ?? 1.2, mix: o.mix ?? 0.55, tone: o.tone });

@@ -7,6 +7,7 @@
 
 import { FROST_AMBIENCE, FROST_BED, FROST_BLOCK, ICE_SOUNDS } from './frost';
 import { GLADE_AMBIENCE, GLADE_BED, GLADE_BLOCK, MECHANICS } from './glade';
+import { PAD_SOUNDS, PEAKS_AMBIENCE, PEAKS_BED, PEAKS_BLOCK } from './peaks';
 import { SHARED } from './shared';
 import { renderAll, type SoundDef } from './synth';
 
@@ -15,7 +16,8 @@ export type SoundId =
   | 'menuMove' | 'menuSelect' | 'menuBack' | 'turnLeft' | 'turnRight'
   | 'switch' | 'heavySwitch' | 'wallUp' | 'wallDown' | 'bridgeOut' | 'bridgeIn' | 'bridgeStep'
   | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'plankCreak' | 'plankBreak'
-  | 'iceStep' | 'iceSlide' | 'beltPush';
+  | 'iceStep' | 'iceSlide' | 'beltPush'
+  | 'padLaunch' | 'padWall';
 
 /**
  * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds
@@ -23,9 +25,10 @@ export type SoundId =
  * looping the whole time in that world, the one you'd know the world by with your eyes shut (the user, 2026-12-18).
  */
 export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef[]; bed?: SoundDef; gap?: [number, number] }> = {
-  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS], ambience: [] },
+  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS, ...PAD_SOUNDS], ambience: [] },
   glade: { sounds: GLADE_BLOCK, ambience: GLADE_AMBIENCE, bed: GLADE_BED, gap: [3, 6] },
   frost: { sounds: FROST_BLOCK, ambience: FROST_AMBIENCE, bed: FROST_BED, gap: [6, 12] },
+  wind: { sounds: PEAKS_BLOCK, ambience: PEAKS_AMBIENCE, bed: PEAKS_BED, gap: [8, 16] },
 };
 
 /** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */

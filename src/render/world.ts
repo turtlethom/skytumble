@@ -182,6 +182,8 @@ const FLY_MS_BASE = 260;
 const FLY_MS_PER_TILE = 55;
 const FLY_ARC_BASE = 1.1;
 const FLY_ARC_PER_TILE = 0.3;
+/** A flight's air fades out over this long as the block lands. */
+const FLIGHT_FADE_S = 0.08;
 /**
  * A flight that hits a wall: how far through its tip it gets when it meets the wall (a fling, a
  * crash, a hop along the pads), its pace against a free flight, the settle, and for a crash the bounce
@@ -521,6 +523,8 @@ export class World {
   onSleep?: (asleep: boolean) => void;
   /** Sounds a mechanic makes as its animation starts (the game decides whether they're heard: scenes are silent). */
   sound: (id: SoundId) => StopSound = () => () => {};
+  /** The launch pad's air while the block flies. */
+  private flightSound: StopSound = () => {};
 
   private center = new THREE.Vector3();
   private viewSize = 10;
@@ -3318,6 +3322,8 @@ export class World {
       .map(([x, y]) => this.padArrows.get(this.layer * 1e8 + y * 10000 + x))
       .filter((p) => p !== undefined);
     void this.tween(500, (t) => pads.forEach((p) => (p.boost = Math.sin(t * Math.PI))));
+    // The pad's air, held for the flight: it fades as the block lands, or cuts at a wall it hits.
+    this.flightSound = this.sound('padLaunch');
 
     const start = blockPosition(m.from);
     const end = blockPosition(m.to);
@@ -3335,6 +3341,7 @@ export class World {
       this.block.position.y += arc * 4 * t * (1 - t);
       turn((Math.PI / 2) * easeInOut(t));
     });
+    this.flightSound(FLIGHT_FADE_S);
     this.placeBlock(m.to);
   }
 
@@ -3386,6 +3393,8 @@ export class World {
     });
     const wall = this.walls.find((w) => w.layer === this.layer && w.x === m.wall!.x && w.y === m.wall!.y);
     if (wall) void this.shake(wall.pillar, dx, dy);
+    this.flightSound(0.03);
+    this.sound('padWall');
     if (crash) {
       await this.tween(FLY_WALL_CRASH_MS, (t) => {
         const θ = θc + (final - θc) * t;
