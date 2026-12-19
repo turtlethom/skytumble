@@ -2839,6 +2839,7 @@ export class World {
    * stays on the splitter.
    */
   async splitApart(before: Block, state: State): Promise<void> {
+    this.sound('split');
     const from = blockPosition({ x: before.x, y: before.y, o: 'S', n: 1 });
     const to = blockPosition(state.block);
     this.twin.visible = true;
@@ -2862,6 +2863,7 @@ export class World {
 
   /** A join: the two cubes press together, then stand as one lying block over their tiles. */
   async joinCubes(state: State): Promise<void> {
+    this.sound('join');
     const a = this.block.position.clone();
     const b = this.twin.position.clone();
     await this.tween(200, (t) => {
@@ -2935,6 +2937,8 @@ export class World {
       }
     }
     if (!animate || !changes.length) return;
+    if (changes.some((g) => g.down)) this.sound('gateDown');
+    if (changes.some((g) => !g.down)) this.sound('gateUp');
     void this.tween(GATE_MS, (t) => {
       for (const g of changes) {
         const e = easeOut(t);
@@ -2954,8 +2958,15 @@ export class World {
    * out over them, under a slight swell. It never holds up the next move (the user's call): a roll
    * started mid-fade carries the fading shells along, and they clear when it lands.
    */
-  paintBlock(state: State): void {
+  paintBlock(state: State, washed = false): void {
     const b = state.block;
+    const was = this.blockPaint ?? [0, 0];
+    const now = state.paint ?? [0, 0];
+    const changed = now.filter((c, i) => c !== was[i]);
+    if (washed) this.sound('wash');
+    else if (changed.includes(7)) this.sound('paintMud');
+    else if (changed.some((c) => c >= 4)) this.sound('paintMix');
+    else if (changed.length) this.sound('paint');
     const before = coatColors(b, this.blockPaint);
     this.blockPaint = state.paint;
     this.showCoats(b);

@@ -582,6 +582,7 @@ class Game {
     this.history.push({ state: this.state, counted: false });
     this.state = swap(this.state);
     this.world.swapCubes(this.state);
+    sfx('swap');
     this.updatePreviews();
     this.refreshLights();
     this.renderDev();
@@ -814,7 +815,7 @@ class Game {
     }
     // A tray painted the block: the fade runs on without holding up the next move (never on the same
     // move as a split: a splitter is its own tile).
-    if (result.painted || result.washed) this.world.paintBlock(result.state);
+    if (result.painted || result.washed) this.world.paintBlock(result.state, !!result.washed && !result.painted);
     // Ash coats spent on lava burn off with a puff of smoke.
     if (result.ashed) this.world.coatAsh(result.state, result.ashed);
     // A cube popped out into lava spends after it has popped out (2026-12-18).
