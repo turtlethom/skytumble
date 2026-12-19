@@ -285,6 +285,26 @@ export const SHARED: SoundDef[] = [
       knock(k, { body: 120, wood: 330, click: 1800, weight: 1, t: 0.26 }, gainTo(k.ctx, r, 0.5));
     },
   },
+  ...(['turnLeft', 'turnRight'] as const).map((id): SoundDef => ({
+    id,
+    name: id === 'turnLeft' ? 'Turning the view left (Q)' : 'Turning the view right (E)',
+    group: 'The view',
+    seconds: 0.5,
+    variants: 3,
+    parts: [
+      'The view swinging round: a soft swish of air (noise through a wide band filter, smooth and below 1.2 kHz, so it is neither grit nor a sigh) that swells in 40 ms and dies as the camera eases to its stop, about a third of a second. Turning right it sweeps up, 380 to 1100 Hz; turning left down, 1100 to 380, so the two directions sound like each other mirrored.',
+      'A small wooden tick 170 ms in, as the view clicks into its quarter turn like a dial\'s notch, a little higher turning right. Quiet: you can turn many times in a row. Added 2026-12-19 ("when we use q and e to rotate the screen, i definitely want some sort of sound for those").',
+    ],
+    recipe: (k) => {
+      const right = id === 'turnRight';
+      const r = room(k, { seconds: 0.25, mix: 0.18, tone: 2200 });
+      const [from, to] = right ? [380, 1100] : [1100, 380];
+      noise(k, { attack: 0.04, decay: 0.26, gain: right ? 0.6 : 0.42, filter: 'bandpass', freq: vary(k.rand, from, 0.05), sweepTo: to, q: 0.8 }, filtered(k, 'lowpass', 1400, r));
+      const soft = filtered(k, 'lowpass', 2500, r);
+      bar(k, { freq: vary(k.rand, right ? 820 : 700, 0.03), t: 0.17, gain: 0.13, decay: 0.03, ratios: WOOD, gains: [1, 0.3, 0.1] }, soft);
+      noise(k, { t: 0.17, decay: 0.004, gain: 0.04, filter: 'bandpass', freq: 3000 }, soft);
+    },
+  })),
   {
     id: 'menuMove',
     name: 'Menu: move',

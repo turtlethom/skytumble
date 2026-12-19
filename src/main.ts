@@ -1569,10 +1569,12 @@ class Game {
       switch (e.code) {
         case 'KeyQ':
           this.world.rotateCamera(-1);
+          this.sound('turnLeft');
           this.renderDev();
           break;
         case 'KeyE':
           this.world.rotateCamera(1);
+          this.sound('turnRight');
           this.renderDev();
           break;
         case 'KeyZ':
