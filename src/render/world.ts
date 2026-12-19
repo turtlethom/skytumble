@@ -4825,7 +4825,7 @@ function makeTube(axis: number, plastic: boolean, startEnd: boolean, endEnd: boo
   const glass = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });
   // Built along x, then turned for a north-south tube.
   const pivot = new THREE.Group();
-  pivot.rotation.y = axis === 1 ? Math.PI / 2 : 0;
+  pivot.rotation.y = axis === 1 ? -Math.PI / 2 : 0; // the start end (-x) to the north, where `back` looks
   g.add(pivot);
   const glassBox = (w: number, h: number, d: number, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glass);
@@ -4886,7 +4886,7 @@ function makeBambooTube(axis: number, startEnd: boolean, endEnd: boolean): THREE
   const g = new THREE.Group();
   const [half, height] = [0.53, 1.18];
   const pivot = new THREE.Group();
-  pivot.rotation.y = axis === 1 ? Math.PI / 2 : 0;
+  pivot.rotation.y = axis === 1 ? -Math.PI / 2 : 0; // the start end (-x) to the north, where `back` looks
   g.add(pivot);
   const mat = (color: number, roughness: number) => new THREE.MeshStandardMaterial({ color, roughness });
   const mats = { cane: mat(BAMBOO.cane, 0.55), green: mat(BAMBOO.green, 0.6), node: mat(BAMBOO.node, 0.7), rope: mat(BAMBOO.rope, 0.95) };
