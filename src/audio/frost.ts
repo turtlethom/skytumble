@@ -11,8 +11,22 @@ import { METAL, bar, far, filtered, gainTo, noise, room, tone, vary, type Kit, t
  */
 const GLASS = [1, 2.32, 4.25, 6.63];
 
-/** The ice's own pitch: the step's clink and the slide's shimmer share it, so a landing runs into its slide. */
-const ICE = 1500;
+/**
+ * The ice's own pitch: the step's clink and the slide's shimmer share it, so a landing runs into its slide.
+ * 1.5 kHz until 2026-12-19, when it sounded "a bit too much like glass and dishes": lowered, its top partial
+ * dropped, and every ring now dips a little as it dies, the "pew" of a frozen lake, which glass never does.
+ */
+const ICE = 1150;
+
+/** How far an ice ring's pitch sinks as it dies (lake ice's chirp: high frequencies travel faster through it). */
+const ICE_DIP = 0.95;
+
+/** One ice ring: glass's first three ratios, the upper ones faint, each sinking by ICE_DIP as it fades. */
+function iceRing(k: Kit, o: { freq: number; t?: number; attack: number; decay: number; gain: number; gains: number[] }, to: AudioNode): void {
+  o.gains.forEach((g, p) =>
+    tone(k, { freq: o.freq * GLASS[p], glideTo: o.freq * GLASS[p] * ICE_DIP, glideTime: o.decay / (1 + p * 1.5), t: o.t, attack: o.attack, decay: o.decay / (1 + p * 1.5), gain: o.gain * g }, to),
+  );
+}
 
 /**
  * Sliding on ice, glass: a soft shimmer of many small glass rings at the ice's pitch, each a few percent off
@@ -30,7 +44,7 @@ function shimmer(k: Kit, o: { freq: number; seconds: number; gain: number; densi
     const f = o.freq * (high ? GLASS[1] : 1) * (1 + (k.rand() - 0.5) * 0.06);
     const decay = 0.1 + k.rand() * 0.1;
     const level = o.gain * (0.5 + k.rand() * 0.5) * (high ? 0.4 : 1);
-    [1, 0.25, 0.06].forEach((g, p) => tone(k, { freq: f * GLASS[p], t: t0 + t, attack: 0.006, decay: decay / (1 + p * 1.5), gain: level * g }, to));
+    iceRing(k, { freq: f, t: t0 + t, attack: 0.006, decay, gain: level, gains: [1, 0.18] }, to);
   }
 }
 
@@ -46,15 +60,15 @@ export const ICE_SOUNDS: SoundDef[] = [
     seconds: 0.9,
     variants: 6,
     parts: [
-      'Glass, struck: four sines at glass\'s ratios (1 : 2.32 : 4.25 : 6.63) at the ice\'s pitch, about 1.5 kHz, the higher ones dying first. The ratios are what make it glass, not a bell and not stone.',
-      'A second, smaller clink 35 ms later, a quarter as loud, a touch higher: the block settling on a hard surface bounces a hair, and that double clink sounds like glass set down.',
+      'Ice, struck: three sines at glass\'s first ratios (1 : 2.32 : 4.25) at the ice\'s pitch, about 1.15 kHz, the higher ones faint and dying first, and each sinking 5% as it dies: the "pew" of a frozen lake, which is what tells ice from glass.',
+      'Under it a soft low thoom of thick ice taking the weight (a sine falling 230 to 190 Hz), where a second, smaller clink used to be: that double clink was a dish being set down. Changed 2026-12-19 ("a bit too much like glass and dishes"): the pitch down from 1.5 kHz, the top partial (6.63) dropped, the dip and the thoom added, the room darker.',
       'Under it the block\'s weight: the shared knock\'s low body and a little of its wood, with no contact noise (ice is smooth). The slide\'s shimmer rings at the same pitch, so a landing runs on into its slide.',
     ],
     recipe: (k) => {
-      const r = room(k, { seconds: 0.6, mix: 0.22, tone: 6000 });
+      const r = room(k, { seconds: 0.6, mix: 0.22, tone: 4000 });
       const f = vary(k.rand, ICE, 0.03);
-      bar(k, { freq: f, gain: 0.11, decay: 0.45, ratios: GLASS, gains: [1, 0.5, 0.25, 0.1] }, r);
-      bar(k, { freq: f * 1.06, t: 0.035, gain: 0.03, decay: 0.25, ratios: GLASS, gains: [1, 0.45, 0.2, 0.08] }, r);
+      iceRing(k, { freq: f, attack: 0.001, decay: 0.45, gain: 0.115, gains: [1, 0.35, 0.1] }, r);
+      tone(k, { freq: vary(k.rand, 230, 0.05), glideTo: 190, t: 0.01, attack: 0.008, decay: 0.3, gain: 0.12 }, r);
       knock(k, { body: 120, wood: 320, click: 1500, weight: 0.9, woodGain: 0.12, clickGain: 0 }, r);
     },
   },
@@ -65,12 +79,12 @@ export const ICE_SOUNDS: SoundDef[] = [
     seconds: 2.2,
     variants: 4,
     parts: [
-      'A glass shimmer: small glass rings (glass\'s ratios, the upper ones faint) at the ice\'s pitch, about 28 a second at uneven times, each a few percent off the others and ringing 0.1 to 0.2 s, so they overlap into a glittering wash. One in five rings at the next glass note up.',
+      'An ice shimmer: small rings (glass\'s first two ratios, the upper faint) at the ice\'s pitch, about 1.15 kHz, about 28 a second at uneven times, each a few percent off the others, ringing 0.1 to 0.2 s and sinking 5% as it dies, so they overlap into a glittering wash. One in five rings at the next note up. Lowered and given the dip 2026-12-19, as the step was.',
       'Each ring fades in over 6 ms instead of being struck, so none of them clicks: glassy without a held tone and without any noise.',
       'The game holds it for the slide and fades it out as the block stops. Tried and dropped (2026-12-18): a held glass tone ("sharp", "annoying"), and a smooth low noise roar ("like somebody just sighing").',
     ],
     recipe: (k) => {
-      const r = room(k, { seconds: 0.7, mix: 0.28, tone: 6000 });
+      const r = room(k, { seconds: 0.7, mix: 0.28, tone: 4500 });
       shimmer(k, { freq: vary(k.rand, ICE, 0.03), seconds: 2.1, gain: 0.09 }, r);
     },
   },
