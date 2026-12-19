@@ -626,10 +626,13 @@ class Game {
       this.rewindTo = keep;
       // An idle cube the lava came back onto goes as a lost cube does (2026-12-04).
       // A burn gets its own sound with Cinderfall's set; for now it is silent rather than a fall.
-      if (!result.burned) this.sound('fall');
+      // The fall's sound starts as the block drops: at once, or after it stands up in a hole (`World.fall`).
+      const fallSound = () => void (!result.burned && this.sound('fall'));
       if (result.burned && !result.dropped) await this.world.burn(result.state.block, result.burned);
-      else if (result.dropped) await this.world.dropTwin();
-      else await this.world.fall(level, result.state.block, result.broke);
+      else if (result.dropped) {
+        fallSound();
+        await this.world.dropTwin();
+      } else await this.world.fall(level, result.state.block, result.broke, fallSound);
       if (scene !== this.scene) return;
       // Keys pressed while the block fell were queued as moves (the status was busy): drop them, or the
       // next real move would be followed by a ghost of the last one (the user's report, 2026-11-25).
@@ -698,6 +701,8 @@ class Game {
 
   /** Show one move: the roll, whatever carries the block after it, and the switches it presses. */
   private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait = true): Promise<void> {
+    // A move that ends in a fall plays into it: the roll or slide that goes off keeps its speed.
+    this.world.prepareFall(result.outcome === 'fall' && !result.burned && !result.dropped ? this.level : null, result.state);
     await this.showStep(from, result, dir, scene, wait);
     if (scene === this.scene) this.shown = result.state;
   }

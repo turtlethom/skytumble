@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ashMoves, blockCells, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { ashMoves, blockCells, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
@@ -24,6 +24,7 @@ import { makeToySamples, plasticEnvironment } from './toys';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
+import { HOLE_TIP_S } from '../audio/shared';
 
 const COLORS = {
   hole: 0x1d1a2b,
@@ -177,6 +178,27 @@ const SLIDE_FADE_FROM = 0.45;
 const SLIDE_FADE_TAIL_S = 0.12;
 /** Conveyor chevrons travel one tile length per this many ms. */
 const BELT_MS = 1100;
+/**
+ * Falls (`World.fall`): gravity (tiles per second squared); how fast a block half on starts tipping over the edge,
+ * how fast it tips faster, how far it turns before letting go (radians), and how much of its spin it keeps as it
+ * slides off the corner; how much further a roll off turns over its edge before letting go; how fast a block slid or
+ * pushed off noses down; the wobble of a block whose floor went from under it; how long it falls free before it's
+ * gone; and how far under the floor a tile's slab and earth reach, which a falling block never passes through.
+ */
+const FALL_GRAVITY = 36;
+const FALL_TIP_SPIN = 1.5;
+const FALL_TIP_ACCEL = 30;
+const FALL_TIP_SWEEP = 1.35;
+const FALL_TIP_DAMP = 0.45;
+const FALL_ROLL_SWEEP = 0.5;
+/** Rolled off, it spins on at this share of the roll's speed: the whole roll's speed was a turn and a half on the way down. */
+const FALL_ROLL_DAMP = 0.4;
+/** Half over a hole: how long it takes to stand up in it, eased in and out (ms). */
+const FALL_HOLE_MS = HOLE_TIP_S * 1000;
+const FALL_NOSE_ACCEL = 9;
+const FALL_WOBBLE = 0.8;
+const FALL_FREE_MS = 800;
+const FALL_BOARD_DEPTH = 1.6;
 /** Launch-pad flights: a base time plus a little per tile, and how high the arc rises. */
 const FLY_MS_BASE = 260;
 const FLY_MS_PER_TILE = 55;
@@ -525,6 +547,14 @@ export class World {
   sound: (id: SoundId) => StopSound = () => () => {};
   /** The launch pad's air while the block flies. */
   private flightSound: StopSound = () => {};
+  /**
+   * A move that ends in a fall, set by `prepareFall` before it plays: where the block ends, which cells around it
+   * are solid, and whether it ends wholly over nothing (then its last roll, slide, push, ride or flight keeps its
+   * speed into the fall instead of easing to a stop).
+   */
+  private falling: { block: Block; solid: (x: number, y: number) => boolean; off: boolean } | null = null;
+  /** How the block was moving as the move hands over to its fall (in its floor's frame): velocity, spin, the edge it turned about. */
+  private momentum: { v: THREE.Vector3; w: THREE.Vector3; dir: Dir; pivot?: THREE.Vector3; nose?: boolean } | null = null;
 
   private center = new THREE.Vector3();
   private viewSize = 10;
@@ -3179,10 +3209,32 @@ export class World {
     const frame = this.frames[this.layer];
     frame.add(pivot);
     pivot.attach(this.block);
-    await this.tween(ROLL_MS, (t) => (pivot.rotation[axis] = angle * easeInOut(t)));
+    // Rolling off into nothing, it doesn't slow to land: it tips on over the edge at full speed (`fall`).
+    const over = this.intoFall(to);
+    const ease = over ? easeInOn : easeInOut;
+    await this.tween(ROLL_MS, (t) => (pivot.rotation[axis] = angle * ease(t)));
     frame.attach(this.block);
     frame.remove(pivot);
     this.placeBlock(to);
+    if (over) {
+      const { dx, dy } = DIR_DELTA[dir];
+      this.momentum = { v: new THREE.Vector3(), w: new THREE.Vector3(dy, 0, -dx).multiplyScalar(Math.PI / 2 / (ROLL_MS / 1000)), dir, pivot: pivot.position.clone() };
+    }
+  }
+
+  /** Before a move that ends in a fall plays: what it falls from, so its animations can carry on into the fall. */
+  prepareFall(level: Level | null, state: State): void {
+    this.momentum = null;
+    if (!level) return void (this.falling = null);
+    const view = layerView(level, state.layer ?? 0);
+    const solid = (x: number, y: number) => isSolid(view, x, y, state.bridges, state.hedges ?? 0);
+    this.falling = { block: state.block, solid, off: blockCells(state.block).every(([x, y]) => !solid(x, y)) };
+  }
+
+  /** Whether a motion ending at `to` is the one that goes off into nothing. */
+  private intoFall(to: Block): boolean {
+    const f = this.falling?.off ? this.falling.block : null;
+    return !!f && f.x === to.x && f.y === to.y && f.o === to.o && blockLength(f) === blockLength(to);
   }
 
   /**
@@ -3251,8 +3303,12 @@ export class World {
       const ms = SLIDE_MS_BASE + SLIDE_MS_PER_TILE * tiles;
       const stop = this.sound('iceSlide');
       let fading = false;
+      // Off the end of the ice into nothing, it's still going when it leaves.
+      const over = this.intoFall(m.to);
+      const ease = over ? easeOutSome : easeOut;
+      if (over) this.momentum = { v: end.clone().sub(start).multiplyScalar(EASE_OUT_SOME_END / (ms / 1000)), w: new THREE.Vector3(), dir: m.dir, nose: true };
       await this.tween(ms, (t) => {
-        this.block.position.lerpVectors(start, end, easeOut(t));
+        this.block.position.lerpVectors(start, end, ease(t));
         if (!fading && t >= SLIDE_FADE_FROM) {
           fading = true;
           stop(((1 - t) * ms) / 1000 + SLIDE_FADE_TAIL_S);
@@ -3271,6 +3327,7 @@ export class World {
       this.foam.visible = true;
       // Turned round (+x upstream), the crest sits ahead of the block's front, like a bow wave.
       this.foam.rotation.y = -Math.atan2(dy, dx) + Math.PI;
+      if (this.intoFall(m.to)) this.momentum = { v: end.clone().sub(start).multiplyScalar(1000 / (RIDE_MS_PER_TILE * tiles)), w: new THREE.Vector3(), dir: m.dir, nose: true };
       await this.tween(RIDE_MS_PER_TILE * tiles, (t) => {
         const settle = Math.min(t * tiles, 1, (1 - t) * tiles * 2);
         this.block.position.lerpVectors(start, end, t);
@@ -3296,6 +3353,7 @@ export class World {
       const alongLength = (m.from.o === 'X' && dx !== 0) || (m.from.o === 'Y' && dy !== 0);
       const n = blockLength(m.from);
       const halfAlong = alongLength ? 0.49 * n : 0.49;
+      if (this.intoFall(m.to)) this.momentum = { v: end.clone().sub(start).multiplyScalar(0.6 / (PUSH_MS / 1000)), w: new THREE.Vector3(), dir: m.dir, nose: true };
       const toPivot = new THREE.Vector3(-dx * halfAlong, lying ? -0.49 : -0.49 * n, -dy * halfAlong);
       const base = this.block.quaternion.clone();
       const lean = new THREE.Quaternion();
@@ -3336,10 +3394,14 @@ export class World {
     const base = this.block.quaternion.clone();
     const turn = (a: number) => this.block.quaternion.copy(base).premultiply(tumble.setFromAxisAngle(axis, a));
     if (m.wall) return this.flyIntoWall(m, start, end, turn);
-    await this.tween(FLY_MS_BASE + FLY_MS_PER_TILE * tiles, (t) => {
+    const ms = FLY_MS_BASE + FLY_MS_PER_TILE * tiles;
+    // Landing on nothing, it carries on down its arc, still turning (`fall`).
+    const over = this.intoFall(m.to);
+    if (over) this.momentum = { v: end.clone().sub(start).setY(-4 * arc).multiplyScalar(1000 / ms), w: axis.clone().normalize().multiplyScalar(Math.PI / 2 / (ms / 1000)), dir: m.dir };
+    await this.tween(ms, (t) => {
       this.block.position.lerpVectors(start, end, t);
       this.block.position.y += arc * 4 * t * (1 - t);
-      turn((Math.PI / 2) * easeInOut(t));
+      turn((Math.PI / 2) * (over ? t : easeInOut(t)));
     });
     this.flightSound(FLIGHT_FADE_S);
     this.placeBlock(m.to);
@@ -3723,31 +3785,183 @@ export class World {
     for (const f of flames.children) ((f as THREE.Mesh).material as THREE.Material).dispose();
   }
 
-  async fall(level: Level, block: Block, broke?: { x: number; y: number }): Promise<void> {
+  /**
+   * The block going over, carrying on from how it got there (the user, 2026-12-19: a lying block rolling off
+   * tipped sideways, and one half on the board fell through it). Rolling off, it keeps turning over the same edge;
+   * half on, it tips over the edge between its halves, the half over nothing going down; sliding, pushed, riding
+   * or flung off, it keeps its speed out over the edge and noses down; with the floor gone from under it (a
+   * bridge in, a plank breaking), it drops with a slight wobble. Then it falls free under gravity, still turning,
+   * and never passes through the board: a corner that would is slid back out the way it was going.
+   */
+  /** `onDrop` runs as it starts to drop: at once, or once it has stood up in a hole (its fall sound waits for that). */
+  async fall(level: Level, block: Block, broke?: { x: number; y: number }, onDrop?: () => void): Promise<void> {
     const key = (x: number, y: number) => this.cellKey(this.layer, x, y, level.width, level.height);
     // A tile breaking moves as a whole: show the board's own pieces again, in case it was merged.
     if (broke) this.unbatchStill();
     if (broke) this.sound('plankBreak');
     const tile = broke ? this.tiles.get(key(broke.x, broke.y)) : undefined;
-    const start = this.block.position.clone();
-    const spinX = (Math.random() - 0.5) * 2;
-    const spinZ = (Math.random() - 0.5) * 2;
-    const rot = this.block.rotation.clone();
-    // Lean toward whichever half is over the void.
-    const unsupported = blockCells(block).filter(([x, y]) => !this.tiles.has(key(x, y)));
-    const lean = new THREE.Vector3();
-    for (const [x, y] of unsupported) lean.add(new THREE.Vector3(x - start.x, 0, y - start.z));
-
+    const f = this.falling;
+    const mo = this.momentum;
+    this.falling = null;
+    this.momentum = null;
+    const solid = f && !broke ? f.solid : () => false;
+    const p0 = this.block.position.clone();
+    const q0 = this.block.quaternion.clone();
     // A crash into a wall is already falling when this starts.
     const speed = this.fallSpeed;
     this.fallSpeed = 0;
-    await this.tween(900, (t) => {
-      const drop = 14 * t * t + speed * t;
-      this.block.position.set(start.x + lean.x * t * 1.2, start.y - drop, start.z + lean.z * t * 1.2);
-      this.block.rotation.set(rot.x + spinX * t * 2, rot.y, rot.z + spinZ * t * 2);
+
+    // Which way is off the board, the edge it turns about, and how it turns.
+    let out: THREE.Vector3 | null = null;
+    let pivot: THREE.Vector3 | null = null;
+    let axis = new THREE.Vector3(1, 0, 0);
+    let spin0 = 0;
+    let sweep = 0;
+    let tipAccel = 0;
+    let damp = 1;
+    const cells = blockCells(block);
+    const on = cells.map(([x, y]) => solid(x, y));
+    if (on.some(Boolean) && on.some((o) => !o) && cells.length > 1) {
+      // Half on: tip over the edge between a solid cell and one over nothing, toward the side with more over nothing.
+      const along = new THREE.Vector3(cells[1][0] - cells[0][0], 0, cells[1][1] - cells[0][1]);
+      let best = -1;
+      let side = 1;
+      let at = 0;
+      for (let i = 0; i + 1 < cells.length; i++) {
+        if (on[i] === on[i + 1]) continue;
+        const s = on[i] ? 1 : -1;
+        const beyond = (s > 0 ? on.slice(i + 1) : on.slice(0, i + 1)).filter((o) => !o).length;
+        if (beyond > best) [best, side, at] = [beyond, s, i];
+      }
+      pivot = new THREE.Vector3((cells[at][0] + cells[at + 1][0]) / 2, 0, (cells[at][1] + cells[at + 1][1]) / 2);
+      out = along.multiplyScalar(side);
+      axis = new THREE.Vector3(0, 1, 0).cross(out);
+      [spin0, sweep, tipAccel, damp] = [FALL_TIP_SPIN, FALL_TIP_SWEEP, FALL_TIP_ACCEL, FALL_TIP_DAMP];
+    } else if (mo?.pivot) {
+      // Rolled off: on over the same edge.
+      out = new THREE.Vector3(DIR_DELTA[mo.dir].dx, 0, DIR_DELTA[mo.dir].dy);
+      pivot = mo.pivot;
+      axis = mo.w.clone().normalize();
+      [spin0, sweep, tipAccel, damp] = [mo.w.length(), FALL_ROLL_SWEEP, FALL_TIP_ACCEL, FALL_ROLL_DAMP];
+    } else if (mo) out = new THREE.Vector3(DIR_DELTA[mo.dir].dx, 0, DIR_DELTA[mo.dir].dy);
+
+    // A hole: the board goes on past what it's over, the way it's going, so it can't carry on over the far side
+    // (the user, lab-01). Half on, it tips its loose end in, catches on the far rim, stands up and drops through;
+    // otherwise it drops straight down.
+    const inBlock = (x: number, y: number) => cells.some(([a, b]) => a === x && b === y);
+    const beside = (x: number, y: number, dx: number, dy: number) => !inBlock(x + dx, y + dy) && solid(x + dx, y + dy);
+    const dir = out;
+    const hole = !!dir && cells.some(([x, y], i) => !on[i] && beside(x, y, Math.round(dir.x), Math.round(dir.z)));
+    if (hole && !(pivot && on.some(Boolean))) [out, pivot] = [null, null];
+    const walled = cells.some(([x, y], i) => !on[i] && DIRS.some((d) => beside(x, y, DIR_DELTA[d].dx, DIR_DELTA[d].dy)));
+
+    // Its box, for keeping it out of the board.
+    const half = new THREE.Vector3(0.49 * this.block.scale.x, 0.98 * this.block.scale.y, 0.49 * this.block.scale.z);
+    const corner = new THREE.Vector3();
+    let pushed = 0;
+    const keepOut = (p: THREE.Vector3, q: THREE.Quaternion) => {
+      if (!out) return;
+      let lift = 0;
+      for (let c = 0; c < 8; c++) {
+        corner.set(c & 1 ? half.x : -half.x, c & 2 ? half.y : -half.y, c & 4 ? half.z : -half.z).applyQuaternion(q).add(p);
+        // Only a corner below the floor's top: the ones resting on it, or lifting off it, are fine.
+        if (corner.y > -0.01 || corner.y < -FALL_BOARD_DEPTH) continue;
+        const cx = Math.round(corner.x);
+        const cz = Math.round(corner.z);
+        if (!solid(cx, cz)) continue;
+        // Tipping into a hole, a corner that reaches the far side rests on its rim.
+        if (hole) {
+          lift = Math.max(lift, -corner.y);
+          continue;
+        }
+        // Out of that cell the way it's going.
+        const need = (cx * out.x + cz * out.z + 0.5) - (corner.x * out.x + corner.z * out.z) + 0.01;
+        pushed = Math.max(pushed, need);
+      }
+      p.addScaledVector(out, pushed);
+      p.y += lift;
+    };
+
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const turn = new THREE.Quaternion();
+    let pr = p0.clone();
+    let qr = q0.clone();
+    let v = hole ? new THREE.Vector3(0, Math.min(mo?.v.y ?? 0, 0) - speed, 0) : mo && !pivot ? mo.v.clone() : new THREE.Vector3(0, -speed, 0);
+    let w = mo && !pivot && !hole ? mo.w.clone() : new THREE.Vector3();
+    if (pivot && hole) {
+      // Into a hole: it stands up over it, its loose end dipping in and its far side coming to rest on the
+      // hole's rim, then slips down through. Eased in and out, and lifted onto the rim smoothly: the rim lifts
+      // it most just before it's upright (and not at all once it is, which made it drop a tile in one frame,
+      // the user's flicker), so it rises to that and stays there until it slips down.
+      const P = pivot;
+      const pose = (u: number) => {
+        turn.setFromAxisAngle(axis, (u * Math.PI) / 2);
+        p.copy(p0).sub(P).applyQuaternion(turn).add(P);
+        q.copy(q0).premultiply(turn);
+        const y = p.y;
+        keepOut(p, q);
+        return y;
+      };
+      let stand = 0;
+      for (let i = 1; i <= 90; i++) stand = Math.max(stand, -pose(i / 90) + p.y);
+      this.sound('tipIn');
+      await this.tween(FALL_HOLE_MS, (t) => {
+        const u = (1 - Math.cos(Math.PI * t)) / 2;
+        const y = pose(u);
+        const k = Math.min(Math.max((u - 0.4) / 0.6, 0), 1);
+        p.y = Math.max(p.y, y + stand * k * k * (3 - 2 * k));
+        this.block.position.copy(p);
+        this.block.quaternion.copy(q);
+      });
+      pr = this.block.position.clone();
+      qr = this.block.quaternion.clone();
+      v.set(0, 0, 0);
+      w.set(0, 0, 0);
+      onDrop?.();
+    } else if (pivot) {
+      onDrop?.();
+      // Turning over the edge, faster as it goes, until it's past where it can hold on.
+      const t1 = (-spin0 + Math.sqrt(spin0 * spin0 + 2 * tipAccel * sweep)) / tipAccel;
+      const P = pivot;
+      await this.tween(t1 * 1000, (t) => {
+        const s = t * t1;
+        const θ = spin0 * s + 0.5 * tipAccel * s * s;
+        turn.setFromAxisAngle(axis, θ);
+        p.copy(p0).sub(P).applyQuaternion(turn).add(P);
+        q.copy(q0).premultiply(turn);
+        keepOut(p, q);
+        this.block.position.copy(p);
+        this.block.quaternion.copy(q);
+      });
+      turn.setFromAxisAngle(axis, sweep);
+      pr = p0.clone().sub(P).applyQuaternion(turn).add(P);
+      qr = q0.clone().premultiply(turn);
+      const rate = spin0 + tipAccel * t1;
+      v = axis.clone().multiplyScalar(rate).cross(pr.clone().sub(P));
+      w = axis.clone().multiplyScalar(rate * damp);
+    } else onDrop?.();
+    // Slid, pushed or carried off, its front goes over first: it noses down as it falls.
+    const nose = mo?.nose && out && !hole ? new THREE.Vector3(0, 1, 0).cross(out) : null;
+    // With nothing to carry on from, a slight wobble as it drops, if no board beside it would catch it.
+    const wobble = !mo && !pivot && !walled && !hole ? new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize().multiplyScalar(FALL_WOBBLE) : null;
+    if (wobble) w.copy(wobble);
+    const spin = w.length();
+    const spinAxis = spin > 0 ? w.clone().normalize() : new THREE.Vector3(1, 0, 0);
+    const noseTurn = new THREE.Quaternion();
+    await this.tween(FALL_FREE_MS, (t) => {
+      const s = (t * FALL_FREE_MS) / 1000;
+      p.copy(pr).addScaledVector(v, s);
+      p.y -= 0.5 * FALL_GRAVITY * s * s;
+      q.copy(qr).premultiply(turn.setFromAxisAngle(spinAxis, spin * s));
+      if (nose) q.premultiply(noseTurn.setFromAxisAngle(nose, 0.5 * FALL_NOSE_ACCEL * s * s));
+      if (!hole) keepOut(p, q);
+      this.block.position.copy(p);
+      this.block.quaternion.copy(q);
       if (tile) {
+        const drop = p0.y - p.y;
         tile.obj.position.y = tile.baseY - drop * 0.9;
-        tile.obj.rotation.x = spinX * t;
+        tile.obj.rotation.x = spinAxis.x * spin * s * 0.5;
       }
     });
     this.block.visible = false;
@@ -6631,6 +6845,11 @@ const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 
 const easeIn = (t: number) => t * t;
 const easeOutBack = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 const easeOut = (t: number) => 1 - (1 - t) ** 2;
+/** Eases in and ends at full speed (slope 1), for a roll that tips on over the edge into a fall. */
+const easeInOn = (t: number) => t * t * (2 - t);
+/** Slows, but ends still moving at half its average speed, for a slide that goes off the end into nothing. */
+const easeOutSome = (t: number) => t * (1.5 - 0.5 * t);
+const EASE_OUT_SOME_END = 0.5;
 /** Where `easeOutBounce` first reaches the ground. */
 const BOUNCE_HIT = 1 / 2.75;
 

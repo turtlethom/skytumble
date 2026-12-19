@@ -36,6 +36,9 @@ export const DROP_PARTS = [
   'Under the first landing a low thud (a sine falling 80 to 52 Hz, with a puff of low noise): it fell from high up. Added 2026-12-19 ("a drop in sound for the block for as soon as the stage starts").',
 ];
 
+/** How long the block takes to stand up in a hole before it drops (world.ts's hole fall times itself by this). */
+export const HOLE_TIP_S = 0.3;
+
 export const SHARED: SoundDef[] = [
   {
     id: 'roll',
@@ -100,6 +103,27 @@ export const SHARED: SoundDef[] = [
       tone(k, { freq: vary(k.rand, 105, 0.03), glideTo: 70, t, decay: 0.12, gain: 0.55 }, r);
       bar(k, { freq: vary(k.rand, 240, 0.03), t, gain: 0.3, decay: 0.08, ratios: WOOD }, r);
       noise(k, { t, decay: 0.04, gain: 0.18, filter: 'lowpass', freq: 600 }, r);
+    },
+  },
+  {
+    id: 'tipIn',
+    name: 'Tipping into a hole',
+    group: 'The block',
+    seconds: 0.9,
+    variants: 3,
+    parts: [
+      'Half over a hole, the block stands up in it before it drops (`HOLE_TIP_S`, 0.3 s, which world.ts times its hole fall by); this plays over that, and the fall waits until it slips in. In time with the picture: its loose end dips in, and halfway its far side catches on the hole\'s far rim, a light wooden knock.',
+      'Then it levers itself upright against the rim: a low strain, a soft sine rising 95 to 140 Hz under smooth low noise (lowpassed near 300 Hz, opening a little), swelling and easing off. Smooth, not gritty: no scrape of grains.',
+      'As the stand-up ends it comes to rest standing on the rim, a smaller, higher knock, like the standing landing, softer. Added 2026-12-19 ("add a sound effect that plays when its transitioning, then the fall animation").',
+    ],
+    recipe: (k) => {
+      const r = room(k, { seconds: 0.25, mix: 0.18, tone: 2500 });
+      // The rim catches it halfway through the stand-up (its sine ease passes 45° at the middle).
+      const [catchAt, upAt, lever] = [HOLE_TIP_S * 0.48, HOLE_TIP_S * 0.98, HOLE_TIP_S * 0.46];
+      knock(k, { body: 130, wood: 380, click: 2000, weight: 0.55, t: catchAt, woodGain: 0.26, clickGain: 0.12 }, r);
+      tone(k, { freq: vary(k.rand, 95, 0.04), glideTo: 140, glideTime: lever, t: catchAt + 0.02, attack: lever * 0.3, decay: lever * 0.75, gain: 0.16 }, r);
+      noise(k, { t: catchAt + 0.02, attack: lever * 0.38, decay: lever * 0.7, gain: 0.1, filter: 'lowpass', freq: 300, sweepTo: 460 }, r);
+      knock(k, { body: 175, wood: 480, click: 2600, weight: 0.4, t: upAt, woodGain: 0.22, clickGain: 0.1 }, r);
     },
   },
   {
