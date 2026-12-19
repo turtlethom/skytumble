@@ -46,7 +46,7 @@ function findChrome() {
 const port = 9333;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skytumble-play-'));
 const chrome = spawn(findChrome(), [
-  '--headless=new', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  '--headless=new', '--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank',
 ], { stdio: 'ignore' });
 // Never leave Chrome behind: a headless Chrome orphaned by a crash kept its GPU process at nine cores

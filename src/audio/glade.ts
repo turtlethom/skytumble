@@ -2,8 +2,7 @@
 // glade around the board. The mechanics' sounds are every world's default until a world re-voices them.
 
 import { knock } from './shared';
-import { METAL, STONE, WOOD, bar, filtered, gainTo, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
-
+import { STONE, WOOD, bar, far, filtered, gainTo, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
 
 /** A slow (or fast) wave moving a setting up and down by `depth` around where it is: a wobble in loudness. */
 function wobble(c: BaseAudioContext, wave: AudioNode, param: AudioParam, depth: number): void {
@@ -11,6 +10,44 @@ function wobble(c: BaseAudioContext, wave: AudioNode, param: AudioParam, depth: 
   g.gain.value = depth;
   wave.connect(g).connect(param);
 }
+
+/** A grinding stone: low noise roughened by a fast irregular flutter, its band swept up or down. */
+function grind(k: Kit, o: { t?: number; from: number; to: number; seconds: number; gain: number }, out: AudioNode): void {
+  const t = o.t ?? 0;
+  const rough = k.ctx.createGain();
+  rough.gain.value = 0.6;
+  for (const rate of [vary(k.rand, 23, 0.2), vary(k.rand, 37, 0.2)]) {
+    const lfo = k.ctx.createOscillator();
+    lfo.type = 'sawtooth';
+    lfo.frequency.value = rate;
+    wobble(k.ctx, lfo, rough.gain, 0.25);
+    lfo.start(t);
+    lfo.stop(t + o.seconds + 0.1);
+  }
+  rough.connect(out);
+  noise(k, { t, attack: 0.03, decay: o.seconds, gain: o.gain, filter: 'bandpass', freq: o.from, sweepTo: o.to, q: 1.6 }, rough);
+}
+
+/**
+ * A stone wall moving: the bump's dry stone tock (the user, 2026-12-19: "the bump against an up wall sounds like
+ * the stone sound i am looking for") as the slab breaks loose, the stone grind sweeping with it, and a solid
+ * tock over a heavy thud as it stops, so it sounds like a structure, not a sigh. Rising, the grind climbs and
+ * it locks high and sharp; sinking, it falls and seats low and dull.
+ */
+function stoneWall(k: Kit, o: { up: boolean }): void {
+  const r = room(k, { seconds: 0.35, mix: 0.2, tone: 2200 });
+  const end = 0.17;
+  // Breaking loose.
+  bar(k, { freq: vary(k.rand, o.up ? 560 : 520, 0.04), gain: 0.18, decay: 0.035, ratios: STONE, gains: [1, 0.5, 0.3] }, r);
+  tone(k, { freq: vary(k.rand, 90, 0.04), glideTo: 70, decay: 0.06, gain: 0.25 }, r);
+  grind(k, { from: o.up ? 250 : 700, to: o.up ? 700 : 220, seconds: end, gain: o.up ? 2.6 : 2.2 }, r);
+  // Stopping: the bump's tock, over the weight of the wall.
+  bar(k, { freq: vary(k.rand, o.up ? 700 : 430, 0.04), t: end, gain: 0.32, decay: o.up ? 0.04 : 0.05, ratios: STONE, gains: [1, 0.5, 0.3] }, r);
+  noise(k, { t: end, decay: 0.008, gain: o.up ? 0.16 : 0.1, filter: 'bandpass', freq: o.up ? 3200 : 2200, q: 1.5 }, r);
+  tone(k, { freq: vary(k.rand, o.up ? 95 : 70, 0.03), glideTo: o.up ? 70 : 48, t: end, decay: 0.12, gain: 0.55 }, r);
+  noise(k, { t: end, decay: 0.05, gain: 0.2, filter: 'lowpass', freq: 600 }, r);
+}
+
 
 /**
  * Leaves: a bush rustles in *flaps*, not grains. Each leaf swishes for 10 to 25 ms as it brushes past another,
@@ -66,29 +103,6 @@ function rustle(k: Kit, o: { t?: number; freq: number; attack: number; decay: nu
   src.start(t);
 }
 
-/** A far-off sound: muffled (the air takes the highs), quiet, and mostly echo. */
-function far(k: Kit, o: { tone: number; seconds?: number; mix?: number }): AudioNode {
-  const r = room(k, { seconds: o.seconds ?? 1.2, mix: o.mix ?? 0.55, tone: o.tone });
-  return filtered(k, 'lowpass', o.tone, gainTo(k.ctx, r, 0.6));
-}
-
-/** A grinding stone: low noise roughened by a fast irregular flutter, its band swept up or down. */
-function grind(k: Kit, o: { t?: number; from: number; to: number; seconds: number; gain: number }, out: AudioNode): void {
-  const t = o.t ?? 0;
-  const rough = k.ctx.createGain();
-  rough.gain.value = 0.6;
-  for (const rate of [vary(k.rand, 23, 0.2), vary(k.rand, 37, 0.2)]) {
-    const lfo = k.ctx.createOscillator();
-    lfo.type = 'sawtooth';
-    lfo.frequency.value = rate;
-    wobble(k.ctx, lfo, rough.gain, 0.25);
-    lfo.start(t);
-    lfo.stop(t + o.seconds + 0.1);
-  }
-  rough.connect(out);
-  noise(k, { t, attack: 0.03, decay: o.seconds, gain: o.gain, filter: 'bandpass', freq: o.from, sweepTo: o.to, q: 1.6 }, rough);
-}
-
 // ---- The block on moss ------------------------------------------------------------------------------
 
 export const GLADE_BLOCK: SoundDef[] = [
@@ -100,12 +114,11 @@ export const GLADE_BLOCK: SoundDef[] = [
     variants: 6,
     parts: [
       'The shared knock, softened: the same low body, but the wooden knock is quieter and the contact click is lower (1.1 kHz) and much quieter, then all of it through a lowpass at 2.8 kHz. Moss gives a little, so there is no hard edge to the contact.',
-      'Under it, a short, quiet rustle of grass: a few flaps of grass in a high band (5 kHz) over 70 ms, blades brushing. That is the "something living" under the block.',
+      'No grass rustle under it any more: a high, gritty layer on every move sounded like sand and grated (the user, 2026-12-18). The moss is in the softness alone.',
     ],
     recipe: (k) => {
       const r = room(k, { seconds: 0.25, mix: 0.14, tone: 2000 });
       knock(k, { body: 115, wood: 300, click: 1100, weight: 1, woodGain: 0.22, clickGain: 0.08 }, filtered(k, 'lowpass', 2800, r));
-      rustle(k, { t: 0.004, freq: vary(k.rand, 5000, 0.1), attack: 0.004, decay: 0.07, gain: 0.07 }, r);
     },
   },
   {
@@ -114,11 +127,10 @@ export const GLADE_BLOCK: SoundDef[] = [
     group: 'First Glade: the block',
     seconds: 0.4,
     variants: 6,
-    parts: ['As the lying landing, smaller and higher, as in the shared set, with a smaller rustle: only one end touches the moss.'],
+    parts: ['As the lying landing, smaller and higher, as in the shared set.'],
     recipe: (k) => {
       const r = room(k, { seconds: 0.25, mix: 0.14, tone: 2000 });
       knock(k, { body: 160, wood: 430, click: 1400, weight: 0.7, woodGain: 0.2, clickGain: 0.07 }, filtered(k, 'lowpass', 3000, r));
-      rustle(k, { t: 0.004, freq: vary(k.rand, 5500, 0.1), attack: 0.003, decay: 0.05, gain: 0.045 }, r);
     },
   },
   {
@@ -186,30 +198,26 @@ export const MECHANICS: SoundDef[] = [
     id: 'wallUp',
     name: 'Wall rising',
     group: 'Mechanics (First Glade\'s, every world\'s default)',
-    seconds: 0.45,
+    seconds: 0.6,
     variants: 3,
     parts: [
-      'A stone grind: low noise in a band, roughened by a fast uneven flutter (two sawtooth wobbles at about 23 and 37 a second on its volume), which is what makes noise sound like stone dragging on stone.',
-      'Rising: the band sweeps up, 250 Hz to 700 Hz, as the wall comes up, so you hear which way it moved; then a soft thunk as it stops.',
+      'A stone slab breaking loose: a dry stone tock (stone\'s ratios, about 560 Hz, dying in 35 ms) over a short 90 Hz thud.',
+      'The stone grind as it comes up: low noise in a band roughened by a fast uneven flutter (two sawtooth wobbles, about 23 and 37 a second), sweeping up 250 to 700 Hz over the 170 ms the wall moves.',
+      'Then it locks at the top: the stone bump\'s tock (700 Hz, the user: "the bump against an up wall sounds like the stone sound i am looking for") with its bright click, over a heavy 95 Hz thud and low noise, so it lands like a solid structure. Rebuilt 2026-12-19 from the grind alone, which was "too mute or not distinct enough".',
     ],
-    recipe: (k) => {
-      const r = room(k, { seconds: 0.3, mix: 0.18, tone: 1800 });
-      grind(k, { from: 250, to: 700, seconds: 0.2, gain: 3.2 }, r);
-      tone(k, { freq: 95, glideTo: 75, t: 0.17, decay: 0.07, gain: 0.35 }, r);
-    },
+    recipe: (k) => stoneWall(k, { up: true }),
   },
   {
     id: 'wallDown',
     name: 'Wall sinking',
     group: 'Mechanics (First Glade\'s, every world\'s default)',
-    seconds: 0.45,
+    seconds: 0.6,
     variants: 3,
-    parts: ['The same grind, sweeping down (700 Hz to 220 Hz) as the wall sinks, and a lower thunk as it settles into the ground.'],
-    recipe: (k) => {
-      const r = room(k, { seconds: 0.3, mix: 0.18, tone: 1800 });
-      grind(k, { from: 700, to: 220, seconds: 0.2, gain: 1.9 }, r);
-      tone(k, { freq: 75, glideTo: 55, t: 0.17, decay: 0.08, gain: 0.35 }, r);
-    },
+    parts: [
+      'The same slab breaking loose, then the grind sweeping down, 700 to 220 Hz, as it sinks.',
+      'It seats in the ground lower and duller than it locks going up: the tock at 430 Hz, a softer click, over a deeper 70 Hz thud, so up and down tell apart.',
+    ],
+    recipe: (k) => stoneWall(k, { up: false }),
   },
   {
     id: 'bridgeOut',
@@ -239,21 +247,32 @@ export const MECHANICS: SoundDef[] = [
     id: 'bridgeStep',
     name: 'Onto a bridge',
     group: 'Mechanics (First Glade\'s, every world\'s default)',
-    seconds: 0.5,
+    seconds: 1.8,
     variants: 3,
     parts: [
-      'A drawbridge takes the weight on its chains: a hollow wooden deck thump (a wood bar at 150 Hz, ringing longer than a roll\'s knock, over a low 75 Hz thud), and 20 ms later an iron clank as the hinge takes up the slack (a short metal bar at 620 Hz).',
-      'Then the chains settle: six small iron clinks between 2.6 and 4 kHz, quickly at first and further apart, each softer than the last. The clinks are what make it a machine and not just a plank.',
+      'A heavy deck panel over nothing, like a raised lab floor: a solid, low thump (a 85 Hz body, a dull wooden knock at 210 Hz and a short burst of noise kept under 300 Hz), with no click and nothing metal in it. Metal bars ring like small bells, which is what made the first version sound chimey.',
+      'The sound going down into the pit: an echo that repeats every 0.13 s, each repeat darker and a third as loud again as the last (a lowpass inside the echo loop takes a little more of the top every time round), and a dark room after it. Turned down a touch after the first version ("a little bit too overwhelming").',
+      'Under it, a low boom sinking from 60 Hz to 38 Hz over a second, the depth itself answering. Sturdy on top, hollow below.',
     ],
     recipe: (k) => {
-      const r = room(k, { seconds: 0.3, mix: 0.17, tone: 3000 });
-      bar(k, { freq: vary(k.rand, 150, 0.04), gain: 0.32, decay: 0.12, ratios: WOOD, gains: [1, 0.4, 0.15] }, r);
-      tone(k, { freq: 75, glideTo: 60, decay: 0.1, gain: 0.3 }, r);
-      bar(k, { freq: vary(k.rand, 620, 0.04), t: 0.02, gain: 0.14, decay: 0.05, ratios: METAL, gains: [1, 0.5, 0.25] }, r);
-      for (let i = 0, t = 0.04; i < 6; i++) {
-        bar(k, { freq: vary(k.rand, 3200, 0.12), t, gain: 0.07 * Math.pow(0.78, i), decay: 0.03, ratios: METAL, gains: [1, 0.4, 0.2] }, r);
-        t += vary(k.rand, 0.025 + i * 0.012, 0.3);
-      }
+      const c = k.ctx;
+      const out = room(k, { seconds: 1.4, mix: 0.25, tone: 700 });
+      const hit = c.createGain();
+      hit.gain.value = 0.65;
+      hit.connect(out);
+      // Each echo darker and quieter, as if further down.
+      const delay = c.createDelay(1);
+      delay.delayTime.value = vary(k.rand, 0.13, 0.08);
+      const dark = c.createBiquadFilter();
+      dark.type = 'lowpass';
+      dark.frequency.value = 650;
+      const back = c.createGain();
+      back.gain.value = 0.35;
+      hit.connect(delay).connect(dark).connect(back).connect(delay);
+      dark.connect(gainTo(c, out, 0.55));
+      knock(k, { body: 85, wood: vary(k.rand, 210, 0.05), click: 900, weight: 1.3, woodGain: 0.28, clickGain: 0 }, filtered(k, 'lowpass', 1600, hit));
+      noise(k, { attack: 0.003, decay: 0.06, gain: 0.3, filter: 'lowpass', freq: 300 }, hit);
+      tone(k, { freq: 60, glideTo: 38, t: 0.02, attack: 0.03, decay: 1.0, gain: 0.16 }, out);
     },
   },
   {
@@ -381,14 +400,51 @@ export const MECHANICS: SoundDef[] = [
 
 // ---- The glade around the board -------------------------------------------------------------------
 
+/**
+ * First Glade's bed: crickets in the grass, all the time, far off and soft. Each cricket chirps on its own pitch
+ * and rhythm and now and then rests, so the chorus never locks into one beat.
+ */
+export const GLADE_BED: SoundDef = {
+  id: 'crickets',
+  name: 'Crickets in the grass (the bed)',
+  group: 'First Glade: world sounds',
+  seconds: 18,
+  loop: 16,
+  parts: [
+    'A cricket chirps by rubbing its wings: a pure tone around 4.5 kHz switched on and off quickly. Each chirp here is three or four pulses 15 ms long, 38 ms apart, and a cricket repeats it every 1.1 to 1.6 s at its own pace.',
+    'Three crickets, sung in spells: each sings for 3 to 6 s and then rests 2 to 5 s, and through a spell it swells and fades, as if heard nearer and then further (the user, 2026-12-18: still "a bit overwhelming", so fewer and further apart, with movement). Mostly one or two at a time, never one shared beat.',
+    'The bed loops every 16 s with no seam (spells run on across the loop point, and the echo past the end is folded back onto the start), always under the other sounds: the one you\'d know First Glade by with your eyes shut.',
+  ],
+  recipe: (k) => {
+    const loop = 16;
+    for (let i = 0; i < 3; i++) {
+      const out = i < 2 ? far(k, { tone: 9000, mix: 0.45, seconds: 1 }) : far(k, { tone: 6000, mix: 0.6, seconds: 1.4 });
+      const pitch = 4200 + i * 300 + k.rand() * 150;
+      const period = 1.1 + k.rand() * 0.5;
+      const pulses = 3 + Math.floor(k.rand() * 2);
+      const level = i < 2 ? 0.1 : 0.07;
+      // Spells round the loop; a time past its end wraps to the start, so a spell crosses the seam whole.
+      for (let at = k.rand() * 4; at < loop; ) {
+        const spell = 3 + k.rand() * 3;
+        for (let u = k.rand() * 0.3; u < spell; u += period * (0.95 + k.rand() * 0.1)) {
+          const g = level * (0.25 + 0.75 * Math.sin((u / spell) * Math.PI));
+          const t = (at + u) % loop;
+          for (let p = 0; p < pulses; p++) tone(k, { freq: vary(k.rand, pitch, 0.005), t: t + p * 0.038, attack: 0.003, decay: 0.012, gain: g * (p === 0 ? 0.7 : 1) }, out);
+        }
+        at += spell + 2 + k.rand() * 3;
+      }
+    }
+  },
+};
+
 export const GLADE_AMBIENCE: SoundDef[] = [
   {
     id: 'bird',
     name: 'A distant songbird',
     group: 'First Glade: world sounds',
     seconds: 1.6,
-    variants: 6,
-    weight: 3,
+    variants: 8,
+    weight: 4,
     parts: [
       'Birdsong is whistles that slide: each note here is a pure sine sweeping up or down a few hundred hertz in a tenth of a second, around 2.5 to 3.5 kHz. Two or three notes, gaps between them uneven.',
       'Every version picks its own notes, slides and gaps, so it is never the same phrase twice. No vibrato and no tweet-tweet repetition: that is the cartoon bird.',
@@ -404,6 +460,41 @@ export const GLADE_AMBIENCE: SoundDef[] = [
         const len = 0.07 + k.rand() * 0.08;
         tone(k, { freq: f, glideTo: f + slide, glideTime: len, t, attack: 0.012, decay: len, gain: 0.13 }, out);
         t += len + 0.06 + k.rand() * 0.12;
+      }
+    },
+  },
+  {
+    id: 'birdPass',
+    name: 'A bird flying past',
+    group: 'First Glade: world sounds',
+    seconds: 3.6,
+    variants: 4,
+    weight: 2,
+    parts: [
+      'A songbird singing as it flies by: five to seven of the distant songbird\'s sliding whistles over about 2.5 s.',
+      'The pass is a Doppler shift (the user, 2026-12-18: "so it sounds like birds are passing by"): every note is pitched up to 4% higher while it comes and down to 4% lower as it goes, the change quickest as it passes; it swells as it comes near and fades as it goes, and a lowpass opens from 2 kHz to 7 kHz at its nearest, since air takes the highs from far off.',
+    ],
+    recipe: (k) => {
+      const c = k.ctx;
+      const out = far(k, { tone: 8000, mix: 0.4 });
+      const air = c.createBiquadFilter();
+      air.type = 'lowpass';
+      const span = 2.4 + k.rand() * 0.6;
+      const mid = span * (0.4 + k.rand() * 0.2);
+      air.frequency.setValueAtTime(2000, 0);
+      air.frequency.exponentialRampToValueAtTime(7000, mid);
+      air.frequency.exponentialRampToValueAtTime(1800, span);
+      air.connect(out);
+      const notes = 5 + Math.floor(k.rand() * 3);
+      for (let i = 0, t = 0.05; i < notes && t < span; i++) {
+        // Approaching high, going away low: the shift turns fastest at the nearest point.
+        const shift = 1 - 0.04 * Math.tanh((t - mid) * 3);
+        const near = Math.exp(-(((t - mid) / (span * 0.3)) ** 2));
+        const f = (2400 + k.rand() * 1100) * shift;
+        const slide = (k.rand() < 0.5 ? -1 : 1) * (200 + k.rand() * 400) * shift;
+        const len = 0.07 + k.rand() * 0.08;
+        tone(k, { freq: f, glideTo: f + slide, glideTime: len, t, attack: 0.012, decay: len, gain: 0.17 * (0.15 + 0.85 * near) }, air);
+        t += len + 0.12 + k.rand() * 0.25;
       }
     },
   },

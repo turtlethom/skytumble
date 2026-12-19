@@ -21,7 +21,7 @@ import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
 import { loadProgress, resetProgress, saveProgress, starsFor } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
-import { prepareSounds, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId } from './audio/sfx';
+import { bedPlaying, mapSounds, pauseAmbience, prepareSounds, previewWorld, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId, type StopSound } from './audio/sfx';
 import { normalizePhrase, phraseHash } from './ui/phrase';
 import { WorldLock, clearFirst, worldLock } from './ui/unlock';
 import type { GenerateRequest, GenerateResponse } from './worker';
@@ -101,17 +101,29 @@ class Game {
   private world = new World($('stage'));
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   private progress = loadProgress();
-  private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, 'strip', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map', (c) => this.lockOf(c), (h) => this.clearFirstOf(h.id));
+  private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, 'strip', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map', (c) => this.lockOf(c), (h) => this.clearFirstOf(h.id), previewWorld);
   private labs = new SkyMap($('labs'), LABS, () => null, 'cards', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Labs');
   private mapPanel: Panel = {
-    show: () => this.map.show(this.progress, this.playingId(), this.backLabel()),
-    hide: () => this.map.hide(),
+    show: () => {
+      mapSounds(true);
+      this.map.show(this.progress, this.playingId(), this.backLabel());
+    },
+    hide: () => {
+      this.map.hide();
+      mapSounds(false);
+    },
     key: (e) => this.map.key(e),
     escape: () => this.map.escape(),
   };
   private labsPanel: Panel = {
-    show: () => this.labs.show(this.progress, this.playingId(), this.backLabel()),
-    hide: () => this.labs.hide(),
+    show: () => {
+      mapSounds(true);
+      this.labs.show(this.progress, this.playingId(), this.backLabel());
+    },
+    hide: () => {
+      this.labs.hide();
+      mapSounds(false);
+    },
     key: (e) => this.labs.key(e),
     escape: () => this.labs.escape(),
   };
@@ -252,6 +264,7 @@ class Game {
     (window as unknown as { skytumblePrograms: () => string[] }).skytumblePrograms = () => this.world.programs();
     (window as unknown as { skytumbleDraws: () => string[] }).skytumbleDraws = () => this.world.drawsBy();
     (window as unknown as { skytumbleSounds: () => string[] }).skytumbleSounds = soundsReady;
+    (window as unknown as { skytumbleBed: () => string | null }).skytumbleBed = bedPlaying;
     // The frame log names the game's own work between frames when it takes 2 ms or more (World.work).
     for (const name of ['renderDev', 'updatePreviews', 'refreshLights', 'renderChrome', 'updatePrompt', 'playMove', 'undo', 'restart'] as const) {
       const self = this as unknown as Record<string, (...a: unknown[]) => unknown>;
@@ -378,8 +391,16 @@ class Game {
     this.worker.postMessage(req);
   }
 
-  private sound(id: SoundId, delay = 0): () => void {
+  private sound(id: SoundId, delay = 0): StopSound {
     return this.audible ? sfx(id, delay) : () => {};
+  }
+
+  /** A landing's sound: the world's roll on its floor, a glass clink on ice (and both with one end on each). */
+  private land(at: Block, view: Level | null | undefined): void {
+    const cells = blockCells(at);
+    const onIce = view ? cells.filter(([x, y]) => tileAt(view, x, y) === Tile.Ice).length : 0;
+    if (onIce < cells.length) this.sound(at.o === 'S' ? 'stand' : 'roll');
+    if (onIce) this.sound('iceStep');
   }
 
   private async start(level: Level, par: number): Promise<void> {
@@ -740,9 +761,10 @@ class Game {
     await this.world.roll(from.block, result.rolled, dir);
     // The landing sounds as it happens: the roll's animation ends on it. Standing lands smaller and higher.
     if (result.outcome !== 'fall' || result.motions.length) {
-      this.sound(result.rolled.o === 'S' ? 'stand' : 'roll');
-      // Lying down on an old plank: it creaks, and holds (standing, it breaks: the fall's sound).
+      // Onto ice it clinks like glass; on the ice wholly, the clink is the landing.
       const view = this.level && layerView(this.level, from.layer ?? 0);
+      this.land(result.rolled, view);
+      // Lying down on an old plank: it creaks, and holds (standing, it breaks: the fall's sound).
       if (view && result.rolled.o !== 'S' && blockCells(result.rolled).some(([x, y]) => tileAt(view, x, y) === Tile.Fragile)) this.sound('plankCreak');
       // Onto a drawbridge (one that's out, or the block would fall): its chains take the weight.
       if (view && result.outcome !== 'fall' && blockCells(result.rolled).some(([x, y]) => isBridge(tileAt(view, x, y)))) this.sound('bridgeStep');
@@ -764,7 +786,7 @@ class Game {
       await this.world.move(motion);
       if (scene !== this.scene) return;
       // A flight lands like a roll (slides and rides get their sounds with each world's set).
-      if (motion.kind === 'fly') this.sound(motion.to.o === 'S' ? 'stand' : 'roll');
+      if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
       await holds(i + 1, motion.to);
     }
     if (scene !== this.scene) return;
@@ -1271,6 +1293,8 @@ class Game {
   /** The win and fall panels step aside while a menu is open over them. */
   private syncPanelsOpen(): void {
     document.body.classList.toggle('panel-open', this.panels.length > 0);
+    // Any menu over the level pauses its world's sounds (the sky map plays its own previews).
+    pauseAmbience(this.panels.length > 0);
   }
 
   /** Close the top screen and return to the one below, or to the level. */

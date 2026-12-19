@@ -121,6 +121,8 @@ export class SkyMap {
     private lockOf: (c: Chapter) => WorldLock | null = () => null,
     /** The level to clear before this one opens, or null if it's open. */
     private clearFirst: (h: HandmadeLevel) => HandmadeLevel | null = () => null,
+    /** The world whose island is under the pointer on the strip, or null (its sounds play while it's there). */
+    private onHover: (id: string | null) => void = () => {},
   ) {
     root.classList.add(overview);
     root.addEventListener('pointerdown', () => (this.dragged = false), { capture: true });
@@ -166,7 +168,23 @@ export class SkyMap {
         this.goTo(Number(island.dataset.island));
       }
     });
+    // An island under the pointer on the strip plays its world's sounds; the level grid stays quiet.
+    root.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch') return;
+      const island = (e.target as HTMLElement).closest<HTMLElement>('[data-island]');
+      const c = island && this.world === null && this.overview === 'strip' ? this.chapters[Number(island.dataset.island)] : undefined;
+      this.hover(c?.levels.length ? c.id : null);
+    });
+    root.addEventListener('pointerleave', () => this.hover(null));
     if (overview === 'strip') this.listenStrip();
+  }
+
+  private hovered: string | null = null;
+
+  private hover(id: string | null): void {
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.onHover(id);
   }
 
   show(progress: Progress, current: string | null, backLabel: string): void {
@@ -209,6 +227,7 @@ export class SkyMap {
   }
 
   hide(): void {
+    this.hover(null);
     this.root.classList.add('hidden');
     cancelAnimationFrame(this.frame);
     this.frame = 0;
@@ -324,6 +343,7 @@ export class SkyMap {
     const c = this.chapters[index];
     if (!c?.levels.length) return;
     if (this.lockOf(c)) return this.focusWorld(c.id);
+    this.hover(null);
     this.world = index;
     this.island = index;
     // The world's backdrop stays behind its levels, dimmed (style.css).

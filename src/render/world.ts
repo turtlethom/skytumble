@@ -23,7 +23,7 @@ import { ToyboxScenery } from './toybox';
 import { makeToySamples, plasticEnvironment } from './toys';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { SoundId } from '../audio/sfx';
+import type { SoundId, StopSound } from '../audio/sfx';
 
 const COLORS = {
   hole: 0x1d1a2b,
@@ -172,6 +172,9 @@ const FLARE_STEP_MS = 70;
 /** Ice slides start fast and glide to a stop: a base time plus a little per tile. */
 const SLIDE_MS_BASE = 90;
 const SLIDE_MS_PER_TILE = 75;
+/** A slide's glass tone starts fading this far through the slide (it eases out, so most of the way is covered) and ends this long after it stops. */
+const SLIDE_FADE_FROM = 0.45;
+const SLIDE_FADE_TAIL_S = 0.12;
 /** Conveyor chevrons travel one tile length per this many ms. */
 const BELT_MS = 1100;
 /** Launch-pad flights: a base time plus a little per tile, and how high the arc rises. */
@@ -517,7 +520,7 @@ export class World {
   /** Told when the scene falls asleep or wakes, so the page can pause its own animations. */
   onSleep?: (asleep: boolean) => void;
   /** Sounds a mechanic makes as its animation starts (the game decides whether they're heard: scenes are silent). */
-  sound: (id: SoundId) => void = () => {};
+  sound: (id: SoundId) => StopSound = () => () => {};
 
   private center = new THREE.Vector3();
   private viewSize = 10;
@@ -3232,14 +3235,26 @@ export class World {
   async move(m: Motion): Promise<void> {
     if (m.kind === 'fly') return this.fly(m);
     if (m.kind === 'flip') return this.flip(m);
-    if (m.kind === 'push') this.flareBelts(m.from, m.dir);
+    if (m.kind === 'push') {
+      this.flareBelts(m.from, m.dir);
+      this.sound('beltPush');
+    }
     const start = blockPosition(m.from);
     const end = blockPosition(m.to);
     const tiles = Math.abs(m.to.x - m.from.x) + Math.abs(m.to.y - m.from.y);
     if (m.kind === 'slide') {
-      await this.tween(SLIDE_MS_BASE + SLIDE_MS_PER_TILE * tiles, (t) =>
-        this.block.position.lerpVectors(start, end, easeOut(t)),
-      );
+      // The ice sings while the block slides, and fades out as it slows to a stop.
+      const ms = SLIDE_MS_BASE + SLIDE_MS_PER_TILE * tiles;
+      const stop = this.sound('iceSlide');
+      let fading = false;
+      await this.tween(ms, (t) => {
+        this.block.position.lerpVectors(start, end, easeOut(t));
+        if (!fading && t >= SLIDE_FADE_FROM) {
+          fading = true;
+          stop(((1 - t) * ms) / 1000 + SLIDE_FADE_TAIL_S);
+        }
+      });
+      if (!fading) stop(SLIDE_FADE_TAIL_S);
     } else if (m.kind === 'ride') {
       // Carried by the current: it bobs and rocks as it goes, as if floating, and settles at the end.
       const base = this.block.quaternion.clone();

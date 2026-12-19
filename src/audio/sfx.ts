@@ -5,7 +5,8 @@
 // The default set (the shared sounds and the mechanics) renders after the page loads; a world's own set when
 // the game first enters that world, and a world's sounds come first there, the defaults otherwise.
 
-import { GLADE_AMBIENCE, GLADE_BLOCK, MECHANICS } from './glade';
+import { FROST_AMBIENCE, FROST_BED, FROST_BLOCK, ICE_SOUNDS } from './frost';
+import { GLADE_AMBIENCE, GLADE_BED, GLADE_BLOCK, MECHANICS } from './glade';
 import { SHARED } from './shared';
 import { renderAll, type SoundDef } from './synth';
 
@@ -13,16 +14,24 @@ export type SoundId =
   | 'roll' | 'stand' | 'bump' | 'fall' | 'sink' | 'win' | 'perfect' | 'star1' | 'star2' | 'star3' | 'unlock' | 'undo' | 'restart'
   | 'menuMove' | 'menuSelect' | 'menuBack'
   | 'switch' | 'heavySwitch' | 'wallUp' | 'wallDown' | 'bridgeOut' | 'bridgeIn' | 'bridgeStep'
-  | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'plankCreak' | 'plankBreak';
+  | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'plankCreak' | 'plankBreak'
+  | 'iceStep' | 'iceSlide' | 'beltPush';
 
-/** Every world's sounds: the defaults, then each world's own, by chapter id. */
-export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef[] }> = {
-  default: { sounds: [...SHARED, ...MECHANICS], ambience: [] },
-  glade: { sounds: GLADE_BLOCK, ambience: GLADE_AMBIENCE },
+/**
+ * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds
+ * that come one at a time, `gap` seconds apart (at random in between); `bed` is the sound under everything,
+ * looping the whole time in that world, the one you'd know the world by with your eyes shut (the user, 2026-12-18).
+ */
+export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef[]; bed?: SoundDef; gap?: [number, number] }> = {
+  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS], ambience: [] },
+  glade: { sounds: GLADE_BLOCK, ambience: GLADE_AMBIENCE, bed: GLADE_BED, gap: [3, 6] },
+  frost: { sounds: FROST_BLOCK, ambience: FROST_AMBIENCE, bed: FROST_BED, gap: [6, 12] },
 };
 
-/** World sounds come one at a time, this many seconds apart (at random in between). */
+/** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */
 const AMBIENT_GAP_S: [number, number] = [10, 20];
+/** A bed fades in over this long on entering a world, and out over the second when leaving or going quiet. */
+const BED_FADE_S: [number, number] = [3, 1.5];
 
 let ctx: AudioContext | null = null;
 let effects: GainNode | null = null;
@@ -31,6 +40,7 @@ const volume = { effects: 0.8, ambience: 0.6 };
 /** Rendered clips by `set:id`. */
 const clips = new Map<string, AudioBuffer[]>();
 const last = new Map<string, number>();
+/** Clips queued or rendered, as `set:id`. */
 const queued = new Set<string>();
 const queue: { set: string; def: SoundDef }[] = [];
 let rendering = false;
@@ -38,6 +48,31 @@ let world: string | null = null;
 let quiet = false;
 let ambientTimer = 0;
 let lastAmbient = '';
+/**
+ * While the sky map is open, the world heard is the island under the pointer (its bed alone), or none:
+ * undefined when the map is closed and the level's world plays.
+ */
+let preview: string | null | undefined;
+/** A menu is open over the level (the pause menu, Settings, the main menu): the world is silent. */
+let paused = false;
+/** The world sound playing now, to cut when the game pauses. */
+let ambientPlaying: StopSound | null = null;
+/** Leaving the level (a menu, the main menu) cuts its sounds this quickly: at once, short of a click. */
+const CUT_S = 0.03;
+
+/**
+ * A menu opened or closed over the level. Open, the world's sounds stop at once, the one playing too (the user,
+ * 2026-12-18: "ambient sounds of that biome are killed once in the pause menu or exiting to the main menu").
+ */
+export function pauseAmbience(on: boolean): void {
+  if (on === paused) return;
+  paused = on;
+  scheduleAmbience();
+}
+/** A bed's fades on the map are quick, to follow the pointer. */
+const PREVIEW_FADE_S: [number, number] = [0.6, 0.5];
+/** The bed playing now, and whose. */
+let bed: { world: string; src: AudioBufferSourceNode; level: GainNode } | null = null;
 
 /** Volumes from Settings, 0 to 1. The ear hears loudness roughly in ratios, so the slider is squared: half way sounds about half as loud. */
 export function setVolumes(v: { effects: number; ambience: number }): void {
@@ -56,7 +91,8 @@ function wake(): void {
     ambience.connect(ctx.destination);
     setVolumes(volume);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  if (ctx.state === 'suspended') void ctx.resume().then(updateBed);
+  updateBed();
 }
 
 /** Start the audio context on the first key or click, and render the default set between frames. */
@@ -66,11 +102,23 @@ export function prepareSounds(): void {
   render('default');
 }
 
-/** Queue a set's clips to render, one at a time in idle moments; `first` puts them ahead of anything waiting. */
-function render(set: string, first = false): void {
-  if (queued.has(set) || !SOUND_SETS[set]) return;
-  queued.add(set);
-  const defs = [...SOUND_SETS[set].sounds, ...SOUND_SETS[set].ambience].map((def) => ({ set, def }));
+/**
+ * Queue a set's clips to render (or only `some` of them), one at a time in idle moments; `first` puts them
+ * ahead of anything waiting. A clip already queued isn't queued again.
+ */
+function render(set: string, first = false, some?: SoundDef[]): void {
+  if (!SOUND_SETS[set]) return;
+  const { sounds, ambience: around, bed: under } = SOUND_SETS[set];
+  // The bed first: it's what's heard all the time.
+  const wanted = some ?? [...(under ? [under] : []), ...sounds, ...around];
+  // Asked for first, a clip still waiting moves to the front (a hovered island's bed).
+  if (first) {
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].set === set && wanted.includes(queue[i].def)) queue.splice(i, 1);
+    for (const def of wanted) if (!clips.has(`${set}:${def.id}`)) queued.delete(`${set}:${def.id}`);
+  }
+  const defs = wanted.filter((def) => !queued.has(`${set}:${def.id}`)).map((def) => ({ set, def }));
+  for (const { def } of defs) queued.add(`${set}:${def.id}`);
+  if (!defs.length) return;
   if (first) queue.unshift(...defs);
   else queue.push(...defs);
   if (!rendering) {
@@ -87,6 +135,7 @@ function next(): void {
   }
   void renderAll(job.def).then((set) => {
     clips.set(`${job.set}:${job.def.id}`, set);
+    if (job.def === SOUND_SETS[job.set].bed) updateBed();
     idle(next);
   });
 }
@@ -115,11 +164,69 @@ export function quietAmbience(on: boolean): void {
   scheduleAmbience();
 }
 
+/**
+ * The sky map opened or closed. Open, the level's sounds stop (the user: "when i press esc and go to the map
+ * from within a level, i should not be hearing the sounds anymore") and every world's bed renders, for hovering.
+ */
+export function mapSounds(open: boolean): void {
+  preview = open ? null : undefined;
+  if (open) for (const [set, { bed: under }] of Object.entries(SOUND_SETS)) if (under) render(set, true, [under]);
+  scheduleAmbience();
+}
+
+/** The island under the pointer on the sky map: its world's bed plays (a world with none, or null: silence). */
+export function previewWorld(id: string | null): void {
+  if (preview === undefined) return;
+  const next = id && SOUND_SETS[id]?.bed ? id : null;
+  if (next === preview) return;
+  preview = next;
+  if (next) render(next, true, [SOUND_SETS[next].bed!]);
+  updateBed();
+}
+
 function scheduleAmbience(): void {
+  updateBed();
   window.clearTimeout(ambientTimer);
-  if (!world || quiet || document.hidden || !SOUND_SETS[world].ambience.length) return;
-  const [lo, hi] = AMBIENT_GAP_S;
+  if (preview !== undefined || paused || !world || quiet || document.hidden) {
+    ambientPlaying?.(CUT_S);
+    ambientPlaying = null;
+  }
+  if (preview !== undefined || paused || !world || quiet || document.hidden || !SOUND_SETS[world].ambience.length) return;
+  const [lo, hi] = SOUND_SETS[world].gap ?? AMBIENT_GAP_S;
   ambientTimer = window.setTimeout(playAmbient, (lo + Math.random() * (hi - lo)) * 1000);
+}
+
+/** Start the world's bed if it should be playing and isn't, or fade out one that shouldn't be. */
+function updateBed(): void {
+  const heard = preview !== undefined ? preview : paused ? null : world;
+  const def = heard ? SOUND_SETS[heard].bed : undefined;
+  const want = def && !quiet && !document.hidden && ctx?.state === 'running' && ambience ? heard : null;
+  if (bed && bed.world === want) return;
+  const [fadeIn, slowOut] = preview !== undefined ? PREVIEW_FADE_S : BED_FADE_S;
+  // Leaving for a menu, or the main menu, cuts the bed at once; only a change of world fades it.
+  const fadeOut = want === null && preview === undefined ? CUT_S : slowOut;
+  if (bed && ctx) {
+    const { src, level } = bed;
+    const now = ctx.currentTime;
+    level.gain.cancelScheduledValues(now);
+    level.gain.setValueAtTime(level.gain.value, now);
+    level.gain.linearRampToValueAtTime(0, now + fadeOut);
+    src.stop(now + fadeOut + 0.05);
+    bed = null;
+  }
+  const clip = want && def ? clips.get(`${want}:${def.id}`)?.[0] : undefined;
+  if (!want || !clip || !ctx || !ambience) return;
+  const src = ctx.createBufferSource();
+  src.buffer = clip;
+  src.loop = true;
+  const level = ctx.createGain();
+  const now = ctx.currentTime;
+  level.gain.setValueAtTime(0, now);
+  level.gain.linearRampToValueAtTime(1, now + fadeIn);
+  src.connect(level).connect(ambience);
+  // Somewhere in the loop at random, so it never starts the same way.
+  src.start(now, Math.random() * clip.duration);
+  bed = { world: want, src, level };
 }
 
 /** One world sound, picked by weight and never the same twice running. */
@@ -130,7 +237,7 @@ function playAmbient(): void {
   const def = defs.find((d) => (pick -= d.weight ?? 1) < 0);
   if (def && ambience && volume.ambience > 0) {
     lastAmbient = def.id;
-    start(`${world}:${def.id}`, ambience, 0);
+    ambientPlaying = start(`${world}:${def.id}`, ambience, 0);
   }
   scheduleAmbience();
 }
@@ -140,13 +247,16 @@ function playAmbient(): void {
  * picked at random, never the same twice running. Returns a way to call it off (a sound waiting for an
  * animation that was skipped).
  */
-export function sfx(id: SoundId, delay = 0): () => void {
+/** Stops a playing sound: at once, or fading out over `fade` seconds (a slide's glass tone as the block stops). */
+export type StopSound = (fade?: number) => void;
+
+export function sfx(id: SoundId, delay = 0): StopSound {
   if (!effects || volume.effects === 0) return () => {};
   const own = world && clips.has(`${world}:${id}`) ? `${world}:${id}` : `default:${id}`;
   return start(own, effects, delay);
 }
 
-function start(key: string, bus: GainNode, delay: number): () => void {
+function start(key: string, bus: GainNode, delay: number): StopSound {
   const set = clips.get(key);
   if (!ctx || ctx.state !== 'running' || !set) return () => {};
   let pick = Math.floor(Math.random() * set.length);
@@ -154,12 +264,25 @@ function start(key: string, bus: GainNode, delay: number): () => void {
   last.set(key, pick);
   const src = ctx.createBufferSource();
   src.buffer = set[pick];
-  src.connect(bus);
+  const level = ctx.createGain();
+  src.connect(level).connect(bus);
   src.start(ctx.currentTime + delay);
-  return () => src.stop();
+  return (fade = 0) => {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (fade <= 0) return src.stop();
+    level.gain.setValueAtTime(1, now);
+    level.gain.linearRampToValueAtTime(0, now + fade);
+    src.stop(now + fade + 0.02);
+  };
 }
 
 /** Which clips are rendered (the headless check reads it as `window.skytumbleSounds()`). */
 export function soundsReady(): string[] {
   return [...clips.keys()];
+}
+
+/** The world whose bed is playing, if any (for the headless check). */
+export function bedPlaying(): string | null {
+  return bed?.world ?? null;
 }

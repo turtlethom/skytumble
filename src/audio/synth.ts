@@ -24,8 +24,14 @@ export interface SoundDef {
   /** Each layer of the recipe in plain words, for the sound sheet (and for learning how it's made). */
   parts: string[];
   recipe: (k: Kit) => void;
-  /** A world sound's share of the picks (default 1): a dove at 2 against a breeze at 3 is heard less often. */
+  /** A world sound's share of the picks (default 1): a dove at 2 against a bird at 3 is heard less often. */
   weight?: number;
+  /**
+   * A world's bed, the sound under everything that loops: its length in seconds. The recipe runs `seconds`
+   * (the loop and a tail); the tail is folded back onto the start, so the echo carries over the loop point
+   * and there is no seam.
+   */
+  loop?: number;
 }
 
 /** A small seeded random generator (mulberry32), so a recipe renders the same each time for the same seed. */
@@ -192,10 +198,26 @@ export function filtered(k: Kit, type: BiquadFilterType, freq: number, to: Audio
 export function render(def: SoundDef, seed = 1): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(1, Math.ceil(def.seconds * SAMPLE_RATE), SAMPLE_RATE);
   def.recipe({ ctx, out: ctx.destination, rand: seeded(seed * 7919 + def.id.length) });
-  return ctx.startRendering();
+  return ctx.startRendering().then((buf) => (def.loop ? fold(buf, def.loop) : buf));
+}
+
+/** A clip `loop` seconds long whose end runs into its start: what rang past the loop point is added back at the start. */
+function fold(buf: AudioBuffer, loop: number): AudioBuffer {
+  const n = Math.round(loop * buf.sampleRate);
+  const out = new AudioBuffer({ length: n, sampleRate: buf.sampleRate, numberOfChannels: 1 });
+  const from = buf.getChannelData(0);
+  const to = out.getChannelData(0);
+  for (let i = 0; i < from.length; i++) to[i % n] += from[i];
+  return out;
 }
 
 /** Every variant of a sound, rendered. */
 export function renderAll(def: SoundDef): Promise<AudioBuffer[]> {
   return Promise.all(Array.from({ length: def.variants ?? 1 }, (_, i) => render(def, i + 1)));
+}
+
+/** A far-off sound: muffled (the air takes the highs), quiet, and mostly echo. */
+export function far(k: Kit, o: { tone: number; seconds?: number; mix?: number }): AudioNode {
+  const r = room(k, { seconds: o.seconds ?? 1.2, mix: o.mix ?? 0.55, tone: o.tone });
+  return filtered(k, 'lowpass', o.tone, gainTo(k.ctx, r, 0.6));
 }

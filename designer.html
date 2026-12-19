@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SkyTumble Sound Designer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet" />
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; font-family: Nunito, system-ui, sans-serif; background: #1d2433; color: #e8ecf4; }
+      header { padding: 20px 28px 4px; }
+      h1 { margin: 0; font-weight: 900; font-size: 26px; }
+      header p { margin: 6px 0 0; color: #aab4c8; max-width: 900px; line-height: 1.45; }
+      .bar { position: sticky; top: 0; z-index: 2; background: #1d2433; padding: 12px 28px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-bottom: 1px solid #2f3a52; }
+      .bar canvas { width: 520px; max-width: 100%; height: 64px; background: #263045; border-radius: 8px; }
+      .stats { font-size: 13px; color: #aab4c8; min-width: 220px; }
+      button, select { font: inherit; font-weight: 800; border: 0; border-radius: 9px; padding: 7px 13px; background: #3b4a66; color: #fff; cursor: pointer; }
+      button:hover { background: #4c5e80; }
+      button.play { background: #e0a83c; color: #1d2433; font-size: 16px; padding: 8px 20px; }
+      label.check { font-weight: 800; color: #cfd6e4; display: flex; gap: 6px; align-items: center; }
+      main { padding: 10px 28px 40px; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
+      section { background: #263045; border-radius: 14px; padding: 12px 16px 14px; }
+      section.off { opacity: 0.5; }
+      section h2 { margin: 0 0 4px; font-size: 16px; font-weight: 900; color: #ffd98a; display: flex; gap: 10px; align-items: center; }
+      section h2 input { width: 18px; height: 18px; }
+      section p.note { margin: 0 0 8px; font-size: 12.5px; color: #aab4c8; line-height: 1.4; }
+      .row { display: grid; grid-template-columns: 118px 1fr 64px; gap: 8px; align-items: center; margin: 5px 0; font-size: 13.5px; }
+      .row span.v { text-align: right; font-variant-numeric: tabular-nums; color: #fff; font-weight: 800; }
+      .row select { padding: 4px 8px; font-size: 13px; }
+      input[type=range] { width: 100%; }
+      .out { padding: 0 28px 40px; }
+      .out textarea { width: 100%; height: 64px; background: #263045; color: #e8ecf4; border: 0; border-radius: 10px; padding: 10px; font: 13px ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Sound designer: bridges and walls</h1>
+      <p>Shape the sound with the sliders; it plays when you let go of one (or press Play, or Space). Each panel is a layer, on or off by its tick box. The waveform's yellow line is how long the piece takes to move in the game. When it sounds right, copy the settings line at the bottom and send it; the URL keeps them too. Nothing here changes the game.</p>
+    </header>
+    <div class="bar">
+      <button class="play" id="play">▶ Play</button>
+      <select id="preset"></select>
+      <select id="for">
+        <option value="260">For a bridge (moves 260 ms)</option>
+        <option value="170">For a wall (moves 170 ms)</option>
+      </select>
+      <label class="check"><input type="checkbox" id="auto" checked /> Play on change</label>
+      <canvas id="wave"></canvas>
+      <div class="stats" id="stats"></div>
+    </div>
+    <main id="layers"></main>
+    <div class="out">
+      <p><button id="copy">Copy settings</button> <button id="reset">Reset to the preset</button></p>
+      <textarea id="settings" readonly></textarea>
+    </div>
+    <script type="module" src="/src/designer.ts"></script>
+  </body>
+</html>

@@ -14,7 +14,7 @@ interface Rendered {
   card: HTMLElement;
 }
 
-// `w` and `g` play the walks.
+// `w` plays the shared walk, Shift and a world's first letter its own (G First Glade, F Frost Isle).
 const KEYS = '1234567890qertyuiopasdfhjklzxcvbnm';
 const ROLL_MS = 170; // the game's roll (src/render/world.ts)
 
@@ -106,8 +106,8 @@ const db = (v: number) => (v > 0 ? `${(20 * Math.log10(v)).toFixed(1)} dB` : 'si
 async function main(): Promise<void> {
   const root = document.querySelector('#groups')!;
   const rendered: Rendered[] = [];
-  for (const [set, { sounds, ambience }] of Object.entries(SOUND_SETS)) {
-    for (const def of [...sounds, ...ambience]) rendered.push({ set, def, clips: await renderAll(def), peak: 0, card: document.createElement('section') });
+  for (const [set, { sounds, ambience, bed }] of Object.entries(SOUND_SETS)) {
+    for (const def of [...sounds, ...(bed ? [bed] : []), ...ambience]) rendered.push({ set, def, clips: await renderAll(def), peak: 0, card: document.createElement('section') });
   }
   root.innerHTML = '';
   const byId = new Map(rendered.map((r) => [`${r.set}:${r.def.id}`, r]));
@@ -145,13 +145,13 @@ async function main(): Promise<void> {
       card.querySelector('.each')?.addEventListener('click', () => r.clips.forEach((_, i) => play(r, i * Math.max(0.45, r.clips[0].duration + 0.2), i)));
       if (shared) card.querySelector('.shared')!.addEventListener('click', () => play(shared));
     }
-    const walkOf = group === 'The block' ? 'default' : group === 'First Glade: the block' ? 'glade' : null;
+    const walkOf = group === 'The block' || group.endsWith(': the block') ? rendered.find((x) => x.def.group === group)!.set : null;
     if (walkOf) {
       // A walk: lying and standing rolls alternating at the game's pace, the way a player hears them.
       const card = document.createElement('section');
       card.className = 'card';
-      const walkKey = walkOf === 'default' ? 'w' : 'g';
-      card.innerHTML = `<div class="top"><h3>A walk of eight rolls</h3><button class="play">Play <kbd>${walkKey}</kbd></button></div>
+      const walkKey = walkOf === 'default' ? 'w' : group[0].toUpperCase();
+      card.innerHTML = `<div class="top"><h3>A walk of eight rolls</h3><button class="play">Play <kbd>${walkKey === 'w' ? 'w' : `Shift ${walkKey}`}</kbd></button></div>
         <ul><li>Lying and standing rolls taking turns, one every ${ROLL_MS + 80} ms (the game's ${ROLL_MS} ms roll and a short pause), each a random version. This is how they'll be heard most: listen for whether it grates.</li></ul>`;
       grid.append(card);
       const walk = () => {
@@ -161,7 +161,7 @@ async function main(): Promise<void> {
       card.querySelector('.play')!.addEventListener('click', walk);
     }
   }
-  document.addEventListener('keydown', (e) => keyed.get(e.key.toLowerCase())?.());
+  document.addEventListener('keydown', (e) => (e.shiftKey ? keyed.get(e.key.toUpperCase()) : keyed.get(e.key.toLowerCase()))?.());
   // For the headless check (play.mjs PAGE_JS): every sound's length, peak and versions.
   (window as unknown as { soundCheck: unknown }).soundCheck = rendered.map((r) => ({ id: r.set === 'default' ? r.def.id : `${r.set}:${r.def.id}`, ms: Math.round(r.clips[0].duration * 1000), peak: Number(r.peak.toFixed(3)), laptopDb: Number((20 * Math.log10(speakerLoudness(r.clips[0]))).toFixed(1)), versions: r.clips.length }));
 }

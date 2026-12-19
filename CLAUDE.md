@@ -40,6 +40,7 @@ playtest notes) moves word for word to `DESIGN-archive.md`; search it when a pas
 ```
 npm run dev            # play at the printed URL; a bare URL opens the main menu, ?level=<id> a level, &dev dev mode
 npm run dev, then /sounds.html  # the sound sheet (dev server only, not in the build): every sound, its waveform, loudness and layers
+npm run dev, then /designer.html  # the sound designer (dev server only): a bridge or wall sound's layers on sliders, the settings in the URL, for the user to shape a sound and send the numbers
 npm run -s devhash     # a phrase's hash for PHRASES in src/ui/commands.ts (the user runs it; only the hash goes in the repo)
 npm test               # rules, solver, generator, chapter format, every handmade level valid
 npm run levels:check   # validation report; `-- --fill-par` records par for new levels
@@ -257,7 +258,7 @@ src/ui/        progress (localStorage), map (the world picker and Labs screen in
                menu (a keyboard-driven button list: main menu, Esc menu, Settings), unlock (world locks on stars),
                commands, phrase and dev (the `/` prompt, hashed phrases, dev mode's corner)
 src/audio/     sound (*Sound* in DESIGN.md): synth.ts (the building blocks: tones, struck bars, filtered noise, a room, rendering a
-               recipe into a clip with OfflineAudioContext), shared.ts (the shared set), glade.ts (First Glade's block and world sounds, and the mechanics: every world's default), sfx.ts (playing them in the game: clips rendered at idle, the volumes); sounds-page.ts is the sound sheet
+               recipe into a clip with OfflineAudioContext), shared.ts (the shared set), glade.ts (First Glade's block and world sounds, and the mechanics: every world's default), frost.ts (Frost Isle's: the ice and belts, also every world's default, the block on snow, its world sounds), sfx.ts (playing them in the game: clips rendered at idle, the volumes); sounds-page.ts is the sound sheet
 src/main.ts    game controller: modes, the stack of open screens, HUD, splash, key focus sink (for Vimium)
 scripts/       check-levels.ts; design/ (lib and block, explore, checks, analyze, sim, search, strip, plankify, lattice, make, sweep and slots, lint, walls, regrow, solutions, play, verify)
 ```

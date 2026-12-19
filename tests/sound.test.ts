@@ -6,19 +6,32 @@ import { seeded, vary } from '../src/audio/synth';
 // PAGES='/sounds.html' with PAGE_JS reading window.soundCheck). These check the parts that don't.
 describe('sounds', () => {
   it('names every sound once in its set, with its layers explained', () => {
-    for (const [set, { sounds, ambience }] of Object.entries(SOUND_SETS)) {
-      const ids = [...sounds, ...ambience].map((d) => d.id);
+    for (const [set, { sounds, ambience, bed }] of Object.entries(SOUND_SETS)) {
+      const ids = [...sounds, ...ambience, ...(bed ? [bed] : [])].map((d) => d.id);
       expect(new Set(ids).size, set).toBe(ids.length);
       for (const d of sounds) {
         expect(d.parts.length, d.id).toBeGreaterThan(0);
         expect(d.seconds, d.id).toBeGreaterThan(0);
         expect(d.seconds, d.id).toBeLessThanOrEqual(3);
       }
-      // World sounds can run longer (a breeze), but stay well short of the gap between them.
+      // World sounds can run longer, but stay well short of the gap between them.
       for (const d of ambience) {
         expect(d.parts.length, d.id).toBeGreaterThan(0);
         expect(d.seconds, d.id).toBeLessThanOrEqual(5);
+        expect(d.loop, d.id).toBeUndefined();
       }
+    }
+  });
+
+  it('gives each world bed a loop with a tail to fold back, and keeps it short enough to render quickly', () => {
+    for (const [set, { bed, gap }] of Object.entries(SOUND_SETS)) {
+      if (gap) expect(gap[0], set).toBeLessThan(gap[1]);
+      if (!bed) continue;
+      expect(bed.parts.length, set).toBeGreaterThan(0);
+      expect(bed.loop, set).toBeGreaterThan(4);
+      expect(bed.loop!, set).toBeLessThan(bed.seconds);
+      expect(bed.seconds, set).toBeLessThanOrEqual(24);
+      expect(bed.variants ?? 1, set).toBe(1);
     }
   });
 
