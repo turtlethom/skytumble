@@ -438,7 +438,7 @@ export class World {
   /** The Chasm's dark tiles: unseen until lit (or rested on); `fade` is how much shows, 0-1. */
   private darkTiles: DarkTileView[] = [];
   /** Light switches: a glowing wisp, and for a timed one a label counting its moves of light. */
-  private lampViews: { layer: number; x: number; y: number; color: number; timer: number; glow: THREE.MeshStandardMaterial; label: LampLabel | null; lit: boolean; wisp: THREE.Object3D; halo: THREE.Sprite | null; base: number; phase: number }[] = [];
+  private lampViews: { layer: number; x: number; y: number; color: number; timer: number; glow: THREE.MeshStandardMaterial; label: LampLabel | null; lit: boolean; left?: number; wisp: THREE.Object3D; halo: THREE.Sprite | null; base: number; phase: number }[] = [];
   private bridges: BridgeView[] = [];
   private walls: WallView[] = [];
   /** Stencil gates: the sheet that sinks while a block of the gate's color stands in it. */
@@ -3694,7 +3694,7 @@ export class World {
       h.down = down;
       const [from, to] = down ? [1, 0.35] : [0.35, 1];
       if (!animate) h.obj.scale.y = to;
-      else if (down) this.sound('switch');
+      else this.sound(down ? 'holdDown' : 'holdUp');
       if (animate) void this.tween(160, (t) => (h.obj.scale.y = from + (to - from) * easeOut(t)));
     }
   }
@@ -3732,8 +3732,17 @@ export class World {
     }
     // Timed lights count down in order; held ones glow while held.
     const timed = this.lampViews.slice().sort((a, b) => a.layer - b.layer || a.y - b.y || a.x - b.x);
+    let kindled = false;
+    let dimmed = false;
+    let ticked = false;
     timed.forEach((v, i) => {
+      const was = v.lit;
+      const wasLeft = v.left;
       v.lit = !!((lit >> v.color) & 1) && (v.timer === 0 || left[i] > 0);
+      v.left = v.lit ? left[i] : 0;
+      if (animate && v.lit !== was) (v.lit ? (kindled = true) : (dimmed = true));
+      // A timed light's last two moves: a heartbeat as it runs down.
+      else if (animate && v.lit && v.timer > 0 && v.left !== wasLeft && v.left <= 2) ticked = true;
       // Out, a wisp is a dull ember; lit, it blazes with its halo.
       v.glow.emissiveIntensity = v.lit ? 1.6 : v.halo ? 0.08 : 0.25;
       if (v.halo) v.halo.material.opacity = v.lit ? 0.9 : 0.08;
@@ -3742,6 +3751,9 @@ export class World {
       const on = resting.has(`${v.layer},${v.x},${v.y}`);
       if (v.label) v.label.sprite.position.y = on ? (state.other || state.block.n === 1 ? 1.45 : 2.45) : v.halo ? 1.12 : 0.62;
     });
+    if (kindled) this.sound('lightOn');
+    if (dimmed) this.sound('lightOut');
+    if (ticked && !kindled && !dimmed) this.sound('lightTick');
   }
 
   setBridges(mask: number): Promise<void> {

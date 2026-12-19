@@ -7,6 +7,7 @@
 
 import { FROST_AMBIENCE, FROST_BED, FROST_BLOCK, ICE_SOUNDS } from './frost';
 import { GLADE_AMBIENCE, GLADE_BED, GLADE_BLOCK, MECHANICS } from './glade';
+import { HOLLOW_AMBIENCE, HOLLOW_BED, HOLLOW_BLOCK, HOLLOW_MECHANICS } from './hollow';
 import { PAD_SOUNDS, PEAKS_AMBIENCE, PEAKS_BED, PEAKS_BLOCK } from './peaks';
 import { FLIP_SOUNDS, STAR_AMBIENCE, STAR_BED, STAR_BLOCK } from './starfall';
 import { SPLATTER_AMBIENCE, SPLATTER_BED, SPLATTER_BLOCK, SPLATTER_MECHANICS, SPLATTER_TUBES } from './splatter';
@@ -23,7 +24,8 @@ export type SoundId =
   | 'padLaunch' | 'padWall'
   | 'flipUp' | 'flipDown' | 'ringLock' | 'ringOpen' | 'ringRattle' | 'peekIn' | 'peekOut'
   | 'shapeGrow' | 'shapeShrink' | 'tubeRide' | 'tubePop'
-  | 'split' | 'join' | 'swap' | 'paint' | 'paintMix' | 'paintMud' | 'wash' | 'gateDown' | 'gateUp';
+  | 'split' | 'join' | 'swap' | 'paint' | 'paintMix' | 'paintMud' | 'wash' | 'gateDown' | 'gateUp'
+  | 'lightOn' | 'lightOut' | 'lightTick' | 'holdDown' | 'holdUp' | 'rewind';
 
 /**
  * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds
@@ -31,13 +33,14 @@ export type SoundId =
  * looping the whole time in that world, the one you'd know the world by with your eyes shut (the user, 2026-12-18).
  */
 export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef[]; bed?: SoundDef; gap?: [number, number] }> = {
-  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS, ...PAD_SOUNDS, ...FLIP_SOUNDS, ...TOY_MECHANICS, ...SPLATTER_MECHANICS], ambience: [] },
+  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS, ...PAD_SOUNDS, ...FLIP_SOUNDS, ...TOY_MECHANICS, ...SPLATTER_MECHANICS, ...HOLLOW_MECHANICS], ambience: [] },
   glade: { sounds: GLADE_BLOCK, ambience: GLADE_AMBIENCE, bed: GLADE_BED, gap: [3, 6] },
   frost: { sounds: FROST_BLOCK, ambience: FROST_AMBIENCE, bed: FROST_BED, gap: [6, 12] },
   wind: { sounds: PEAKS_BLOCK, ambience: PEAKS_AMBIENCE, bed: PEAKS_BED, gap: [8, 16] },
   star: { sounds: STAR_BLOCK, ambience: STAR_AMBIENCE, bed: STAR_BED, gap: [2.5, 6] },
   toy: { sounds: TOY_BLOCK, ambience: TOY_AMBIENCE, bed: TOY_BED, gap: [20, 40] },
   paint: { sounds: [...SPLATTER_BLOCK, ...SPLATTER_TUBES], ambience: SPLATTER_AMBIENCE, bed: SPLATTER_BED, gap: [8, 16] },
+  hollow: { sounds: HOLLOW_BLOCK, ambience: HOLLOW_AMBIENCE, bed: HOLLOW_BED, gap: [10, 20] },
 };
 
 /** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */

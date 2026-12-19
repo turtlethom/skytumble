@@ -906,6 +906,7 @@ class Game {
   private undo(): void {
     if (!this.level || (this.status !== 'playing' && this.status !== 'fallen')) return;
     let prev: State;
+    const rewind = this.status === 'fallen' && this.rewindTo !== null;
     if (this.status === 'fallen' && this.rewindTo !== null) {
       // Lost in the dark: back to when the light went out.
       const seq = [...this.history.map((h) => h.state), this.state];
@@ -918,7 +919,7 @@ class Game {
       prev = entry.state;
       if (entry.counted) this.moves--;
     }
-    this.sound('undo');
+    this.sound(rewind ? 'rewind' : 'undo');
     this.rewindTo = null;
     this.queued = null;
     this.state = prev;
