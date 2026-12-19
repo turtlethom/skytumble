@@ -11,7 +11,7 @@ import { SHARED } from './shared';
 import { renderAll, type SoundDef } from './synth';
 
 export type SoundId =
-  | 'roll' | 'stand' | 'bump' | 'fall' | 'sink' | 'win' | 'perfect' | 'star1' | 'star2' | 'star3' | 'unlock' | 'undo' | 'restart'
+  | 'roll' | 'stand' | 'arrive' | 'bump' | 'fall' | 'sink' | 'win' | 'perfect' | 'star1' | 'star2' | 'star3' | 'unlock' | 'undo' | 'restart'
   | 'menuMove' | 'menuSelect' | 'menuBack'
   | 'switch' | 'heavySwitch' | 'wallUp' | 'wallDown' | 'bridgeOut' | 'bridgeIn' | 'bridgeStep'
   | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'plankCreak' | 'plankBreak'

@@ -12,6 +12,30 @@ export function knock(k: Kit, o: { body: number; wood: number; click: number; we
   noise(k, { t, decay: 0.018, gain: o.clickGain ?? 0.22, filter: 'bandpass', freq: vary(k.rand, o.click, 0.1), q: 1.4 }, to);
 }
 
+/**
+ * The block's landings as it drops into a level and bounces to rest, in time with the bounce on screen (world.ts's
+ * intro: it falls for 190 ms after the first hit, bounces a quarter as high, then a sixteenth, then settles): the
+ * clip starts at the first hit. Each bounce comes down slower, so it lands softer.
+ */
+export const DROP_BOUNCES: { t: number; weight: number }[] = [
+  { t: 0, weight: 1 },
+  { t: 0.19, weight: 0.42 },
+  { t: 0.285, weight: 0.2 },
+  { t: 0.333, weight: 0.08 },
+];
+
+/** A drop-in from `land`, one landing at a weight: the bounces, and a low thud under the first (it fell from high up). */
+export function dropIn(k: Kit, to: AudioNode, land: (t: number, weight: number) => void): void {
+  for (const b of DROP_BOUNCES) land(b.t, b.weight);
+  tone(k, { freq: vary(k.rand, 80, 0.04), glideTo: 52, decay: 0.16, gain: 0.28 }, to);
+  noise(k, { attack: 0.002, decay: 0.05, gain: 0.22, filter: 'lowpass', freq: 500 }, to);
+}
+
+export const DROP_PARTS = [
+  'The block dropping into the level from above and bouncing to rest, as it does on screen: its standing landing, heavier, then three bounces 190, 95 and 48 ms apart, each softer (a ball\'s bounces come closer as they shrink), in time with the bounce the clip starts on.',
+  'Under the first landing a low thud (a sine falling 80 to 52 Hz, with a puff of low noise): it fell from high up. Added 2026-12-19 ("a drop in sound for the block for as soon as the stage starts").',
+];
+
 export const SHARED: SoundDef[] = [
   {
     id: 'roll',
@@ -44,6 +68,18 @@ export const SHARED: SoundDef[] = [
     recipe: (k) => {
       const r = room(k, { seconds: 0.25, mix: 0.18, tone: 2500 });
       knock(k, { body: 165, wood: 470, click: 2600, weight: 0.7 }, r);
+    },
+  },
+  {
+    id: 'arrive',
+    name: 'Dropping into a level',
+    group: 'The block',
+    seconds: 0.8,
+    variants: 3,
+    parts: DROP_PARTS,
+    recipe: (k) => {
+      const r = room(k, { seconds: 0.3, mix: 0.2, tone: 2500 });
+      dropIn(k, r, (t, w) => knock(k, { body: 150, wood: 440 * (1 + (1 - w) * 0.08), click: 2400, weight: 0.9 * w, t, woodGain: 0.34 * w, clickGain: 0.22 * w }, r));
     },
   },
   {

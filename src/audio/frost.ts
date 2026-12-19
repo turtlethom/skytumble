@@ -2,7 +2,7 @@
 // with ice or belts uses too, the block on snow, and the world around the board: reindeer on the ridge, the old
 // mine's cable line, snow sliding off the ridge, the ice settling.
 
-import { knock } from './shared';
+import { DROP_PARTS, dropIn, knock } from './shared';
 import { METAL, bar, far, filtered, gainTo, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
 
 /**
@@ -159,6 +159,22 @@ export const FROST_BLOCK: SoundDef[] = [
       const r = room(k, { seconds: 0.25, mix: 0.12, tone: 2200 });
       knock(k, { body: 115, wood: 290, click: 1100, weight: 1.05, woodGain: 0.2, clickGain: 0 }, filtered(k, 'lowpass', 1800, r));
       noise(k, { attack: 0.004, decay: 0.06, gain: 0.35, filter: 'lowpass', freq: 400 }, r);
+    },
+  },
+  {
+    id: 'arrive',
+    name: 'Dropping into a level (on snow)',
+    group: 'Frost Isle: the block',
+    seconds: 0.8,
+    variants: 3,
+    parts: [...DROP_PARTS, 'On snow: the standing landing\'s knock, muffled, with its whump of snow pressed down, the first one deepest.'],
+    recipe: (k) => {
+      const r = room(k, { seconds: 0.3, mix: 0.12, tone: 2400 });
+      const snow = filtered(k, 'lowpass', 2000, r);
+      dropIn(k, r, (t, w) => {
+        knock(k, { body: 150, wood: 400 * (1 + (1 - w) * 0.08), click: 1400, weight: 0.9 * w, t, woodGain: 0.22 * w, clickGain: 0 }, snow);
+        noise(k, { t, attack: 0.003, decay: 0.05 + 0.03 * w, gain: 0.32 * w, filter: 'lowpass', freq: 450 }, r);
+      });
     },
   },
   {

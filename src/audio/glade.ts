@@ -1,7 +1,7 @@
 // First Glade's sounds (*Sound* in DESIGN.md, *First Glade's set*): the block on moss, the mechanics, and the
 // glade around the board. The mechanics' sounds are every world's default until a world re-voices them.
 
-import { knock } from './shared';
+import { DROP_PARTS, dropIn, knock } from './shared';
 import { STONE, WOOD, bar, far, filtered, gainTo, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
 
 /** A slow (or fast) wave moving a setting up and down by `depth` around where it is: a wobble in loudness. */
@@ -131,6 +131,19 @@ export const GLADE_BLOCK: SoundDef[] = [
     recipe: (k) => {
       const r = room(k, { seconds: 0.25, mix: 0.14, tone: 2000 });
       knock(k, { body: 160, wood: 430, click: 1400, weight: 0.7, woodGain: 0.2, clickGain: 0.07 }, filtered(k, 'lowpass', 3000, r));
+    },
+  },
+  {
+    id: 'arrive',
+    name: 'Dropping into a level (on moss)',
+    group: 'First Glade: the block',
+    seconds: 0.8,
+    variants: 3,
+    parts: [...DROP_PARTS, 'On moss: the standing landing\'s knock, softened as every First Glade landing is.'],
+    recipe: (k) => {
+      const r = room(k, { seconds: 0.3, mix: 0.16, tone: 2000 });
+      const moss = filtered(k, 'lowpass', 3000, r);
+      dropIn(k, r, (t, w) => knock(k, { body: 150, wood: 410 * (1 + (1 - w) * 0.08), click: 1400, weight: 0.9 * w, t, woodGain: 0.24 * w, clickGain: 0.08 * w }, moss));
     },
   },
   {

@@ -3827,7 +3827,12 @@ export class World {
   dropBlock(): Promise<void> {
     const y = this.block.position.y;
     this.block.position.y = y + 8;
-    return this.tween(520, (t) => (this.block.position.y = y + 8 * (1 - easeOutBounce(t))));
+    let landed = false;
+    return this.tween(520, (t) => {
+      this.block.position.y = y + 8 * (1 - easeOutBounce(t));
+      // The landing sound starts at the first hit and carries the bounces in time (DROP_BOUNCES).
+      if (!landed && t >= BOUNCE_HIT) (landed = true), this.sound('arrive');
+    });
   }
 
   /** Jump every animation in progress to its end, for when what's on screen is about to be replaced. */
@@ -3855,9 +3860,12 @@ export class World {
         m.position.y = STONE_Y - 6 * (1 - easeOut(local));
       }
     });
+    let landed = false;
     const blockAnim = this.tween(950, (t) => {
       const local = Math.min(Math.max((t - 0.45) / 0.55, 0), 1);
       this.block.position.y = final.y + 8 * (1 - easeOutBounce(local));
+      // The landing sound starts at the first hit and carries the bounces in time (DROP_BOUNCES).
+      if (!landed && local >= BOUNCE_HIT) (landed = true), this.sound('arrive');
     });
     const build = this.builds;
     return Promise.all([tileAnim, blockAnim]).then(() => {
@@ -6614,6 +6622,9 @@ const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 
 const easeIn = (t: number) => t * t;
 const easeOutBack = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 const easeOut = (t: number) => 1 - (1 - t) ** 2;
+/** Where `easeOutBounce` first reaches the ground. */
+const BOUNCE_HIT = 1 / 2.75;
+
 function easeOutBounce(t: number): number {
   const n = 7.5625;
   const d = 2.75;
