@@ -281,12 +281,12 @@ describe('How To Play unlocks', () => {
     expect(results[6].outcome).toBe('win');
   });
 
-  it('show a standing ride held at a low arch, then carried under it lying', () => {
+  it('show a standing ride held at a low arch, then rolled back and carried under it lying', () => {
     const results = run(entry('arches'));
-    expect(results[1].state.block).toEqual({ x: 2, y: 3, o: 'S' });
+    expect(results[1].state.block).toEqual({ x: 4, y: 3, o: 'S' });
     expect(results[1].outcome).toBe('ok');
     expect(results[2].motions.map((m) => m.kind)).toEqual(['ride']);
-    expect(results[2].state.block).toEqual({ x: 4, y: 3, o: 'X' });
+    expect(results[2].state.block).toEqual({ x: 6, y: 3, o: 'X' });
     expect(results[3].outcome).toBe('win');
   });
 

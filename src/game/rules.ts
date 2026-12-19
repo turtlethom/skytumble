@@ -280,7 +280,7 @@ export function isCurrent(tile: Tile): boolean {
 
 /**
  * A low arch (2026-11-29) holds a standing block like a raised wall: only something lying, a cube or a
- * stone fits under it. Rolling forward from beside it lays the block down beneath it.
+ * stone fits under it. A roll can't tip the block over into one or stand it up from under one (`obstacle`).
  */
 function archStops(level: Level, b: Block, x: number, y: number): boolean {
   return b.o === 'S' && blockLength(b) >= 2 && tileAt(level, x, y) === Tile.Arch;
@@ -630,6 +630,13 @@ function obstacle(level: Level, state: State, from: Block, to: Block, dir: Dir, 
     if (archStops(level, to, x, y)) return { x, y, hedge: false };
     // A tube the block can't enter this way holds like a wall.
     if (tubeStops(level, x, y, to, dir, true)) return { x, y, hedge: false };
+  }
+  // A low arch's roof (the user, 2026-12-19: "the block can phase through the low arch ... there should be
+  // collision"): a block two or three tall tipping over into one, or standing up from under one, would pass
+  // through its roof, so that roll bumps. Lie down before it, and the water carries you under.
+  if (blockLength(from) >= 2 && (from.o === 'S') !== (to.o === 'S')) {
+    const roof = blockCells(from.o === 'S' ? to : from).find(([x, y]) => tileAt(level, x, y) === Tile.Arch);
+    if (roof) return { x: roof[0], y: roof[1], hedge: false };
   }
   const post = postsStop(level, from, to, dir);
   return post ? { ...post, hedge: false } : null;

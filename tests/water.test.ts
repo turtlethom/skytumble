@@ -296,15 +296,28 @@ describe('low arches (2026-11-29)', () => {
     expect(waterErrors(level)).toEqual([]);
   });
 
-  it('hold a standing ride against an arch; rolling forward lays the block down under it, and it rides on', () => {
-    const level = lv(['.S.....', '.#.....', '.#.....', 'Y____#G'], '> > >- >');
+  it('hold a standing ride against an arch; rolling back lays the block down on the water, and it rides under', () => {
+    const level = lv(['...S.....', '...#.....', '...#.....', 'Y______#G'], '> > > > >- >');
     const held = run(level, 'DD');
     expect(held.last.outcome).toBe('ok');
-    expect(held.state.block).toEqual({ x: 2, y: 3, o: 'S' });
-    expect(held.last.held?.[0]).toMatchObject({ x: 3, y: 3 });
-    const under = run(level, 'R', held.state);
-    expect(under.state.block).toEqual({ x: 4, y: 3, o: 'X' });
+    expect(held.state.block).toEqual({ x: 4, y: 3, o: 'S' });
+    expect(held.last.held?.[0]).toMatchObject({ x: 5, y: 3 });
+    const under = run(level, 'L', held.state);
+    expect(under.state.block).toEqual({ x: 6, y: 3, o: 'X' });
     expect(run(level, 'R', under.state).last.outcome).toBe('win');
+  });
+
+  it('bump a block tipping over into an arch, or standing up from under one: its roof is in the way (the user, 2026-12-19)', () => {
+    const level = lv(['...S.....', '...#.....', '...#.....', 'Y______#G'], '> > > > >- >');
+    const held = run(level, 'DD');
+    const into = step(level, held.state, 'right');
+    expect(into.outcome).toBe('bump');
+    expect(into.bumped).toEqual({ x: 5, y: 3 });
+    expect(into.state.block).toEqual({ x: 4, y: 3, o: 'S' });
+    // Lying with a half under the arch, standing up either way hits its roof too.
+    const under = { ...held.state, block: { x: 4, y: 3, o: 'X' as const } };
+    expect(step(level, under, 'left').outcome).toBe('bump');
+    expect(step(level, under, 'right').outcome).toBe('bump');
   });
 
   it('let a lying block, a cube and a stone ride straight under', () => {

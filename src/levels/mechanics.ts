@@ -283,12 +283,12 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'arches',
     name: 'Low arches',
-    text: 'A low arch is a short pipe the water runs through, too low to pass standing. Carried into it standing, you stop against it, out in the water; roll toward it and you lie down under it, and the water carries you on. Lying, as a cube, or as a stone, you ride straight under. You can never stand beneath one.',
+    text: 'A low arch is a short pipe the water runs through, too low to pass standing. Carried into it standing, you stop against it, out in the water. You can\'t tip over into it, or stand up under it: its roof is in the way. Roll back, away from it, to lie down on the water, and the current carries you under. Lying, as a cube, or as a stone, you ride straight under.',
     basic: false,
-    // Stood up in the stream: carried to the arch and held against it. Rolled forward, lying under it, and
-    // carried until half on the bank by the goal.
-    level: parseLevel(['.S.....', '.#.....', '.#.....', 'Y____#G'], [], 0, 2, [], [], parseFlows('> > >- >')),
-    moves: moves('DDRR'),
+    // Stood up in the stream: carried to the arch and held against it. Rolled back, away from it, lying on
+    // the water, and carried under it until half on the bank by the goal.
+    level: parseLevel(['...S.....', '...#.....', '...#.....', 'Y______#G'], [], 0, 2, [], [], parseFlows('> > > > >- >')),
+    moves: moves('DDLR'),
   },
   {
     id: 'shapesWater',
