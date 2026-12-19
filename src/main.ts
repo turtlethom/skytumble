@@ -633,7 +633,7 @@ class Game {
       const keep = darkRewind(level, this.history[0]?.state ?? from, this.played());
       this.rewindTo = keep;
       // An idle cube the lava came back onto goes as a lost cube does (2026-12-04).
-      // A burn gets its own sound with Cinderfall's set; for now it is silent rather than a fall.
+      // A burn plays its own sound (`World.burn`), not a fall's.
       // The fall's sound starts as the block drops: at once, or after it stands up in a hole (`World.fall`).
       const fallSound = () => void (!result.burned && this.sound('fall'));
       if (result.burned && !result.dropped) await this.world.burn(result.state.block, result.burned);

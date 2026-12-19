@@ -475,7 +475,7 @@ export class World {
   private gusts: { obj: THREE.Mesh; phase: number }[] = [];
   private lavas: LavaView[] = [];
   /** The block's charring material and its flames, while it burns. */
-  private burning: { mat: THREE.MeshStandardMaterial; flames: THREE.Group; clipped: THREE.Material[] } | null = null;
+  private burning: { mat: THREE.MeshStandardMaterial; flames: THREE.Group; clipped: THREE.Material[]; scale: THREE.Vector3; crumbs?: THREE.InstancedMesh } | null = null;
   /** Ash crusts on lava under a part of the block or the idle cube that spent its coat there (the ash coat). */
   private crusts: { x: number; y: number; obj: THREE.Group }[] = [];
   /** Ash switches by cell, to dip when pressed; and the block's ash (moves on lava left), as shown. */
@@ -2301,6 +2301,8 @@ export class World {
       v.turn = (v.turn ?? 0) + 1;
       from.set(v, v.lava.position.y);
     }
+    if (changes.some((v) => v.vent && !v.on)) this.sound('lavaCut');
+    if (changes.some((v) => v.vent && v.on)) this.sound('lavaPour');
     // A source cut sinks a moment after its stream, unwaited for (the user, 2026-12-04), and smokes once it's empty.
     const sinking = changes.filter((v) => v.vent && !v.on);
     const now = changes.filter((v) => !sinking.includes(v));
@@ -2769,7 +2771,7 @@ export class World {
     const segs = path.length - 1;
     const end = path[segs];
     const water = !this.inLava(stone);
-    const rapids = segs > 0 && water ? this.sound('waterRide') : null;
+    const rapids = segs > 0 ? this.sound(water ? 'waterRide' : 'lavaChurn') : null;
     if (segs > 0) {
       await this.stoneTween(flight, this.stonePace(stone) * segs, (t) => {
         if (epoch !== this.stoneEpoch) return;
@@ -2792,7 +2794,7 @@ export class World {
     m.position.set(end.x, STONE_Y, end.y);
     m.rotation.set(0, 0, 0);
     if (!lodged) return;
-    if (water) this.sound('stoneLodge');
+    this.sound(water ? 'stoneLodge' : 'stoneCool');
     m.userData.lodged = true;
     await this.stoneTween(flight, LODGE_MS, (t) => {
       if (epoch === this.stoneEpoch) m.position.y = STONE_Y + (LODGED_Y - STONE_Y) * easeOut(t);
@@ -3061,6 +3063,7 @@ export class World {
    */
   spendAsh(state: State, cells: { x: number; y: number }[]): void {
     this.note(`ash ${this.blockAsh ?? 0}→${state.ash ?? 0}`);
+    this.sound('ashSpend');
     const [block, twin] = [this.blockAsh ?? 0, this.twinAsh];
     this.blockAsh = state.ash;
     this.growCrusts(cells, true);
@@ -3079,6 +3082,7 @@ export class World {
    */
   coatAsh(state: State, at: { x: number; y: number }): void {
     this.note('ash press');
+    this.sound('ashOn');
     // A bare block's coat settles onto it; a worn one bumps to its new count.
     const before = this.blockAsh ?? 0;
     const bare = !this.ashShell.visible;
@@ -3807,11 +3811,13 @@ export class World {
   }
 
   /**
-   * The block touched lava: it flares up, chars and sinks away, in well under a second. It's wood, so the
-   * whole block goes, whichever half touched.
+   * The block touched lava: it flares up and chars, in well under a second. It's wood, so the whole block goes,
+   * whichever half touched. Wholly on lava, it sinks away; partly on the board, it burns up where it is and
+   * crumbles to ash (the user, 2026-12-19: the half on the board sinking "just looks like phasing through the stage").
    */
   async burn(block: Block, burned: { x: number; y: number }[] = blockCells(block).map(([x, y]) => ({ x, y }))): Promise<void> {
     this.clearBurn();
+    this.sound('burn');
     const cells = blockCells(block);
     const [w, d] = [block.o === 'X' ? cells.length : 1, block.o === 'Y' ? cells.length : 1];
     const height = block.o === 'S' ? blockLength(block) : 1;
@@ -3824,7 +3830,7 @@ export class World {
     flames.position.set(start.x, 0, start.z);
     this.frames[this.layer].add(flames);
     // It sinks into the lava (the user, 2026-12-10), cut off at the surface so nothing shows below it: the
-    // block, its edges and its coats. Half on the shore, it tips toward the lava half as it goes.
+    // block, its edges and its coats (wholly on lava; partly on the board it crumbles where it is, below).
     const plane = this.lavaSurface(this.layer);
     const clipped: THREE.Material[] = [];
     const clip = (o: THREE.Mesh | THREE.LineSegments) => {
@@ -3837,20 +3843,45 @@ export class World {
     mat.clippingPlanes = [plane];
     this.block.material = mat;
     for (const child of this.block.children) if ((child as THREE.Mesh).isMesh || (child as THREE.LineSegments).isLineSegments) clip(child as THREE.Mesh);
-    const lean = new THREE.Vector3();
-    if (burned.length < blockCells(block).length) for (const { x, y } of burned) lean.add(new THREE.Vector3(x - start.x, 0, y - start.z));
-    const deep = (block.o === 'S' ? blockLength(block) : 1) + 0.2;
-    this.burning = { mat, flames, clipped };
-    await this.tween(BURN_MS, (t) => {
-      if (this.burning?.mat !== mat) return;
-      mat.color.lerpColors(from, char, Math.min(t * 1.6, 1));
-      mat.emissive.setHex(0xff5a14);
-      mat.emissiveIntensity = 0.9 * Math.sin(Math.min(t * 1.3, 1) * Math.PI);
-      const e = easeIn(Math.max((t - 0.15) / 0.85, 0));
-      this.block.position.set(start.x + lean.x * 0.35 * e, start.y - deep * e, start.z + lean.z * 0.35 * e);
-      this.block.rotation.set(rot.x + lean.z * 0.5 * e, rot.y, rot.z - lean.x * 0.5 * e);
-      playFlames(flames, t, w, d, height);
-    });
+    const deep = height + 0.2;
+    const scale = this.block.scale.clone();
+    this.burning = { mat, flames, clipped, scale };
+    if (burned.length < cells.length) {
+      // Partly on the board (the user, 2026-12-19: "have the block start burning turning to black and then crumbling
+      // away"): it chars black, glowing from inside, then breaks into charred chunks that tumble down onto the board,
+      // turning to grey ash and fading. Chunks over the lava drop into it, cut off at its surface.
+      const lava = new Set(burned.map(({ x, y }) => `${x},${y}`));
+      const crumbs = makeCrumbs(start, w, d, height, (x, z) => lava.has(`${Math.round(x)},${Math.round(z)}`), plane);
+      this.frames[this.layer].add(crumbs.mesh);
+      this.burning.crumbs = crumbs.mesh;
+      const split = 0.4;
+      const black = new THREE.Color(0x050404);
+      await this.tween(BURN_CRUMBLE_MS, (t) => {
+        if (this.burning?.mat !== mat) return;
+        if (t < split) {
+          const u = t / split;
+          mat.color.lerpColors(from, black, Math.min(u * 2, 1));
+          mat.emissive.setHex(0xff5a14);
+          mat.emissiveIntensity = 0.35 * Math.max(1 - u * 2.2, 0) + 0.06 * Math.min(u * 2, 1) * (0.5 + 0.5 * Math.sin(t * 90));
+        } else {
+          this.block.visible = false;
+          crumbs.mesh.visible = true;
+          crumbs.play(((t - split) * BURN_CRUMBLE_MS) / 1000, (t - split) / (1 - split));
+        }
+        playFlames(flames, Math.min(t * 1.5, 1), w, d, height);
+      });
+        } else {
+      await this.tween(BURN_MS, (t) => {
+        if (this.burning?.mat !== mat) return;
+        mat.color.lerpColors(from, char, Math.min(t * 1.6, 1));
+        mat.emissive.setHex(0xff5a14);
+        mat.emissiveIntensity = 0.9 * Math.sin(Math.min(t * 1.3, 1) * Math.PI);
+        const e = easeIn(Math.max((t - 0.15) / 0.85, 0));
+        this.block.position.set(start.x, start.y - deep * e, start.z);
+        this.block.rotation.copy(rot);
+        playFlames(flames, t, w, d, height);
+      });
+    }
     if (this.burning?.mat !== mat) return;
     this.block.visible = false;
     this.clearBurn();
@@ -3859,9 +3890,15 @@ export class World {
   /** Put the block's own material back, and the flames away. */
   private clearBurn(): void {
     if (!this.burning) return;
-    const { mat, flames, clipped } = this.burning;
+    const { mat, flames, clipped, scale, crumbs } = this.burning;
     this.burning = null;
+    if (crumbs) {
+      crumbs.removeFromParent();
+      crumbs.geometry.dispose();
+      (crumbs.material as THREE.Material).dispose();
+    }
     this.block.material = this.blockMat;
+    this.block.scale.copy(scale);
     mat.dispose();
     // The edges and coats get their own materials back (the coats are set afresh with the block).
     for (const child of this.block.children) {
@@ -5152,6 +5189,8 @@ const LAVA_MS = 200;
 /** A cut source's lava sinking into its basin, once its stream has drained. */
 const VENT_SINK_MS = 600;
 const BURN_MS = 450;
+/** A block burning up on the board, partly over lava: charring, then crumbling away (`makeCrumbs`). */
+const BURN_CRUMBLE_MS = 1100;
 /** Water (Tide Lab): how fast the streaks drift and eddies turn, a ride's pace and rocking, the resisting lean. */
 const STREAM_SLOW_MS = 2600;
 const STREAM_FAST_MS = 1500;
@@ -7514,4 +7553,64 @@ function footGlowTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, 128, 128);
   sharedFootGlow = new THREE.CanvasTexture(canvas);
   return sharedFootGlow;
+}
+
+/**
+ * The charred chunks a block burning on the board crumbles into: two to a tile each way, in one instanced mesh, black
+ * with a fading ember glow. `play(seconds, u)` drops them under gravity from where they sat in the block, each a
+ * moment apart, drifting a little outward and turning as they fall; on the board they land and lie, over lava they
+ * fall on through its surface (`plane` cuts them off there). Through `u` (0 to 1) they grey to ash, shrink and fade.
+ */
+function makeCrumbs(center: THREE.Vector3, w: number, d: number, height: number, overLava: (x: number, z: number) => boolean, plane: THREE.Plane): { mesh: THREE.InstancedMesh; play: (seconds: number, u: number) => void } {
+  const step = 0.49;
+  const size = 0.44;
+  const [nx, ny, nz] = [w * 2, height * 2, d * 2];
+  const mat = new THREE.MeshStandardMaterial({ color: 0x070505, emissive: 0xff5a14, emissiveIntensity: 0.04, roughness: 1, transparent: true, clippingPlanes: [plane] });
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(size, size, size), mat, nx * ny * nz);
+  mesh.visible = false;
+  const base = center.y - height / 2;
+  const pieces: { x: number; y: number; z: number; vx: number; vy: number; vz: number; delay: number; spin: THREE.Vector3; rate: number; land: number; floor: number }[] = [];
+  const G = 14;
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      for (let k = 0; k < nz; k++) {
+        const x = center.x + (i - (nx - 1) / 2) * step;
+        const z = center.z + (k - (nz - 1) / 2) * step;
+        const y = base + step / 2 + j * step;
+        const out = new THREE.Vector2(x - center.x, z - center.z);
+        if (out.lengthSq() > 0) out.normalize();
+        const push = 0.4 + Math.random() * 0.7;
+        const vx = out.x * push + (Math.random() - 0.5) * 0.4;
+        const vz = out.y * push + (Math.random() - 0.5) * 0.4;
+        const vy = Math.random() * 1.2;
+        const floor = overLava(x, z) ? LAVA_TOP - 1 : size / 2;
+        // When it reaches its floor: y + vy·t − G·t²/2 = floor.
+        const land = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - floor, 0))) / G;
+        const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        pieces.push({ x, y, z, vx, vy, vz, delay: (1 - j / Math.max(ny - 1, 1)) * 0.08 + Math.random() * 0.1, spin, rate: 4 + Math.random() * 6, land, floor });
+      }
+    }
+  }
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const p = new THREE.Vector3();
+  const sc = new THREE.Vector3();
+  const charred = new THREE.Color(0x070505);
+  const ash = new THREE.Color(0x77706c);
+  const play = (seconds: number, u: number) => {
+    const shrink = 1 - 0.65 * Math.max((u - 0.55) / 0.45, 0);
+    pieces.forEach((c, i) => {
+      const t = Math.min(Math.max(seconds - c.delay, 0), c.land);
+      p.set(c.x + c.vx * t, Math.max(c.y + c.vy * t - (G * t * t) / 2, c.floor), c.z + c.vz * t);
+      q.setFromAxisAngle(c.spin, c.rate * t);
+      sc.setScalar(shrink);
+      mesh.setMatrixAt(i, m.compose(p, q, sc));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mat.color.lerpColors(charred, ash, Math.min(Math.max((u - 0.45) / 0.4, 0), 1));
+    mat.emissiveIntensity = 0.04 * Math.max(1 - u * 2, 0);
+    mat.opacity = 1 - Math.max((u - 0.8) / 0.2, 0);
+  };
+  play(0, 0);
+  return { mesh, play };
 }

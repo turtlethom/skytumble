@@ -5,6 +5,7 @@
 // The default set (the shared sounds and the mechanics) renders after the page loads; a world's own set when
 // the game first enters that world, and a world's sounds come first there, the defaults otherwise.
 
+import { CINDER_AMBIENCE, CINDER_BED, CINDER_BLOCK, CINDER_MECHANICS } from './cinder';
 import { CAY_AMBIENCE, CAY_BED, CAY_BLOCK, CAY_MECHANICS } from './cay';
 import { FROST_AMBIENCE, FROST_BED, FROST_BLOCK, ICE_SOUNDS } from './frost';
 import { GLADE_AMBIENCE, GLADE_BED, GLADE_BLOCK, MECHANICS } from './glade';
@@ -27,7 +28,8 @@ export type SoundId =
   | 'shapeGrow' | 'shapeShrink' | 'tubeRide' | 'tubePop'
   | 'split' | 'join' | 'swap' | 'paint' | 'paintMix' | 'paintMud' | 'wash' | 'gateDown' | 'gateUp'
   | 'lightOn' | 'lightOut' | 'lightTick' | 'holdDown' | 'holdUp' | 'rewind'
-  | 'waterRide' | 'waterSettle' | 'stoneNudge' | 'stoneLodge' | 'stoneLost' | 'sluice';
+  | 'waterRide' | 'waterSettle' | 'stoneNudge' | 'stoneLodge' | 'stoneLost' | 'sluice'
+  | 'burn' | 'lavaCut' | 'lavaPour' | 'lavaChurn' | 'stoneCool' | 'ashOn' | 'ashSpend';
 
 /**
  * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds
@@ -35,7 +37,7 @@ export type SoundId =
  * looping the whole time in that world, the one you'd know the world by with your eyes shut (the user, 2026-12-18).
  */
 export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef[]; bed?: SoundDef; gap?: [number, number] }> = {
-  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS, ...PAD_SOUNDS, ...FLIP_SOUNDS, ...TOY_MECHANICS, ...SPLATTER_MECHANICS, ...HOLLOW_MECHANICS, ...CAY_MECHANICS], ambience: [] },
+  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS, ...PAD_SOUNDS, ...FLIP_SOUNDS, ...TOY_MECHANICS, ...SPLATTER_MECHANICS, ...HOLLOW_MECHANICS, ...CAY_MECHANICS, ...CINDER_MECHANICS], ambience: [] },
   glade: { sounds: GLADE_BLOCK, ambience: GLADE_AMBIENCE, bed: GLADE_BED, gap: [3, 6] },
   frost: { sounds: FROST_BLOCK, ambience: FROST_AMBIENCE, bed: FROST_BED, gap: [6, 12] },
   wind: { sounds: PEAKS_BLOCK, ambience: PEAKS_AMBIENCE, bed: PEAKS_BED, gap: [8, 16] },
@@ -44,6 +46,7 @@ export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef
   paint: { sounds: [...SPLATTER_BLOCK, ...SPLATTER_TUBES], ambience: SPLATTER_AMBIENCE, bed: SPLATTER_BED, gap: [8, 16] },
   hollow: { sounds: HOLLOW_BLOCK, ambience: HOLLOW_AMBIENCE, bed: HOLLOW_BED, gap: [10, 20] },
   cay: { sounds: CAY_BLOCK, ambience: CAY_AMBIENCE, bed: CAY_BED, gap: [8, 16] },
+  cinder: { sounds: CINDER_BLOCK, ambience: CINDER_AMBIENCE, bed: CINDER_BED, gap: [9, 18] },
 };
 
 /** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */
