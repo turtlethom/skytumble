@@ -95,28 +95,35 @@ export const ICE_SOUNDS: SoundDef[] = [
     seconds: 0.6,
     variants: 4,
     parts: [
-      'The drive engaging: a soft, low metal clunk (a metal bar at 170 Hz, damped quickly) as the belt takes the block.',
-      'The motor running up and down: two sawtooths an octave apart (about 95 and 190 Hz) gliding up a fifth and back over the push, rounded off by a lowpass at 900 Hz, with a quiet whine above them (a triangle wave from 380 Hz to 560 Hz and back). A motor\'s pitch follows its speed, so the rise and fall is what makes it a machine moving something.',
-      'The rollers: the motor\'s level pulsing gently 26 times a second as the belt runs over them, a steady mechanical thrum, smooth rather than ticking.',
+      'The drive catching: a ratchet\'s ka-chunk, a damped metal clunk at 180 Hz with a short burst of low noise, and 18 ms later the pawl\'s small click (a tiny metal ring at 1.4 kHz and a crisp tick of noise).',
+      'The chain running over the rollers: small, damped metal ticks (a metal bar around 1.7 and 1.9 kHz, alternating link and roller, dying in 10 ms, each with a 2 ms tick of noise), coming faster as the belt speeds up, up to 50 a second at mid-push, and slower as it stops. Regular, so they read as a machine\'s parts; random ticks would be sand. Added 2026-12-19: the smooth motor alone "definitely" didn\'t sound "mechanical enough".',
+      'The motor underneath, as before but quieter: two sawtooths an octave apart (about 95 and 190 Hz) gliding up a fifth and back over the push, a faint whine above them, under a 900 Hz lowpass. Then a small clack as the drive lets go.',
     ],
     recipe: (k) => {
       const c = k.ctx;
-      const r = room(k, { seconds: 0.25, mix: 0.14, tone: 2500 });
-      bar(k, { freq: vary(k.rand, 170, 0.05), gain: 0.16, decay: 0.05, ratios: METAL, gains: [1, 0.3, 0.1] }, r);
+      // Levelled with the old smooth motor (about -24 dB on the sheet).
+      const r = room({ ...k, out: gainTo(c, k.out, 1.45) }, { seconds: 0.25, mix: 0.14, tone: 3000 });
       const T = 0.3;
+      // The ratchet catching, and its pawl.
+      bar(k, { freq: vary(k.rand, 180, 0.05), gain: 0.3, decay: 0.05, ratios: METAL, gains: [1, 0.3, 0.1] }, r);
+      noise(k, { attack: 0.001, decay: 0.015, gain: 0.22, filter: 'lowpass', freq: 1500 }, r);
+      bar(k, { freq: vary(k.rand, 1400, 0.05), t: 0.018, gain: 0.05, decay: 0.012, ratios: METAL, gains: [1, 0.2, 0.05] }, r);
+      noise(k, { t: 0.018, attack: 0.0005, decay: 0.003, gain: 0.14, filter: 'bandpass', freq: 3000, q: 2 }, r);
+      // The chain over the rollers: ticks that follow the belt's speed.
+      const chain = filtered(k, 'lowpass', 4500, r);
+      for (let t = 0.035, n = 0; t < T - 0.02; n++) {
+        const speed = Math.sin((Math.PI * t) / T);
+        const g = 0.5 + 0.5 * speed;
+        bar(k, { freq: vary(k.rand, n % 2 ? 1900 : 1700, 0.02), t, gain: 0.075 * g, decay: 0.01, ratios: METAL, gains: [1, 0.2, 0.05] }, chain);
+        noise(k, { t, attack: 0.0005, decay: 0.002, gain: 0.11 * g, filter: 'bandpass', freq: 2500, q: 3 }, chain);
+        t += 1 / (16 + 34 * speed);
+      }
+      // The motor underneath.
       const run = c.createGain();
       run.gain.setValueAtTime(0, 0.01);
-      run.gain.linearRampToValueAtTime(1, 0.06);
-      run.gain.setValueAtTime(1, T - 0.09);
+      run.gain.linearRampToValueAtTime(0.7, 0.06);
+      run.gain.setValueAtTime(0.7, T - 0.09);
       run.gain.linearRampToValueAtTime(0, T);
-      // The rollers' thrum: the level pulsing gently.
-      const thrum = c.createOscillator();
-      thrum.frequency.value = vary(k.rand, 26, 0.05);
-      const depth = c.createGain();
-      depth.gain.value = 0.25;
-      thrum.connect(depth).connect(run.gain);
-      thrum.start(0);
-      thrum.stop(T + 0.05);
       run.connect(filtered(k, 'lowpass', 900, r));
       const base = vary(k.rand, 95, 0.04);
       for (const [mult, type, level] of [[1, 'sawtooth', 0.11], [2, 'sawtooth', 0.055], [4, 'triangle', 0.035]] as const) {
@@ -129,6 +136,8 @@ export const ICE_SOUNDS: SoundDef[] = [
         osc.start(0.01);
         osc.stop(T + 0.02);
       }
+      // The drive letting go.
+      bar(k, { freq: vary(k.rand, 230, 0.05), t: T, gain: 0.09, decay: 0.03, ratios: METAL, gains: [1, 0.3, 0.1] }, r);
     },
   },
 ];
