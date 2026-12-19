@@ -144,10 +144,10 @@ body[data-theme='lagoon'],
 
 /* World 9, the lava world (tile sheet stage, 2026-12-05): a volcano crater. Smoke-dark warm grey high up,
    falling into dark depths with a faint ember glow far below, so the pale ash board and every gap read.
-   Dark warm glass panels with an ember accent. Its crest is a small volcano, a stand-in until the name. */
+   Dark warm glass panels with an ember accent. Its crest is a flame (2026-12-19). */
 body[data-theme='crater'],
 .theme-of[data-theme='crater'] {
-  --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 21l6.5-11h2l1.5 2 1.5-2h2L22 21z' fill='%23f3e4d6'/%3E%3Cpath d='M10.5 10l1.5 2 1.5-2-1 4.5h-1z' fill='%23ff8a3c'/%3E%3Ccircle cx='12' cy='5.5' r='1.6' fill='%23f3e4d6' fill-opacity='0.55'/%3E%3Ccircle cx='14.2' cy='3' r='1.2' fill='%23f3e4d6' fill-opacity='0.35'/%3E%3C/svg%3E");
+  --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2.2c.6 3.6 3.2 5 4.8 7.6 1.6 2.6 1.9 5.4.8 7.8-1.2 2.6-3.6 4.2-5.6 4.2s-4.6-1.4-5.7-4c-1-2.4-.5-5 .7-6.8.5 1.4 1.3 2.4 2.4 2.8-.6-4.4.8-8.4 2.6-11.6z M12.2 11.4c.3 1.8 1.8 2.8 2.2 4.4.5 2-.8 4.2-2.4 4.2s-3-1.6-2.8-3.4c.1-1.2.7-2 1.4-2.6.1.7.5 1.2 1 1.4-.2-1.6.1-2.8.6-4z' fill='%23f3e4d6'/%3E%3Cpath d='M12.2 11.4c.3 1.8 1.8 2.8 2.2 4.4.5 2-.8 4.2-2.4 4.2s-3-1.6-2.8-3.4c.1-1.2.7-2 1.4-2.6.1.7.5 1.2 1 1.4-.2-1.6.1-2.8.6-4z' fill='%23f3e4d6' fill-opacity='0.4'/%3E%3C/svg%3E");
   --ink: #f3ebe4;
   --ink-soft: #c9b9ad;
   --accent: #e0703a;
@@ -1178,7 +1178,7 @@ body[data-theme='hollow'] .dialog h2::after {
 /* Cinderfall (2026-12-19; the user: "we are completely missing a cinderfall intro like the rest of the worlds"):
    the arrival falls from the smoke over the crater's rim into the lava's glow, embers rising past the name and a
    glowing lava seam under it, and floating slabs of the board's rock (one pouring a stream) and pumice stones drifting at the edges; embers,
-   a volcano and a stone at the panel corners, the seam under each title. */
+   a flame and a stone at the panel corners, the seam under each title. */
 .arrival[data-theme='crater'] {
   color: #ffeadb;
   text-shadow: 0 2px 0 #3a1309, 0 6px 22px rgba(255, 128, 48, 0.55);
@@ -1214,7 +1214,7 @@ body[data-theme='crater'] .dialog {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%23ff8a3c' fill-opacity='0.22'/%3E%3Ccircle cx='12' cy='12' r='5' fill='%23ffb05a' fill-opacity='0.6'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23fff0c8'/%3E%3C/svg%3E") left 9px top 8px / 20px 20px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%23ff8a3c' fill-opacity='0.22'/%3E%3Ccircle cx='12' cy='12' r='5' fill='%23ffb05a' fill-opacity='0.6'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23fff0c8'/%3E%3C/svg%3E") left 30px top 15px / 11px 11px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 21l6.5-11h2l1.5 2 1.5-2h2L22 21z' fill='%23a8604a'/%3E%3Cpath d='M10.5 10l1.5 2 1.5-2-1 4.5h-1z' fill='%23ff8a3c'/%3E%3C/svg%3E") right 9px bottom 8px / 22px 22px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.2c.6 3.6 3.2 5 4.8 7.6 1.6 2.6 1.9 5.4.8 7.8-1.2 2.6-3.6 4.2-5.6 4.2s-4.6-1.4-5.7-4c-1-2.4-.5-5 .7-6.8.5 1.4 1.3 2.4 2.4 2.8-.6-4.4.8-8.4 2.6-11.6z' fill='%23e8632a'/%3E%3Cpath d='M12.2 11.4c.3 1.8 1.8 2.8 2.2 4.4.5 2-.8 4.2-2.4 4.2s-3-1.6-2.8-3.4c.1-1.2.7-2 1.4-2.6.1.7.5 1.2 1 1.4-.2-1.6.1-2.8.6-4z' fill='%23ffc45a'/%3E%3C/svg%3E") right 9px bottom 8px / 22px 22px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(14 12 12)'%3E%3Cpath d='M4.5 15.5C3.8 11 6.4 7 11 6.5c4.8-.5 8.6 2.2 8.8 6.6.2 4-3 6.6-7.6 6.6-4 0-7-1.4-7.7-4.2z' fill='%238a7d76'/%3E%3Ccircle cx='9' cy='11' r='1' fill='%235e524c'/%3E%3Ccircle cx='13.5' cy='9.6' r='.8' fill='%235e524c'/%3E%3Ccircle cx='15.4' cy='13.6' r='1.1' fill='%235e524c'/%3E%3Ccircle cx='10.6' cy='15' r='.7' fill='%235e524c'/%3E%3C/g%3E%3C/svg%3E") right 33px bottom 8px / 14px 14px no-repeat,
     var(--panel);
 }
