@@ -2,7 +2,7 @@
 // on slate, and the world around the board: the wind under everything, the seabirds, and the arches.
 
 import { DROP_PARTS, dropIn, knock } from './shared';
-import { STONE, air, bar, far, filtered, gainTo, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
+import { METAL, STONE, air, bar, far, filtered, gainTo, hum, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
 
 // ---- Launch pads: every world's default ---------------------------------------------------------------------
 
@@ -16,22 +16,30 @@ export const PAD_SOUNDS: SoundDef[] = [
     seconds: 1.2,
     variants: 4,
     parts: [
-      'The pad firing: a soft fwoomp of air pushed up from under the block (low noise whose filter opens from 180 to 700 Hz in 40 ms and closes again, with a sine rising 70 to 120 Hz under it: air going up).',
-      'The flight: a whoosh of air past the block, smooth noise through a wide band filter that climbs from 450 Hz to 1.1 kHz as the block rises and falls back to 400 Hz as it comes down, loudest near the top of the arc.',
-      'The game holds it for the flight and fades it out as the block lands, into the world\'s usual landing; a flight into a raised wall cuts it at the hit.',
+      'The launcher firing (changed 2026-12-19 from a fwoomp of air, the user: "more of a machine then a gust of wind ... launching the block through technology"): a metal piston strike (iron\'s clashing ratios at about 330 Hz, dying in 60 ms) over a low punch (a sine falling 110 to 55 Hz), with a short bright snap of contact.',
+      'Its coil discharging: a buzzing hum (a sawtooth through a lowpass at 1.2 kHz, so it never goes bright) sweeping up from 110 to 330 Hz in a fifth of a second as the block leaves, then easing down to 150 Hz as it flies, fading out over the flight.',
+      'The plate resetting 130 ms in: a small metal clack, then a softer tick as it seats.',
+      'Big, since a launch is a big action (2026-12-19: "a bit muted"): a deep boom under the strike (a sine falling 75 to 40 Hz over a quarter second) and a short blast of released air (smooth noise under 1.8 kHz, 90 ms), the strike and the coil louder.',
+      'Under it the flight\'s swoosh, smoother and quieter than wind: smooth noise through a wide band rising 400 to 900 Hz and back, loudest near the top of the arc. The game holds it for the flight and fades it as the block lands; a flight into a raised wall cuts it at the hit.',
     ],
     recipe: (k) => {
-      const r = room({ ...k, out: gainTo(k.ctx, k.out, 0.72) }, { seconds: 0.4, mix: 0.2, tone: 3000 });
-      air(k, { seconds: 0.2, filter: 'lowpass', q: 0.7, freq: [180, 700, 450, 300], gain: [0, 0.9, 0.3, 0] }, r);
-      tone(k, { freq: vary(k.rand, 70, 0.05), glideTo: 120, glideTime: 0.1, attack: 0.008, decay: 0.12, gain: 0.3 }, r);
-      const top = vary(k.rand, 1100, 0.05);
+      const r = room({ ...k, out: gainTo(k.ctx, k.out, 1.15) }, { seconds: 0.45, mix: 0.24, tone: 3000 });
+      bar(k, { freq: vary(k.rand, 330, 0.04), gain: 0.45, decay: 0.07, ratios: METAL, gains: [1, 0.5, 0.3] }, r);
+      tone(k, { freq: vary(k.rand, 110, 0.04), glideTo: 55, decay: 0.14, gain: 0.5 }, r);
+      tone(k, { freq: vary(k.rand, 75, 0.04), glideTo: 40, decay: 0.25, gain: 0.45 }, r);
+      noise(k, { attack: 0.003, decay: 0.09, gain: 0.3, filter: 'lowpass', freq: 1800 }, r);
+      noise(k, { decay: 0.008, gain: 0.14, filter: 'bandpass', freq: 2600, q: 1.5 }, r);
+      const top = vary(k.rand, 330, 0.04);
+      hum(k, { t: 0.005, seconds: 1.05, tone: 1200, freq: (s) => (s < 0.2 ? 110 + (top - 110) * Math.sin((Math.PI / 2) * (s / 0.2)) : top - (top - 150) * Math.min((s - 0.2) / 0.85, 1)), gain: (s) => 0.13 * (s < 0.02 ? s / 0.02 : Math.exp(-(s - 0.02) / 0.35)) }, r);
+      bar(k, { freq: vary(k.rand, 900, 0.04), t: 0.13, gain: 0.1, decay: 0.03, ratios: METAL, gains: [1, 0.4, 0.2] }, r);
+      bar(k, { freq: vary(k.rand, 1200, 0.04), t: 0.17, gain: 0.05, decay: 0.02, ratios: METAL, gains: [1, 0.3, 0.1] }, r);
       air(k, {
         t: 0.02,
         seconds: 1.15,
         q: 0.9,
-        freq: (s) => (s < 0.22 ? 450 + (top - 450) * (s / 0.22) : Math.max(400, top - (top - 500) * Math.min((s - 0.22) / 0.4, 1) - 100 * Math.max(s - 0.62, 0))),
-        gain: (s) => 0.55 * (s < 0.18 ? s / 0.18 : Math.max(0, 1 - (s - 0.18) / 0.95) ** 1.4),
-      }, r);
+        freq: (s) => (s < 0.22 ? 400 + 500 * (s / 0.22) : Math.max(380, 900 - 520 * Math.min((s - 0.22) / 0.6, 1))),
+        gain: (s) => 0.3 * (s < 0.18 ? s / 0.18 : Math.max(0, 1 - (s - 0.18) / 0.95) ** 1.4),
+      }, filtered(k, 'lowpass', 1400, r));
     },
   },
   {

@@ -8,6 +8,7 @@
 import { FROST_AMBIENCE, FROST_BED, FROST_BLOCK, ICE_SOUNDS } from './frost';
 import { GLADE_AMBIENCE, GLADE_BED, GLADE_BLOCK, MECHANICS } from './glade';
 import { PAD_SOUNDS, PEAKS_AMBIENCE, PEAKS_BED, PEAKS_BLOCK } from './peaks';
+import { FLIP_SOUNDS, STAR_AMBIENCE, STAR_BED, STAR_BLOCK } from './starfall';
 import { SHARED } from './shared';
 import { renderAll, type SoundDef } from './synth';
 
@@ -17,7 +18,8 @@ export type SoundId =
   | 'switch' | 'heavySwitch' | 'wallUp' | 'wallDown' | 'bridgeOut' | 'bridgeIn' | 'bridgeStep'
   | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'plankCreak' | 'plankBreak'
   | 'iceStep' | 'iceSlide' | 'beltPush'
-  | 'padLaunch' | 'padWall';
+  | 'padLaunch' | 'padWall'
+  | 'flipUp' | 'flipDown' | 'ringLock' | 'ringOpen' | 'ringRattle' | 'peekIn' | 'peekOut';
 
 /**
  * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds
@@ -25,10 +27,11 @@ export type SoundId =
  * looping the whole time in that world, the one you'd know the world by with your eyes shut (the user, 2026-12-18).
  */
 export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef[]; bed?: SoundDef; gap?: [number, number] }> = {
-  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS, ...PAD_SOUNDS], ambience: [] },
+  default: { sounds: [...SHARED, ...MECHANICS, ...ICE_SOUNDS, ...PAD_SOUNDS, ...FLIP_SOUNDS], ambience: [] },
   glade: { sounds: GLADE_BLOCK, ambience: GLADE_AMBIENCE, bed: GLADE_BED, gap: [3, 6] },
   frost: { sounds: FROST_BLOCK, ambience: FROST_AMBIENCE, bed: FROST_BED, gap: [6, 12] },
   wind: { sounds: PEAKS_BLOCK, ambience: PEAKS_AMBIENCE, bed: PEAKS_BED, gap: [8, 16] },
+  star: { sounds: STAR_BLOCK, ambience: STAR_AMBIENCE, bed: STAR_BED, gap: [2.5, 6] },
 };
 
 /** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */
@@ -39,6 +42,18 @@ const BED_FADE_S: [number, number] = [3, 1.5];
 let ctx: AudioContext | null = null;
 let effects: GainNode | null = null;
 let ambience: GainNode | null = null;
+let muffler: BiquadFilterNode | null = null;
+/** The muffler's frequency open, and while peeking (Starfall's set, 2026-12-19: "as if heard through the floor"). */
+const [OPEN_HZ, MUFFLED_HZ] = [20000, 700];
+
+/** Holding Space to look at the other floor muffles the bed and the world sounds, eased over a quarter second. */
+export function muffleWorld(on: boolean): void {
+  if (!ctx || !muffler) return;
+  const now = ctx.currentTime;
+  muffler.frequency.cancelScheduledValues(now);
+  muffler.frequency.setValueAtTime(muffler.frequency.value, now);
+  muffler.frequency.exponentialRampToValueAtTime(on ? MUFFLED_HZ : OPEN_HZ, now + 0.25);
+}
 const volume = { effects: 0.8, ambience: 0.6 };
 /** Rendered clips by `set:id`. */
 const clips = new Map<string, AudioBuffer[]>();
@@ -90,8 +105,13 @@ function wake(): void {
     ctx = new AudioContext({ latencyHint: 'interactive' });
     effects = ctx.createGain();
     ambience = ctx.createGain();
+    // The world's sounds pass a lowpass, open but for a peek (`muffleWorld`).
+    muffler = ctx.createBiquadFilter();
+    muffler.type = 'lowpass';
+    muffler.frequency.value = OPEN_HZ;
+    muffler.Q.value = 0.5;
     effects.connect(ctx.destination);
-    ambience.connect(ctx.destination);
+    ambience.connect(muffler).connect(ctx.destination);
     setVolumes(volume);
   }
   if (ctx.state === 'suspended') void ctx.resume().then(updateBed);
@@ -136,11 +156,15 @@ function next(): void {
     rendering = false;
     return;
   }
-  void renderAll(job.def).then((set) => {
-    clips.set(`${job.set}:${job.def.id}`, set);
-    if (job.def === SOUND_SETS[job.set].bed) updateBed();
-    idle(next);
-  });
+  // A sound that fails to render is skipped, never left to stall the queue: one did, 2026-12-19, and every sound
+  // after it (the Space-bar peek's) stayed silent.
+  void renderAll(job.def)
+    .then((set) => {
+      clips.set(`${job.set}:${job.def.id}`, set);
+      if (job.def === SOUND_SETS[job.set].bed) updateBed();
+    })
+    .catch((e) => console.error(`[sound] ${job.set}:${job.def.id} failed to render`, e))
+    .finally(() => idle(next));
 }
 
 function idle(fn: () => void): void {

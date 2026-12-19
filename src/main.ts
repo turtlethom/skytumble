@@ -21,7 +21,7 @@ import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
 import { loadProgress, resetProgress, saveProgress, starsFor } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
-import { bedPlaying, mapSounds, pauseAmbience, prepareSounds, previewWorld, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId, type StopSound } from './audio/sfx';
+import { bedPlaying, mapSounds, muffleWorld, pauseAmbience, prepareSounds, previewWorld, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId, type StopSound } from './audio/sfx';
 import { normalizePhrase, phraseHash } from './ui/phrase';
 import { WorldLock, clearFirst, worldLock } from './ui/unlock';
 import type { GenerateRequest, GenerateResponse } from './worker';
@@ -389,6 +389,13 @@ class Game {
     this.worker.addEventListener('message', clear, { once: true });
     const req: GenerateRequest = { id, tier: mode.tier, seed: mode.seed };
     this.worker.postMessage(req);
+  }
+
+  /** Hold Space to look at the other floor: the view swishes over and back, and the world's sounds are muffled meanwhile. */
+  private peek(on: boolean): void {
+    if (!this.world.setPeek(on)) return;
+    this.sound(on ? 'peekIn' : 'peekOut');
+    muffleWorld(on);
   }
 
   private sound(id: SoundId, delay = 0): StopSound {
@@ -1156,7 +1163,7 @@ class Game {
       if (e.key !== '/' || e.repeat) return false;
       this.promptText = '';
       $('cmd-note').textContent = '';
-      this.world.setPeek(false);
+      this.peek(false);
       this.renderPrompt();
       return true;
     }
@@ -1330,7 +1337,7 @@ class Game {
 
   private openPause(): void {
     this.queued = null;
-    this.world.setPeek(false);
+    this.peek(false);
     this.pause.forget();
     sfx('menuSelect');
     this.open(this.pause);
@@ -1519,8 +1526,8 @@ class Game {
     focusKeys(() => this.escape());
 
     // Peeking lasts while Space is held; losing focus ends it too.
-    window.addEventListener('keyup', (e) => e.code === 'Space' && this.world.setPeek(false));
-    window.addEventListener('blur', () => this.world.setPeek(false));
+    window.addEventListener('keyup', (e) => e.code === 'Space' && this.peek(false));
+    window.addEventListener('blur', () => this.peek(false));
 
     window.addEventListener('keydown', (e) => {
       // Ctrl+C closes the prompt too, as Esc does (the user, 2026-11-29).
@@ -1568,7 +1575,7 @@ class Game {
       }
       if (e.code === 'Space' && this.world.twoLayers) {
         e.preventDefault();
-        if (!e.repeat) this.world.setPeek(true);
+        if (!e.repeat) this.peek(true);
         return;
       }
       switch (e.code) {

@@ -56,4 +56,41 @@ describe('sounds', () => {
       expect(v).toBeLessThanOrEqual(440 * 1.03);
     }
   });
+
+  it('schedules nothing at a negative or broken time, in any version of any sound', () => {
+    // A stand-in audio context: every node is a proxy, and each scheduling call checks its times the way the
+    // browser does. One rattle started 1 ms before zero in one version; the browser threw, and every sound
+    // queued after it stayed silent (2026-12-19).
+    const bad: string[] = [];
+    const timeArgs: Record<string, number[]> = {
+      setValueAtTime: [1], linearRampToValueAtTime: [1], exponentialRampToValueAtTime: [1], setTargetAtTime: [1, 2],
+      setValueCurveAtTime: [1, 2], start: [0, 1], stop: [0], cancelScheduledValues: [0],
+    };
+    let current = '';
+    const node = (): unknown =>
+      new Proxy(function () {}, {
+        get: (_t, key: string | symbol) => {
+          if (key === Symbol.toPrimitive) return () => 0;
+          if (typeof key === 'symbol') return undefined;
+          if (['currentTime', 'value'].includes(key)) return 0;
+          if (['sampleRate', 'length', 'duration'].includes(key)) return 44100;
+          if (key in timeArgs) return (...a: number[]) => {
+            for (const i of timeArgs[key]) if (a[i] !== undefined && !(Number.isFinite(a[i]) && a[i] >= 0)) bad.push(`${current} ${key}(${a.join(', ')})`);
+          };
+          if (key === 'connect') return (to: unknown) => to;
+          if (key === 'getChannelData') return () => new Float32Array(16);
+          return node();
+        },
+        set: () => true,
+        apply: () => node(),
+      });
+    const ctx = node() as BaseAudioContext;
+    for (const [set, { sounds, ambience, bed }] of Object.entries(SOUND_SETS))
+      for (const def of [...sounds, ...(bed ? [bed] : []), ...ambience])
+        for (let v = 1; v <= (def.variants ?? 1); v++) {
+          current = `${set}:${def.id} v${v}`;
+          def.recipe({ ctx, out: node() as AudioNode, rand: seeded(v * 7919 + def.id.length) });
+        }
+    expect(bad).toEqual([]);
+  });
 });

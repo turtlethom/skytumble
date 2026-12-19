@@ -273,3 +273,22 @@ export function far(k: Kit, o: { tone: number; seconds?: number; mix?: number })
   const r = room(k, { seconds: o.seconds ?? 1.2, mix: o.mix ?? 0.55, tone: o.tone });
   return filtered(k, 'lowpass', o.tone, gainTo(k.ctx, r, 0.6));
 }
+
+/**
+ * A machine's hum: an oscillator (a sawtooth by default, rich in overtones, so it buzzes like a motor or a coil)
+ * whose pitch and level follow curves, through a lowpass at `tone` that keeps it from going bright. Machines
+ * (launch pads, the flip, 2026-12-19: "launching the block through technology").
+ */
+export function hum(k: Kit, o: { t?: number; seconds: number; type?: OscillatorType; freq: Curve; gain: Curve; tone?: number }, to: AudioNode = k.out): void {
+  const t = o.t ?? 0;
+  const n = Math.max(32, Math.ceil(o.seconds * 60));
+  const osc = k.ctx.createOscillator();
+  osc.type = o.type ?? 'sawtooth';
+  osc.frequency.setValueCurveAtTime(sample(o.freq, o.seconds, n), t, o.seconds);
+  const g = k.ctx.createGain();
+  g.gain.value = 0;
+  g.gain.setValueCurveAtTime(sample(o.gain, o.seconds, n), t, o.seconds);
+  osc.connect(g).connect(filtered(k, 'lowpass', o.tone ?? 900, to));
+  osc.start(t);
+  osc.stop(t + o.seconds + 0.02);
+}

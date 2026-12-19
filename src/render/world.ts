@@ -681,8 +681,10 @@ export class World {
   }
 
   /** Hold to look at the layer you're not on. */
-  setPeek(on: boolean): void {
+  setPeek(on: boolean): boolean {
+    const was = this.peeking;
     this.peeking = on && this.hasCeiling;
+    return was !== this.peeking;
   }
 
   get twoLayers(): boolean {
@@ -2223,17 +2225,21 @@ export class World {
   }
 
   /** Lock and unlock rings to match the switches in `state`: a locked ring goes dull, shows its padlock and loses its landing mark. */
-  private showLocks(state: State): void {
+  private showLocks(state: State): { locked: boolean; opened: boolean } {
     const level = this.level;
-    if (!level) return;
+    const changed = { locked: false, opened: false };
+    if (!level) return changed;
     for (const r of this.rings) {
-      r.locked = !!r.lock && ringLocked(level, state, r.x, r.y, r.layer);
+      const locked = !!r.lock && ringLocked(level, state, r.x, r.y, r.layer);
+      if (locked !== r.locked) changed[locked ? 'locked' : 'opened'] = true;
+      r.locked = locked;
       if (r.lock) r.lock.visible = r.locked;
       if (r.mark) r.mark.visible = !r.locked;
       const color = r.locked ? COLORS.flipLocked : COLORS.flip;
       r.glow.color.set(color);
       r.glow.emissive.set(r.locked ? 0x000000 : COLORS.flip);
     }
+    return changed;
   }
 
   /**
@@ -2249,6 +2255,7 @@ export class World {
     const i = ring.y * level.width + ring.x;
     const color = this.ringLockColor(view.tiles[i], view.groups[i]);
     if (color === null) return;
+    this.sound('ringRattle');
     const lock = makePadlock(color, true);
     const [x, z] = [cells.reduce((a, c) => a + c.x, 0) / cells.length, cells.reduce((a, c) => a + c.y, 0) / cells.length];
     const top = block.o === 'S' ? blockLength(block) : 1;
@@ -2351,7 +2358,9 @@ export class World {
   private moveWalls(state: State): Promise<void> {
     this.setWater(state);
     this.showLandings(state);
-    this.showLocks(state);
+    const rings = this.showLocks(state);
+    if (rings.locked) this.sound('ringLock');
+    if (rings.opened) this.sound('ringOpen');
     const changes = this.walls.filter((w) => w.up !== this.wallShows(w, state));
     if (changes.length === 0) return Promise.resolve();
     for (const w of changes) {
@@ -3487,6 +3496,11 @@ export class World {
   private async flip(m: Motion): Promise<void> {
     const from = this.layer;
     this.layer = 1 - from;
+    this.sound(from === 0 ? 'flipUp' : 'flipDown');
+    // A flip onto nothing falls straight away from the board (the user, 2026-12-19, of `star-01`'s wrong ring: "it
+    // falls straight down, not flinging across the stage"): the roll onto the ring matched the fall's end (same cell
+    // and pose, the other floor), and its spin carried over.
+    this.momentum = null;
     const open = this.rings.filter((r) => !r.locked).map((r) => r.glow);
     void this.tween(500, (t) => open.forEach((g) => (g.emissiveIntensity = 0.8 + 2 * Math.sin(t * Math.PI))));
     this.flipBurst(m.from, from);
