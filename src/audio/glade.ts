@@ -37,8 +37,8 @@ function grind(k: Kit, o: { t?: number; from: number; to: number; seconds: numbe
 function stoneWall(k: Kit, o: { up: boolean }): void {
   const r = room(k, { seconds: 0.35, mix: 0.2, tone: 2200 });
   const end = 0.17;
-  // Breaking loose.
-  bar(k, { freq: vary(k.rand, o.up ? 560 : 520, 0.04), gain: 0.18, decay: 0.035, ratios: STONE, gains: [1, 0.5, 0.3] }, r);
+  // Breaking loose: muffled, so the wall's one bright knock is where it stops (a bridge's run starts at the same moment).
+  bar(k, { freq: vary(k.rand, 300, 0.04), gain: 0.22, decay: 0.035, ratios: STONE, gains: [1, 0.4, 0.15] }, filtered(k, 'lowpass', 900, r));
   tone(k, { freq: vary(k.rand, 90, 0.04), glideTo: 70, decay: 0.06, gain: 0.25 }, r);
   grind(k, { from: o.up ? 250 : 700, to: o.up ? 700 : 220, seconds: end, gain: o.up ? 2.6 : 2.2 }, r);
   // Stopping: the bump's tock, over the weight of the wall.
@@ -201,7 +201,7 @@ export const MECHANICS: SoundDef[] = [
     seconds: 0.6,
     variants: 3,
     parts: [
-      'A stone slab breaking loose: a dry stone tock (stone\'s ratios, about 560 Hz, dying in 35 ms) over a short 90 Hz thud.',
+      'A stone slab breaking loose: a low, muffled stone knock (300 Hz, under a 900 Hz lowpass) over a short 90 Hz thud. Muffled since 2026-12-19, so it doesn\'t clash with a bridge\'s run starting on the same press: the wall\'s one bright knock is where it stops.',
       'The stone grind as it comes up: low noise in a band roughened by a fast uneven flutter (two sawtooth wobbles, about 23 and 37 a second), sweeping up 250 to 700 Hz over the 170 ms the wall moves.',
       'Then it locks at the top: the stone bump\'s tock (700 Hz, the user: "the bump against an up wall sounds like the stone sound i am looking for") with its bright click, over a heavy 95 Hz thud and low noise, so it lands like a solid structure. Rebuilt 2026-12-19 from the grind alone, which was "too mute or not distinct enough".',
     ],
@@ -225,10 +225,13 @@ export const MECHANICS: SoundDef[] = [
     group: 'Mechanics (First Glade\'s, every world\'s default)',
     seconds: 0.5,
     variants: 3,
-    parts: ['Planks laid one after another: four small wooden knocks 60 ms apart, each a little higher, over the quarter second the bridge takes to come out.'],
+    parts: [
+      'Planks laid one after another: four small wooden knocks 60 ms apart, each a little higher, over the quarter second the bridge takes to come out.',
+      'Pitched above the walls (2026-12-19; 880 to 1120 Hz, from 480 to 600): a wall\'s stone tocks sit at 430 to 700 Hz, and one press often moves both, so the bridge\'s light wooden run now has its own range above the wall\'s heavy stone ("i like the repeat sound you have going with the bridge, but it is conflicting with the wall sound").',
+    ],
     recipe: (k) => {
-      const r = room(k, { seconds: 0.25, mix: 0.16, tone: 2500 });
-      [480, 520, 560, 600].forEach((f, i) => bar(k, { freq: vary(k.rand, f, 0.03), t: i * 0.06 + vary(k.rand, 0.01, 0.5), gain: 0.3, decay: 0.06, ratios: WOOD }, r));
+      const r = room(k, { seconds: 0.25, mix: 0.16, tone: 4000 });
+      [880, 960, 1040, 1120].forEach((f, i) => bar(k, { freq: vary(k.rand, f, 0.03), t: i * 0.06 + vary(k.rand, 0.01, 0.5), gain: 0.32, decay: 0.05, ratios: WOOD, gains: [1, 0.3, 0.1] }, r));
     },
   },
   {
@@ -237,10 +240,10 @@ export const MECHANICS: SoundDef[] = [
     group: 'Mechanics (First Glade\'s, every world\'s default)',
     seconds: 0.5,
     variants: 3,
-    parts: ['The planks run back the other way: the four knocks falling and lower (460 Hz down to 380 Hz), and softer.'],
+    parts: ['The planks run back the other way: the four knocks falling and lower (920 Hz down to 760 Hz), and softer; above the walls\' range like the bridge coming out (2026-12-19, from 460 to 380 Hz).'],
     recipe: (k) => {
-      const r = room(k, { seconds: 0.25, mix: 0.16, tone: 2200 });
-      [460, 430, 400, 380].forEach((f, i) => bar(k, { freq: vary(k.rand, f, 0.03), t: i * 0.06 + vary(k.rand, 0.01, 0.5), gain: 0.26, decay: 0.06, ratios: WOOD }, r));
+      const r = room(k, { seconds: 0.25, mix: 0.16, tone: 3500 });
+      [920, 870, 810, 760].forEach((f, i) => bar(k, { freq: vary(k.rand, f, 0.03), t: i * 0.06 + vary(k.rand, 0.01, 0.5), gain: 0.29, decay: 0.05, ratios: WOOD, gains: [1, 0.3, 0.1] }, r));
     },
   },
   {
