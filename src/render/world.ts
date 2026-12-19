@@ -3267,6 +3267,18 @@ export class World {
     }
   }
 
+  /**
+   * A slide that passes through a tube: how far along it (0 to 1) the block's last part leaves the tube, or
+   * null if it never enters one.
+   */
+  private tubeSpan(m: Motion, tiles: number): { out: number } | null {
+    const { dx, dy } = DIR_DELTA[m.dir];
+    let last = -1;
+    for (let i = 0; i <= tiles; i++) if (this.inTube({ ...m.from, x: m.from.x + dx * i, y: m.from.y + dy * i })) last = i;
+    if (last < 0) return null;
+    return { out: Math.min(1, (last + 0.5) / Math.max(tiles, 1)) };
+  }
+
   /** Whether any part of the block is in a glass tube on its floor. */
   private inTube(b: Block): boolean {
     if (!this.level) return false;
@@ -3308,16 +3320,21 @@ export class World {
     const end = blockPosition(m.to);
     const tiles = Math.abs(m.to.x - m.from.x) + Math.abs(m.to.y - m.from.y);
     if (m.kind === 'slide') {
-      // The ice sings while the block slides, and fades out as it slows to a stop.
+      // The ice sings while the block slides, and fades out as it slows to a stop. Through a tube (which moves
+      // the same way), the pipe rushes instead, and pops as the block leaves its far mouth.
       const ms = SLIDE_MS_BASE + SLIDE_MS_PER_TILE * tiles;
-      const stop = this.sound('iceSlide');
-      let fading = false;
+      const tube = this.tubeSpan(m, tiles);
+      const stop = this.sound(tube ? 'tubeRide' : 'iceSlide');
+      let popped = !tube;
+      // A tube's run of notes plays out whole; only the ice's shimmer fades with the slide.
+      let fading = !!tube;
       // Off the end of the ice into nothing, it's still going when it leaves.
       const over = this.intoFall(m.to);
       const ease = over ? easeOutSome : easeOut;
       if (over) this.momentum = { v: end.clone().sub(start).multiplyScalar(EASE_OUT_SOME_END / (ms / 1000)), w: new THREE.Vector3(), dir: m.dir, nose: true };
       await this.tween(ms, (t) => {
         this.block.position.lerpVectors(start, end, ease(t));
+        if (!popped && ease(t) >= tube!.out) (popped = true), this.sound('tubePop');
         if (!fading && t >= SLIDE_FADE_FROM) {
           fading = true;
           stop(((1 - t) * ms) / 1000 + SLIDE_FADE_TAIL_S);
@@ -3636,6 +3653,7 @@ export class World {
   /** A shape switch changed the block: it squashes or stretches to its new length, with a little bounce. */
   async reshape(from: Block, to: Block): Promise<void> {
     const [a, b] = [blockLength(from), blockLength(to)];
+    if (a !== b) this.sound(b > a ? 'shapeGrow' : 'shapeShrink');
     await this.tween(360, (t) => {
       const e = easeOutBack(t);
       const n = a + (b - a) * e;
