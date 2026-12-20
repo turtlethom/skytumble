@@ -199,7 +199,7 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 1. **Buried pieces played** (2026-12-20): `19`–`21` and Artillery kept as built; the wall's glow toned down to a hint in the core, the crack and the inlay. Ask whether it still reads at a glance next time a buried level is played.
 2. **Mine Lab `16`–`18`**, the charge: liked with the rest ("functionally though, i like everything in all the labs", 2026-12-20).
 3. **For World 10's batches** (the user, 2026-12-20): Sapper's choosing where to blow; chains sparingly; a minefield only with a tricky puzzle behind it; Volley's two crates in two directions; Artillery's line as a sequence (open one wall, do something past it, open the next). Ideas on Volley, not chosen: two lines each parking a crate, set off in order; a fuse past a wall only the other slinger opens; a switch wall that moves where a crate parks. The charge and buried pieces go in some levels, not every one; in the biome, islands get real shapes with more going on, not the lab's plain squares.
-4. **World 10, batch 1 built** (*World 10, batch 1*, 2026-12-20): `mine-01`…`05` on the stand-in look, staged among the labs, waiting for the user's play. Next come notes on these, then the batch's look (the timber mine, with lanterns as scenery), its chapter, and its sounds (only `crateRise` is its own so far; the charge borrows the crate's blast).
+4. **World 10, batch 1 settled** (*World 10, batch 1*, 2026-12-20): `mine-01`…`05` on the stand-in look, staged among the labs, played and fixed (`01`'s side wall dropped, `03`'s missing blast drawn, `04` turned round). Next comes the batch's look (the timber mine, with lanterns as scenery), its chapter, and its sounds (only `crateRise` is its own so far; the charge borrows the crate's blast).
 5. **The user's side, from their question on speeding up level-making** (2026-12-20): a difficulty target and an ASCII sketch in each pitch, freezing the mine rules once happy, and notes on several levels at once.
 
 The resume point before this one, through the minefield and the slinger levels' start, is in `DESIGN-archive.md`, *Pick up here, as it stood through the slinger levels*.
@@ -638,10 +638,10 @@ As built (2026-12-20):
 
 | Level | Par / states | Idea |
 |---|---|---|
-| `01` Blasting Cap | 11 / 57 | Kick the crate one tile against the cracked wall, then lie up onto the fuse spur |
+| `01` Blasting Cap | 11 / 57 | Kick the crate one tile against the cracked wall, then lie up onto the fuse spur. The 2×2 wall north of the cracked one was dropped after the first play ("unnecessary... off to the side") |
 | `02` Headframe | 12 / 77 | A fuse each side of the crate. The near one throws you off the edge. Lying along the far one throws you over the gap, landing standing under the goal |
 | `03` Trip Wire | 19 / 449 | Nudge the stone, kick the crate, then come down between them and roll toward the stone. It slides onto the fuse, and the crate behind you throws you over it |
-| `04` Two Birds | 38 / 1097 | One crate, no button. Four kicks round to the one tile beside both the fuse and the goal's wall. One blast opens the wall and throws you across the chasm onto the switch for the bridges back |
+| `04` Two Birds | 40 / 1133 | One crate, no button. Four kicks round to the one tile beside both the fuse and the goal's wall. One blast opens the wall and throws you across the chasm onto the switch for the bridges back. Turned 180 degrees after the first play, with the goal's way bending east past the wall onto two bridges, so neither the crate's tile nor the goal hides behind the wall |
 | `05` Crosscut | 42 / 1135 | Two walls off one hatch. Blow the north one from the south spur's fuse. Fetch a second crate, kick it east, then lie onto the switch and the fuse beside it: the goal's bridge comes out and the east wall falls in one move |
 
 Two changes from the pitch:
@@ -1484,6 +1484,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-20 — World 10 batch 1 played.** "okay the wall seems unnecessary in the first level, as it is off to the side. in the 3rd level trip wire, putting the stone on the fuse to detonate the block actually launches the block, but doesn't detonate the bomb at all, which is an issue. with two birds, i would actually like the stage rotated 180 degrees to avoid the hiding of tiles behind a wall issue i was talking about, functionally that level is fine and its pretty interesting. crosscut is fine, no issues there." → `01`: the side wall removed, par unchanged. `03`: a renderer bug, not the rules. A stone nudged onto a fuse in a move where the block also travels took the water ride's path in `main.ts`, which played the throw and skipped the blast; it now plays the blast (and any mines it sets off) at its place in the move. `04`: turned 180 degrees. That put the cracked wall in front of the goal, so the goal's way now bends east past the wall onto two bridges (par 38 → 40, 1133 states, nothing hidden). `05` kept as built. "commit it, headframe was fine too" → `02` kept as built; batch 1 settled.
 
 **2026-12-20 — World 10, batch 1 built.** "commit it, build all five, levels first" → The freeze committed (`4b2a133`). `mine-01`…`05` built on the stand-in look and won at par in headless Chrome (*World 10, batch 1*). Cave-In was replaced by Trip Wire, since it needed three kicked things. Two Birds was rebuilt for one crate, since the dispenser never puts two crates out, and it swapped places with Crosscut.
 

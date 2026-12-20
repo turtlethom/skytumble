@@ -797,14 +797,20 @@ class Game {
       if (riding && !quiet) await this.stonesArrive(this.world.stoneArrival());
       // Nudged from the water: the walls and gates the stone's press moves finish moving before the
       // current takes the block on (the user, 2026-11-29: the block went through a gate still sinking).
+      // A stone nudged onto a fuse with the block in the crate's reach: the blast, then the throw (mine-03,
+      // the user: "launches the block, but doesn't detonate the bomb at all").
       if (result.motions.length) {
         await effects();
         for (const [i, motion] of result.motions.entries()) {
           if (scene !== this.scene) return;
+          if (result.blast && i === result.blast.after) await this.nudgeBlast(result);
+          if (scene !== this.scene) return;
           await this.world.move(motion);
           if (scene !== this.scene) return;
+          if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
           await Promise.all((result.held ?? []).filter((h) => h.after === i + 1).map((h) => this.world.hold(motion.to, h)));
         }
+        if (result.blast && result.blast.after >= result.motions.length) await this.nudgeBlast(result);
         return;
       }
       if (!riding || !quiet) await effects();
@@ -917,6 +923,12 @@ class Game {
     this.shown = result.state;
     this.world.setHolds(result.state);
     await Promise.all([result.toggled || result.pours ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+  }
+
+  /** A stone nudged onto a fuse: the blast, and any mines it sets off (`effects` leaves them to it). */
+  private async nudgeBlast(result: ReturnType<typeof step>): Promise<void> {
+    await this.showBlast(result);
+    if (result.mines) await this.world.mineBlasts(result.mines);
   }
 
   /** The mine's blast, a fuse pressed: it resolves as the throw starts, and the reach goes. */
