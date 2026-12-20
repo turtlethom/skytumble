@@ -311,7 +311,7 @@ const CRATER: Theme = {
 };
 
 /**
- * World 10, the mine: Copper Seam (the user took Claude's four picks, 2026-12-20: "go with your picks, build the tile
+ * World 10, the mine: Copperhill Mines (the user took Claude's four picks, 2026-12-20: "go with your picks, build the tile
  * sheet"). Dark slate floor with thin copper and gold veins; walls of timber shoring strapped with iron, so the
  * cracked walls are the only rock walls and read as the ones a blast opens; a pale ash block with iron corners, like
  * a tool chest, light on the slate and nothing like the crate's brown. Green, purple, blue and white switches, as in

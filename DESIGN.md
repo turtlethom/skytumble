@@ -200,7 +200,7 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 2. **Mine Lab `16`–`18`**, the charge: liked with the rest ("functionally though, i like everything in all the labs", 2026-12-20).
 3. **For World 10's batches** (the user, 2026-12-20): Sapper's choosing where to blow; chains sparingly; a minefield only with a tricky puzzle behind it; Volley's two crates in two directions; Artillery's line as a sequence (open one wall, do something past it, open the next). Ideas on Volley, not chosen: two lines each parking a crate, set off in order; a fuse past a wall only the other slinger opens; a switch wall that moves where a crate parks. The charge and buried pieces go in some levels, not every one; in the biome, islands get real shapes with more going on, not the lab's plain squares.
 4. **World 10, batch 1 settled** (*World 10, batch 1*, 2026-12-20): `mine-01`…`05`, played and fixed (`01`'s side wall dropped, `03`'s missing blast drawn, `04` turned round), still staged among the Labs (`LAB_IDS` in `src/levels/index.ts`), reached with dev mode, `/mine-01` or `?level=mine-01&dev`.
-5. **Copper Seam's look** (2026-12-20): the tile sheet (*Copper Seam: tile sheet, first build*, `?sheet=mine`) and the scenery (*Copper Seam: scenery*, "the scenery is perfect now") are committed. Three questions on the tile sheet were never answered (are the floor's veins too faint, do the walls read as shoring, should the cracked walls' green moss become rock dust in a mine). **The island and backdrop are built and the chapter is in the campaign** (*Copper Seam: world map*), waiting for the user's look, with How To Play's hidden pieces fixed (playtest log, 2026-12-20). The crest is built (a pick and hammer crossed). **The name is open again** (the user, 2026-12-20: "i don't know if Copper Seam is the name i'd go with"): Claude pitched alternatives, waiting on a pick. **Next:** the panels' ornaments, the sounds (only `crateRise` is its own so far; the charge borrows the crate's blast), and more batches.
+5. **Copperhill Mines' look** (2026-12-20): the tile sheet (*Copperhill Mines: tile sheet, first build*, `?sheet=mine`) and the scenery (*Copperhill Mines: scenery*, "the scenery is perfect now") are committed. Three questions on the tile sheet were never answered (are the floor's veins too faint, do the walls read as shoring, should the cracked walls' green moss become rock dust in a mine). **The island and backdrop are built and the chapter is in the campaign** (*Copperhill Mines: world map*), waiting for the user's look, with How To Play's hidden pieces fixed (playtest log, 2026-12-20). The crest is built (a pick and hammer crossed). **Renamed Copperhill Mines** (the user, 2026-12-20: "i don't know if Copper Seam is the name i'd go with", then "go with Copperhill Mines"). **Next:** the panels' ornaments, the sounds (only `crateRise` is its own so far; the charge borrows the crate's blast), and more batches.
 6. **The user's side, from their question on speeding up level-making** (2026-12-20): a difficulty target and an ASCII sketch in each pitch, freezing the mine rules once happy, and notes on several levels at once.
 
 The resume point before this one, through the minefield and the slinger levels' start, is in `DESIGN-archive.md`, *Pick up here, as it stood through the slinger levels*.
@@ -651,11 +651,11 @@ Two changes from the pitch:
 
 Three of the five have one crate and no button (`02`, `03` and `04`), so many states are dead ends: a crate lost or spent too early can't be replaced (`04`: 668 of 1238). Undo covers these. Ask whether a button is wanted for forgiveness.
 
-**Copper Seam: tile sheet, first build** (2026-12-20, `?sheet=mine`, theme id `mine`; `&walls` for the walls up close, `&gray`, `&bridges=0`; World 10's batch levels `mine-…` take the look, while the Mine Lab stays on the neutral lab tiles). The user took Claude's four picks: "go with your picks, build the tile sheet".
+**Copperhill Mines: tile sheet, first build** (2026-12-20, `?sheet=mine`, theme id `mine`; `&walls` for the walls up close, `&gray`, `&bridges=0`; World 10's batch levels `mine-…` take the look, while the Mine Lab stays on the neutral lab tiles). The user took Claude's four picks: "go with your picks, build the tile sheet".
 
 | Piece | As built |
 |---|---|
-| Name | **Copper Seam** |
+| Name | **Copperhill Mines** (renamed 2026-12-20 from Copperhill Mines, the user's pick from names with Copper and with Mines: "go with Copperhill Mines") |
 | Floor | Dark slate (`0x5b5753`, style `seam`, `seamTexture` in `world.ts`): cleavage bands and lines at one slant per slab, chipped edges, grit. Half the slabs carry one thin vein from an edge, copper, or gold on one slab in four. The first build gave every slab one or two branching veins and read as crazed, in color and in `&gray` |
 | Walls | **Timber shoring** (`shoringCanvas`): square timbers in courses, two to a texture repeat (four and then three read as brick), butt joints staggered, grain and checks, two iron straps riveted down across every course. Weathered grey-brown, duller than the crate's planks. The cracked walls stay rough stone, the only rock walls, so they read as the ones a blast opens |
 | Block | Pale ash (`0xdccaa4`) with grain and **iron corner brackets** on every face (`Theme.block.corners`, painted into the grain map), like a tool chest. In `&gray` it is the lightest thing on the board |
@@ -666,7 +666,7 @@ Three of the five have one crate and no button (`02`, `03` and `04`), so many st
 
 Still to come: the crest and panels' ornaments, the world's island and backdrop on the world map, the chapter in the campaign, and the sounds.
 
-**Copper Seam: scenery** (2026-12-20, `src/render/workings.ts`, `WorkingsScenery`, theme sky `mine`). The first build ("commit it, then build the scenery") was an open working: a ring of layered rock with copper veins, its broken rim against the daylight, tunnel mouths, headframes on the rim. The user: "this looks way too much like mountains. there should be more of a mineshaft feel" (the bats kept: "i like the bats"). Rebuilt as a **timbered mine shaft**, with no sky anywhere:
+**Copperhill Mines: scenery** (2026-12-20, `src/render/workings.ts`, `WorkingsScenery`, theme sky `mine`). The first build ("commit it, then build the scenery") was an open working: a ring of layered rock with copper veins, its broken rim against the daylight, tunnel mouths, headframes on the rim. The user: "this looks way too much like mountains. there should be more of a mineshaft feel" (the bats kept: "i like the bats"). Rebuilt as a **timbered mine shaft**, with no sky anywhere:
 
 | Piece | As built |
 |---|---|
@@ -677,14 +677,14 @@ Still to come: the crest and panels' ornaments, the world's island and backdrop 
 | Moving things | A lift **cage** riding slowly down into the dark on its guides and back, resting at each end, its lantern lighting the timbers it passes; ladders down two walls; crossbeams spanning the shaft far below; five **bats** looping near the walls over the tunnels (lower down, in the dark, they were lost); dust drifting beside the board |
 | Cost | 11 draws: walls, tunnels, one merged mesh for every timber, rail, cart and lantern cage (rebuilt per board), the cage, three sets of points (lanterns, far lanterns, dust), and the bats as two instanced meshes |
 
-**Copper Seam: world map** (2026-12-20; the user: "commit it, then build the island and backdrop"). The chapter is in the campaign after Cinderfall (`mine` out of `LAB_IDS`, titled Copper Seam, tag *Crates & fuses*), so the world lock applies; the teaser island follows it.
+**Copperhill Mines: world map** (2026-12-20; the user: "commit it, then build the island and backdrop"). The chapter is in the campaign after Cinderfall (`mine` out of `LAB_IDS`, titled Copperhill Mines, tag *Crates & fuses*), so the world lock applies; the teaser island follows it.
 
 | Piece | As built |
 |---|---|
 | Island | Dark slate top with a copper vein across one corner and a copper rim; a cliff of timber cribbing with a side tunnel's square timber set in it, its lantern glowing inside. Pitched on the top, moved to the cliff because the top holds the name, as Cinderfall's lava and Coral Cay's falls are. The level grid's cards keep the slate without the vein (it read as a scratch on every mini-map) |
 | Backdrop | `mineBackdrop` in `backdrops.ts`: across the shaft to its far wall, cribbed in long timbers (short ones read as brick, as on the tile sheet) with beams and posts, the side walls running toward it in perspective so it reads as a shaft; daylight falling from high up through drifting dust, everything below sinking into the dark; two side tunnels either side of the islands, lit by lanterns, track out onto plank shelves, a cart in one; the lift cage on its cables riding slowly up and down, off the island's card; a ladder; far lanterns and crossbeams below; two slabs of the board's slate with copper veins; three bats looping, wings beating fast. No sky |
 | Crest | A pick and hammer crossed (`--crest` in the `mine` theme): a mine at a glance, and clear of Cinderfall's flame and the crate's fire. On the journey bar and on the panels' top edge (2026-12-20, "commit it, then build the crest") |
-| Still to come | The panels' ornaments, the sounds; the name is open again (below) |
+| Still to come | The panels' ornaments, the sounds |
 
 **World 9: the lava world** (lava streams that switches turn on and off + pushable stones), settled in a grilling 2026-12-03 (Discover, Challenge, Converge); rules and the first two lab levels built 2026-12-04, **rules frozen 2026-12-06** (the user: "freeze the rules and build them"), the burn on lava coming back included. **Named Cinderfall** (the user, 2026-12-06, picked from the list after turning down Ember Crater, Mount Kindle, Cinder Caldera and The Smoulder).
 
@@ -1520,6 +1520,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-20 — World 10 renamed Copperhill Mines.** "commit it, but what about a name with Copper?" → Committed the crest (`73dcba6`); names with Copper pitched (Copper Lode first). "actually what about with mines?" → Names with Mines pitched (Copperhill Mines first). "go with Copperhill Mines" → The chapter's title, the code's comments, CLAUDE.md and DESIGN.md's current sections renamed; the log keeps the old name where it was written.
 
 **2026-12-20 — Copper Seam's crest; the name reopened.** "commit it, then build the crest. also i don't know if Copper Seam is the name i'd go with." → Committed (`f5e9147`). The crest built: a pick and hammer crossed, checked on the journey bar and the Esc panel. Names pitched (*Pick up here*, item 5).
 

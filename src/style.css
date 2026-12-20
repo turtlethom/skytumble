@@ -175,7 +175,7 @@ body[data-theme='crater'] .toast {
   color: #1c0f09;
 }
 
-/* World 10, Copper Seam (tile sheet stage, 2026-12-20): inside a mine. Daylight down the shaft high up, falling
+/* World 10, Copperhill Mines (tile sheet stage, 2026-12-20): inside a mine. Daylight down the shaft high up, falling
    through warm lantern haze into the dark of the workings, so the slate board reads against it and every gap is a
    drop into the dark. Dark timber panels with a copper accent. Its crest is a pick and hammer crossed (2026-12-20). */
 body[data-theme='mine'],
@@ -1360,7 +1360,7 @@ body[data-theme='lagoon'] .dialog h2::after {
     radial-gradient(circle at 64% 2%, rgba(255, 140, 60, 0.7) 0, rgba(255, 140, 60, 0) 10%),
     linear-gradient(var(--cliff), var(--cliff-dark));
 }
-/* Copper Seam's island (2026-12-20, with its scenery): dark slate with a copper vein and rim, timber cribbing
+/* Copperhill Mines' island (2026-12-20, with its scenery): dark slate with a copper vein and rim, timber cribbing
    beneath, and a side tunnel's square timber set in it, its lantern glowing inside (the top holds the name, so
    the island's one touch is in the cliff, as Cinderfall's lava and Coral Cay's falls are). */
 .sm-island.mine,
@@ -2132,7 +2132,7 @@ body.at-menu .bottom {
   }
 }
 
-/* Copper Seam's bats loop near the walls, wings beating fast; dust drifts down the daylight; the cage rides. */
+/* Copperhill Mines' bats loop near the walls, wings beating fast; dust drifts down the daylight; the cage rides. */
 .bd-drift.bd-bat {
   animation-name: bd-loop;
   animation-timing-function: ease-in-out;

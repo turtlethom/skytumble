@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Scenery, canvas, seeded, softDot } from './scenery';
 
 /**
- * Copper Seam's surroundings (world 10, 2026-12-20). The board hangs in a timbered mine shaft: four walls of
+ * Copperhill Mines' surroundings (world 10, 2026-12-20). The board hangs in a timbered mine shaft: four walls of
  * timber cribbing framed by heavy beams and posts, rising past the top of the screen from every turn, so no sky
  * shows (the user, on the first build's open working: "this looks way too much like mountains. there should be
  * more of a mineshaft feel"). A side tunnel goes back into the rock from every wall, square timber sets receding

@@ -6773,7 +6773,7 @@ function sandTexture(shades: number[], seed: number): THREE.CanvasTexture {
 }
 
 /**
- * Dark slate with copper and gold veins (world 10, Copper Seam, 2026-12-20): a slab of slate in the floor's four
+ * Dark slate with copper and gold veins (world 10, Copperhill Mines, 2026-12-20): a slab of slate in the floor's four
  * greys, its cleavage showing as long faint bands and lines across it, the edges chipped, and one or two thin veins
  * wandering over it, copper (the fifth shade) and now and then gold (the sixth), each with a lit edge and a few
  * glints; a gold fleck or two in the grit. The veins are thin, so no tile reads as a switch or a crate's glow.

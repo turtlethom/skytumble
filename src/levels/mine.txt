@@ -1,4 +1,4 @@
-title: Copper Seam
+title: Copperhill Mines
 
 === mine-01
 par: 11

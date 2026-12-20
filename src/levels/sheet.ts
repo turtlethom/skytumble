@@ -198,7 +198,7 @@ export function craterSheet(bridgesOn: number): Level {
 }
 
 /**
- * World 10's tiles (`?sheet=mine`, Copper Seam): switches in its four colors and stones, walls of timber shoring
+ * World 10's tiles (`?sheet=mine`, Copperhill Mines): switches in its four colors and stones, walls of timber shoring
  * raised and sunk and the low kind, bridges, planks; then the mine's own pieces: the crate in its hatch with its reach
  * glowing, the dispense button, a fuse, a mine, a charge, a slinger aimed east, and three cracked walls, plain, over a
  * purple switch and over a fuse. Not a puzzle (`&bridges=0` retracts the bridges).

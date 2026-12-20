@@ -42,7 +42,7 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('cay', cay),
   // World 9, Cinderfall: lava streams that switches cut and restart, and stones that cool in them (2026-12-06).
   parseChapter('cinder', cinder),
-  // World 10, Copper Seam: the powder crate, fuses, cracked walls, slingers, mines, charges and buried pieces (2026-12-20).
+  // World 10, Copperhill Mines: the powder crate, fuses, cracked walls, slingers, mines, charges and buried pieces (2026-12-20).
   parseChapter('mine', mine),
   // The rule prototypes from the ice lab playtest.
   parseChapter('lab', lab),

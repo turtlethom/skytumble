@@ -1222,7 +1222,7 @@ function cinderSalamander(x: number, y: number, k: number, walk: number): string
       </g>`;
 }
 
-// Copper Seam: looking across the timbered shaft, as in play (render/workings.ts), with no sky (the open working
+// Copperhill Mines: looking across the timbered shaft, as in play (render/workings.ts), with no sky (the open working
 // read as mountains). Daylight falls from high up the shaft through dust; the cribbed walls, framed in beams and
 // posts, sink into the dark, the side walls running toward the far one so it reads as a shaft. A side tunnel in
 // the far wall glows with its lanterns either side of the islands, track running out onto a plank shelf, a cart
