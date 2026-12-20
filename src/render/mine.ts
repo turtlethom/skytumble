@@ -18,6 +18,13 @@ const FALL_MS = 800;
 const BLAST_MS = 900;
 const CRUMBLE_MS = 900;
 const WOOD = 0x8a5a32;
+// Shared by every blast (2026-12-20, the user on chain reactions' cost): one box for all debris, scaled per
+// piece, drawn as one instanced mesh per material per blast; the fireball's spheres.
+const BIT = new THREE.BoxGeometry(1, 1, 1);
+const BALL = new THREE.SphereGeometry(0.5, 20, 14);
+const CORE = new THREE.SphereGeometry(0.3, 16, 12);
+let debris: { wood: THREE.MeshStandardMaterial; rock: THREE.MeshStandardMaterial } | null = null;
+const debrisMats = () => (debris ??= { wood: new THREE.MeshStandardMaterial({ color: WOOD, roughness: 0.9 }), rock: new THREE.MeshStandardMaterial({ color: 0x7d7062, roughness: 0.95, flatShading: true }) });
 const STRAP = 0x3b2a1c;
 const REACH = 0xff8a2a;
 /** Between one mine of a chain and the next. */
@@ -514,6 +521,10 @@ export class MineView {
   private slingers: Slinger[] = [];
   private lineMat = new THREE.MeshBasicMaterial({ color: FLIGHT, transparent: true, opacity: 0.75, depthWrite: false });
   private shards: THREE.Object3D[] = [];
+  private flash = new THREE.PointLight(0xff9a40, 0, 6);
+  /** The blast that has the light: the latest one. */
+  private flashBy = 0;
+  private warm: THREE.InstancedMesh[] = [];
   private epoch = 0;
   private shown: State['bomb'];
   /** A crate flung to a stop, still in the air: its stand-in, until it lands. */
@@ -550,6 +561,21 @@ export class MineView {
     fuse.position.set(0.31, CRATE / 2 + 0.08, -0.31);
     this.crate.add(fuse);
     this.group.add(this.crate);
+    // The blasts' one light, on the board from the start and dark between blasts: a light added per blast
+    // changes the scene's light count, and three.js recompiles every lit material for it, a stutter on each
+    // blast of a chain.
+    this.flash.position.y = 1;
+    this.group.add(this.flash);
+    // The debris's instanced shaders, compiled with the board (`renderer.compile` sees only what shows), then
+    // hidden once the intro starts: the first blast mustn't compile them.
+    const mats = debrisMats();
+    this.warm = [mats.wood, mats.rock].map((m) => {
+      const k = new THREE.InstancedMesh(BIT, m, 1);
+      k.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
+      k.frustumCulled = false;
+      this.group.add(k);
+      return k;
+    });
     const glow = new THREE.MeshBasicMaterial({ color: REACH, transparent: true, opacity: 0.32, depthWrite: false });
     for (let i = 0; i < 4; i++) {
       const q = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), glow);
@@ -741,6 +767,7 @@ export class MineView {
     // Craters are only for show: they go when the board is back to its start (a restart).
     if (!state.opened && (state.stones?.length ?? 0) === (this.level.stones?.length ?? 0) && state.bomb?.x === this.level.bomb?.x && state.bomb?.y === this.level.bomb?.y) this.clearCraters();
     this.riseId++;
+    this.flash.intensity = 0;
     this.place(state.bomb);
     this.showField(state);
     this.openShutters(0);
@@ -793,6 +820,7 @@ export class MineView {
    * the shutters roll back, it comes up, and they close under it.
    */
   introDrop(t: number): void {
+    for (const k of this.warm) k.visible = false;
     if (!this.shown) return;
     if (t === 0) this.introRose = false;
     if (t < 1) return this.rise(0);
@@ -953,44 +981,62 @@ export class MineView {
     this.sound('stoneLost');
     // An orange shell round a white-hot core, painted over the scene (added light washes out on a bright sky).
     const glow = (color: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false });
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 14), glow(0xff7a1a));
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), glow(0xfff0b0));
+    const ball = new THREE.Mesh(BALL, glow(0xff7a1a));
+    const core = new THREE.Mesh(CORE, glow(0xfff0b0));
     ball.add(core);
     // A tunnel's fireball sits in the middle of its 3×1, at the rubble, and swells wider.
     const into = b.tunnel ? DIR_DELTA[b.tunnel] : { dx: 0, dy: 0 };
     const [bx, by] = [b.x + into.dx * 0.5, b.y + into.dy * 0.5];
     const big = b.tunnel ? 1.5 : 1;
     ball.position.set(bx, b.tunnel ? 0.8 : 0.4, by);
-    const light = new THREE.PointLight(0xff9a40, 0, 6);
-    light.position.set(bx, 1, by);
-    this.group.add(ball, light);
-    this.shards.push(ball, light);
-    // Splinters of the crate, and chunks of what broke.
-    const bits: { m: THREE.Mesh; v: THREE.Vector3; spin: THREE.Vector3 }[] = [];
-    const wood = new THREE.MeshStandardMaterial({ color: WOOD, roughness: 0.9 });
-    const rock = new THREE.MeshStandardMaterial({ color: 0x7d7062, roughness: 0.95, flatShading: true });
-    const spray = (x: number, y: number, n: number, mat: THREE.Material, size: number, up: number) => {
+    const flashId = ++this.flashBy;
+    this.flash.position.set(bx, 1, by);
+    this.group.add(ball);
+    this.shards.push(ball);
+    // Splinters of the crate, and chunks of what broke: one instanced mesh each, no shadows.
+    type Bit = { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; spin: THREE.Vector3; size: THREE.Vector3 };
+    const wood: Bit[] = [];
+    const rock: Bit[] = [];
+    const spray = (into: Bit[], x: number, y: number, n: number, size: number, up: number) => {
       for (let i = 0; i < n; i++) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(size * (0.6 + Math.random()), size * (0.5 + Math.random() * 0.6), size * (0.6 + Math.random())), mat);
-        m.position.set(x + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, y + (Math.random() - 0.5) * 0.5);
-        m.castShadow = true;
         const a = Math.random() * Math.PI * 2;
-        const s = 1.5 + Math.random() * 2.5;
-        bits.push({ m, v: new THREE.Vector3(Math.cos(a) * s, up + Math.random() * 3, Math.sin(a) * s), spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8) });
-        this.group.add(m);
-        this.shards.push(m);
+        const sp = 1.5 + Math.random() * 2.5;
+        into.push({
+          p: new THREE.Vector3(x + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, y + (Math.random() - 0.5) * 0.5),
+          v: new THREE.Vector3(Math.cos(a) * sp, up + Math.random() * 3, Math.sin(a) * sp),
+          r: new THREE.Euler(),
+          spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8),
+          size: new THREE.Vector3(size * (0.6 + Math.random()), size * (0.5 + Math.random() * 0.6), size * (0.6 + Math.random())),
+        });
       }
     };
-    spray(bx, by, 14, wood, 0.12, 4);
+    spray(wood, bx, by, 14, 0.12, 4);
     for (const c of b.opened) {
       const crack = this.cracks.find((k) => k.x === c.x && k.y === c.y);
       if (crack) crack.wall.visible = false;
-      spray(c.x, c.y, 10, rock, 0.2, 2);
+      spray(rock, c.x, c.y, 10, 0.2, 2);
     }
     for (const c of b.shattered) {
       stoneShattered(c);
-      spray(c.x, c.y, 9, rock, 0.18, 2.5);
+      spray(rock, c.x, c.y, 9, 0.18, 2.5);
     }
+    const mats = debrisMats();
+    const sets = ([[wood, mats.wood], [rock, mats.rock]] as const).filter(([bits]) => bits.length).map(([bits, mat]) => {
+      const mesh = new THREE.InstancedMesh(BIT, mat, bits.length);
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.shards.push(mesh);
+      return { bits, mesh };
+    });
+    const place = new THREE.Matrix4();
+    const turn = new THREE.Quaternion();
+    const draw = (shrink: number) => {
+      for (const { bits, mesh } of sets) {
+        bits.forEach((bit, i) => mesh.setMatrixAt(i, place.compose(bit.p, turn.setFromEuler(bit.r), bit.size.clone().multiplyScalar(shrink))));
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    };
+    draw(1);
     // No scorch on the hatch: its iron shutters, scorched, read as an open pit.
     const hatch = this.level.bomb && b.x === this.level.bomb.x && b.y === this.level.bomb.y;
     if (!b.tunnel && !b.holes && !hatch) this.crater(b.x, b.y);
@@ -1001,22 +1047,24 @@ export class MineView {
       const ms = t * (BLAST_MS + CRUMBLE_MS);
       const dt = (ms - last) / 1000;
       last = ms;
-      for (const bit of bits) {
-        if (bit.m.position.y <= 0.05 && bit.v.y < 0) {
-          bit.v.multiplyScalar(0.6);
-          bit.v.y = 0;
-          bit.m.position.y = 0.05;
-        } else bit.v.y -= g * dt;
-        bit.m.position.addScaledVector(bit.v, dt);
-        bit.m.rotation.x += bit.spin.x * dt;
-        bit.m.rotation.y += bit.spin.y * dt;
-        bit.m.rotation.z += bit.spin.z * dt;
-        if (t > 0.6) bit.m.scale.setScalar(Math.max(0, 1 - (t - 0.6) / 0.4));
+      for (const { bits } of sets) {
+        for (const bit of bits) {
+          if (bit.p.y <= 0.05 && bit.v.y < 0) {
+            bit.v.multiplyScalar(0.6);
+            bit.v.y = 0;
+            bit.p.y = 0.05;
+          } else bit.v.y -= g * dt;
+          bit.p.addScaledVector(bit.v, dt);
+          bit.r.set(bit.r.x + bit.spin.x * dt, bit.r.y + bit.spin.y * dt, bit.r.z + bit.spin.z * dt);
+        }
       }
+      draw(t > 0.6 ? Math.max(0, 1 - (t - 0.6) / 0.4) : 1);
     });
     void flying.then(() => {
-      if (epoch !== this.epoch) return;
-      for (const bit of bits) bit.m.removeFromParent();
+      for (const { mesh } of sets) {
+        mesh.removeFromParent();
+        mesh.dispose();
+      }
     });
     const fire = this.tween(BLAST_MS, (t) => {
       if (epoch !== this.epoch) return;
@@ -1025,11 +1073,14 @@ export class MineView {
       (ball.material as THREE.MeshBasicMaterial).opacity = 0.95 * Math.min(1, Math.max(0, (1 - t) / 0.6));
       (ball.material as THREE.MeshBasicMaterial).color.setHSL(0.075 - t * 0.06, 1, 0.52 - t * 0.32);
       (core.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.5);
-      light.intensity = 40 * Math.max(0, 1 - t * 2);
+      // The latest blast has the light.
+      if (flashId === this.flashBy) this.flash.intensity = 40 * Math.max(0, 1 - t * 2);
     });
     void fire.then(() => {
       ball.removeFromParent();
-      light.removeFromParent();
+      (ball.material as THREE.Material).dispose();
+      (core.material as THREE.Material).dispose();
+      if (flashId === this.flashBy) this.flash.intensity = 0;
     });
     // The throw starts with the fireball (the user, 2026-12-19: at the same moment, as if the blast hit the block).
   }
