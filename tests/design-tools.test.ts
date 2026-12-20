@@ -491,6 +491,23 @@ describe('lava in the tools', () => {
     expect(mineWork(fuse, solve(fuse)!.steps)).toEqual(expect.arrayContaining(['mine chain', 'mine throw', 'fuse press']));
   });
 
+  it('read the charge: what its island drops, its fuses and their throws, and its blast in uses and traces', () => {
+    // Homeward: the charge's island, its two fuses (one throwing home, one into nothing), and the crate's note.
+    const home = findLevel('minelab-16')!.level;
+    expect(mineLint(home).join('\n')).toContain('/@9,0: drops 15 tiles, fuses on it 8,0 9,1, fuse 9,1 throws down, fuse 8,0 throws left, note: its fuses also fire a crate out on the board');
+    expect(mineWork(home, solve(home)!.steps)).toEqual(expect.arrayContaining(['blast throw', 'charge fuse', 'charge throw', 'charge drop']));
+    // Scorched Earth: the bridge starts out, joining the two islands, so either charge drops both.
+    expect(mineLint(findLevel('minelab-18')!.level).join('\n')).toContain('/@9,7: drops 47 tiles');
+    // With it in, only its own island; the lint gives the most it can drop.
+    expect(mineLint(toLevel({ rows: ['S#F/0#', '......', 'G.....'], switches: [], on: [], shape: 2 })).join('\n')).toContain('/@3,0: drops 4 tiles (6 with every bridge out)');
+    // A charge no fuse sits beside, with none on its island: only a blast sets it off; the trace names it.
+    expect(mineLint(toLevel({ rows: ['SB(/#G', '......', '#####.'], switches: [], on: [], shape: 2 })).join('\n')).toMatch(/WARN: no fuse on its island/);
+    const chain = toLevel({ rows: ['SB(/#B', '......', 'G#####'], switches: [], on: [], shape: 2 });
+    const r = play(chain, initialState(chain), 'right');
+    expect(mineUses(chain, initialState(chain), r)).toEqual(expect.arrayContaining(['mine stone', 'charge chain', 'charge took stone', 'charge drop']));
+    expect(bombText(r)).toContain('CHARGE(3,0 dropped 3)');
+  });
+
   it('read the powder crate: kicks to each wall, fuses near it, the uses along a route, and its trace', () => {
     // Kick Start: the wall is a kick away, the fuse two tiles off (a throw could happen there).
     const kick = findLevel('minelab-02')!.level;

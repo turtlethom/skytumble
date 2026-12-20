@@ -36,10 +36,11 @@ export type StateKey = number | string;
 
 export function stateKey(level: Level, s: State, splits = level.tiles.includes(Tile.Splitter), paints = hasPaint(level)): StateKey {
   const key = numberKey(level, s, splits, paints);
-  if (!level.bomb && !level.mines) return key;
-  // The bomb's cell (`-` while a fresh one waits), which cracked walls are open, and which mines went off.
+  if (!level.bomb && !level.mines && !level.charges) return key;
+  // The bomb's cell (`-` while a fresh one waits), which cracked walls are open, which mines went off, and
+  // which islands the charges dropped.
   const b = s.bomb;
-  return `${key}:${b ? b.y * level.width + b.x : '-'}:${s.opened ?? 0}:${s.blown ?? 0}`;
+  return `${key}:${b ? b.y * level.width + b.x : '-'}:${s.opened ?? 0}:${s.blown ?? 0}${s.dropped ? `:${s.dropped.join('.')}` : ''}`;
 }
 
 function numberKey(level: Level, s: State, splits: boolean, paints: boolean): number {

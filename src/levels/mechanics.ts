@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'mines' | 'dispenser';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'mines' | 'dispenser' | 'charge';
 
 export interface Mechanic {
   id: MechanicId;
@@ -416,6 +416,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['S)#F#Z###G', '.....}....']),
     moves: moves('RRRRRR'),
   },
+  {
+    id: 'charge',
+    name: 'The charge',
+    text: 'A crate\'s square top in the floor, with red straps crossed over it, is a charge, wired to its whole island. Press a fuse on that island and it goes off: it blasts as the bomb does, and a block beside it is thrown away from it, as far as a launch pad flies. Then the whole island drops, every tile joined to it, as far as the gaps (a bridge that is out joins the next island too). Anything still on it falls with it, so line up beside the charge before you press. A blast that reaches a charge sets it off too.',
+    basic: false,
+    // Stand up onto the fuse beside the charge: thrown west over the gap, the island drops behind; one roll to
+    // the goal.
+    level: parseLevel(['G##...F/#', '......###', '......#..', '......S..']),
+    moves: moves('UUL'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -481,6 +491,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Slinger)) found.add('slinger');
   if (level.mines?.length) found.add('mines');
   if (tiles.includes(Tile.Dispenser)) found.add('dispenser');
+  if (level.charges?.length) found.add('charge');
   return [...found];
 }
 

@@ -1,4 +1,4 @@
-import { blockCells, blockLength, findGoal, initialState, isRing, isSolid, isWall, lavaOf, layerView, play, ringLocked, tileAt } from '../game/rules';
+import { blockCells, blockLength, findGoal, initialState, isRing, isSolid, isWall, lavaOf, layerView, play, ringLocked, tileAt, widestIsland } from '../game/rules';
 import { solve } from '../game/solver';
 import { lampOf } from '../game/ascii';
 import { Level, Move, State, Tile } from '../game/types';
@@ -365,7 +365,7 @@ export function stoneErrors(level: Level): string[] {
   // a wall that comes up under a resting stone waits until the stone is nudged off, as under the block.
   // Fuse switches and cracked walls (the mine, 2026-12-19): a blast shatters a stone beside it.
   // A dispense button (2026-12-20): a stone nudged onto it presses it.
-  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown && t !== Tile.Fuse && t !== Tile.Cracked && t !== Tile.Slinger && t !== Tile.Mine && t !== Tile.Dispenser)) errors.push('stones only mix with the basics (floor, switches, bridges), held switches, walls, water, lava, sluices, pads and splitters, until their other meetings are settled');
+  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown && t !== Tile.Fuse && t !== Tile.Cracked && t !== Tile.Slinger && t !== Tile.Mine && t !== Tile.Dispenser && t !== Tile.Charge)) errors.push('stones only mix with the basics (floor, switches, bridges), held switches, walls, water, lava, sluices, pads and splitters, until their other meetings are settled');
   return errors;
 }
 
@@ -374,7 +374,7 @@ export function stoneErrors(level: Level): string[] {
  * one floor; one bomb, with a fuse switch to set it off or a slinger to fling it; fuse switches, slingers and
  * cracked walls only with a bomb.
  */
-const BOMB_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Fuse, Tile.Cracked, Tile.Slinger, Tile.Mine, Tile.Dispenser]);
+const BOMB_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Fuse, Tile.Cracked, Tile.Slinger, Tile.Mine, Tile.Dispenser, Tile.Charge]);
 
 export function bombErrors(level: Level): string[] {
   const fuses = level.tiles.includes(Tile.Fuse) || !!level.ceiling?.tiles.includes(Tile.Fuse);
@@ -389,12 +389,42 @@ export function bombErrors(level: Level): string[] {
     if (level.startShape) errors.push('mines only meet the normal block, until shapes with them are settled');
     if (level.tiles.some((t) => !BOMB_TILES.has(t))) errors.push('mines only mix with the basics (floor, switches, bridges), walls, stones, held switches and the crate, until their other meetings are settled');
   }
-  if (!level.bomb) return [...errors, ...(buttons ? ['dispense buttons with no hatch for a crate (N or })'] : []), ...(fuses ? ['fuse switches with no bomb to set off'] : []), ...(slingers ? ['slingers with no bomb to fling'] : []), ...(cracks && !mines ? ['cracked walls with no bomb or mine to open them'] : [])];
+  if (level.charges) errors.push(...chargeErrors(level));
+  if (!level.bomb) return [...errors, ...(buttons ? ['dispense buttons with no hatch for a crate (N or })'] : []), ...(fuses && !level.charges ? ['fuse switches with no bomb to set off'] : []), ...(slingers ? ['slingers with no bomb to fling'] : []), ...(cracks && !mines ? ['cracked walls with no bomb or mine to open them'] : [])];
   if (level.ceiling) errors.push('the bomb stays on one floor');
   if (level.startShape) errors.push('the bomb only meets the normal block, until shapes with it are settled');
   if (!fuses && !slingers && !mines) errors.push('a bomb with no fuse switch, slinger or mine to set it off');
   if (level.bombEmpty && !buttons) errors.push('an empty hatch with no dispense button: no crate ever comes');
   if (!mines && level.tiles.some((t) => !BOMB_TILES.has(t))) errors.push('the bomb only mixes with the basics (floor, switches, bridges), walls, stones and held switches, until its other meetings are settled');
+  return errors;
+}
+
+/**
+ * The charge (World 10, 2026-12-20): one floor, the normal block, the bomb's pieces. Its island drops whole, so
+ * under any switch setting (every bridge counted as out) it never holds the goal (the guard settled in the
+ * grilling: a lowered bridge mustn't drop the goal unseen), the crate's hatch, a slinger or a wall no switch
+ * moves (those are drawn merged into one mass, which can't drop a tile at a time).
+ */
+function chargeErrors(level: Level): string[] {
+  const errors: string[] = [];
+  if (level.ceiling) errors.push('charges stay on one floor');
+  if (level.startShape) errors.push('charges only meet the normal block, until shapes with them are settled');
+  if (level.tiles.some((t) => !BOMB_TILES.has(t))) errors.push('charges only mix with the basics (floor, switches, bridges), walls, stones, held switches, mines and the crate, until their other meetings are settled');
+  const w = level.width;
+  const switched = new Set<number>();
+  level.tiles.forEach((t, i) => {
+    if (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.HoldSwitch) switched.add(level.groups[i]);
+  });
+  for (const c of level.charges ?? []) {
+    for (const i of widestIsland(level, c)) {
+      const [x, y] = [i % w, Math.floor(i / w)];
+      const t = level.tiles[i];
+      if (t === Tile.Goal) errors.push(`the charge at ${c.x},${c.y} can drop the goal at ${x},${y}: keep the goal off its island under every switch setting`);
+      if (level.bomb?.x === x && level.bomb.y === y) errors.push(`the charge at ${c.x},${c.y} can drop the crate's hatch at ${x},${y}`);
+      if (t === Tile.Slinger) errors.push(`the charge at ${c.x},${c.y} can drop the slinger at ${x},${y}`);
+      if ((t === Tile.WallUp || t === Tile.WallDown) && !switched.has(level.groups[i])) errors.push(`the charge at ${c.x},${c.y} can drop the wall no switch moves at ${x},${y}`);
+    }
+  }
   return errors;
 }
 

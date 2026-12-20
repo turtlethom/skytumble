@@ -214,7 +214,7 @@ describe('the minefield (mines that blow out the floor)', () => {
     expect(r.outcome).toBe('fall');
     expect(r.mines?.map((b) => [b.x, b.y])).toEqual([[2, 0]]);
     expect(r.mines?.[0].holes).toEqual([{ x: 2, y: 0 }, { x: 1, y: 0 }, { x: 3, y: 0 }]);
-    expect(holed(level, r.state.blown).tiles.slice(0, 5)).toEqual([Tile.Floor, Tile.Empty, Tile.Empty, Tile.Empty, Tile.Goal]);
+    expect(holed(level, r.state).tiles.slice(0, 5)).toEqual([Tile.Floor, Tile.Empty, Tile.Empty, Tile.Empty, Tile.Goal]);
   });
 
   it('a stone nudged onto one sets off a chain; the goal stays, and the holes are for good', () => {
@@ -224,7 +224,7 @@ describe('the minefield (mines that blow out the floor)', () => {
     expect(r.mines?.map((b) => b.x)).toEqual([2, 3, 4]);
     expect(r.state.blown).toBe(0b111);
     expect(r.sank).toEqual([{ x: 2, y: 0 }]);
-    const board = holed(level, r.state.blown);
+    const board = holed(level, r.state);
     expect([1, 2, 3, 4, 5].map((x) => board.tiles[x])).toEqual(Array(5).fill(Tile.Empty));
     expect(board.tiles[6]).toBe(Tile.Goal);
     // A move later the holes are still there, and the solver tells the boards apart.
@@ -239,7 +239,7 @@ describe('the minefield (mines that blow out the floor)', () => {
     expect(r.mines?.map((b) => [b.x, b.y])).toEqual([[2, 0]]);
     expect(r.state.bomb).toBeUndefined();
     // The dispenser is never blown out.
-    expect(holed(level, r.state.blown).tiles[1]).toBe(Tile.Floor);
+    expect(holed(level, r.state).tiles[1]).toBe(Tile.Floor);
   });
 
   it('a mine blast sets off the crate in its reach; a blast throws the block, as the crate does', () => {
@@ -264,5 +264,75 @@ describe('the minefield (mines that blow out the floor)', () => {
   it('validates the minefield: cracked walls a mine opens need no crate', () => {
     expect(bombErrors(parseLevel(['SB(Z#G']))).toEqual([]);
     expect(bombErrors(parseLevel(['S##Z#G']))).toContain('cracked walls with no bomb or mine to open them');
+  });
+});
+
+describe('the charge (an island that drops whole)', () => {
+  /** Stand up onto the fuse beside the charge: thrown west to the first island, and the far island drops. */
+  const outAndBack = (row0 = '###...F/') => parseLevel([row0, 'G.....#.', '......#.', '......S.']);
+  const run = (level: Level, moves: ('up' | 'down' | 'left' | 'right')[]) => {
+    let s = initialState(level);
+    let r!: ReturnType<typeof step>;
+    for (const d of moves) {
+      r = step(level, s, d);
+      s = r.state;
+    }
+    return r;
+  };
+
+  it('parses a charge, and prints it back', () => {
+    const level = outAndBack();
+    expect(level.charges).toEqual([{ x: 7, y: 0 }]);
+    expect(level.tiles[7]).toBe(Tile.Charge);
+    expect(formatLevel(level).split('\n')[0]).toBe('###...F/');
+  });
+
+  it('a fuse pressed on its island sets it off: the block beside it is thrown clear, and the whole island drops', () => {
+    const level = outAndBack();
+    const r = run(level, ['up', 'up']);
+    expect(r.outcome).toBe('ok');
+    expect(r.fused).toEqual([{ x: 6, y: 0 }]);
+    expect(r.mines).toMatchObject([{ x: 7, y: 0, charge: true, launch: 'left' }]);
+    expect(r.mines?.[0].holes?.length).toBe(5);
+    expect(r.state.block).toEqual({ x: 1, y: 0, o: 'X' });
+    expect(r.state.dropped).toEqual([6, 7, 14, 22, 30]);
+    const board = holed(level, r.state);
+    expect([6, 7, 14, 22, 30].map((i) => board.tiles[i])).toEqual(Array(5).fill(Tile.Empty));
+    // The solver tells the dropped island apart.
+    expect(stateKey(level, r.state)).not.toBe(stateKey(level, { ...r.state, dropped: undefined }));
+  });
+
+  it('a block on the island but not beside the charge falls with it', () => {
+    const r = run(parseLevel(['###...F#/', 'G.....#..', '......#..', '......S..']), ['up', 'up']);
+    expect(r.outcome).toBe('fall');
+    expect(r.state.dropped).toEqual([6, 7, 8, 15, 24, 33]);
+  });
+
+  it('a fuse on another island leaves it; a blast reaching it sets it off, and stones and the crate on the island are lost', () => {
+    const apart = parseLevel(['S#F../##', '###......']);
+    const r = step(apart, { ...initialState(apart), block: { x: 0, y: 0, o: 'X' } }, 'right');
+    expect(r.fused).toEqual([{ x: 2, y: 0 }]);
+    expect(r.mines).toBeUndefined();
+    // A mine set off beside it: the chain reaches the charge, whose island takes the stone with it.
+    const chain = parseLevel(['SB(/#B', '......', 'G#####']);
+    const c = step(chain, initialState(chain), 'right');
+    expect(c.mines?.map((b) => [b.x, b.charge ?? false])).toEqual([[2, false], [3, true]]);
+    expect(c.state.dropped).toEqual([3, 4, 5]);
+    expect(c.state.stones).toEqual([]);
+    expect(c.sank).toEqual([{ x: 2, y: 0 }, { x: 5, y: 0 }]);
+  });
+
+  it('an extended bridge carries the island across; retracted, it is a gap', () => {
+    const rows = ['###...F/0#', 'G.....#...', '......#...', '......S...'];
+    expect(run(parseLevel(rows, [], 1), ['up', 'up']).state.dropped).toEqual([6, 7, 8, 9, 16, 26, 36]);
+    expect(run(parseLevel(rows, [], 0), ['up', 'up']).state.dropped).toEqual([6, 7, 16, 26, 36]);
+  });
+
+  it('validation: the goal, the hatch and a wall no switch moves stay off its widest island', () => {
+    expect(bombErrors(outAndBack())).toEqual([]);
+    const goal = parseLevel(['###...F/0G', 'S.........']);
+    expect(bombErrors(goal).join()).toMatch(/can drop the goal at 9,0/);
+    expect(bombErrors(parseLevel(['S#..F/K#G'])).join()).toMatch(/wall no switch moves/);
+    expect(bombErrors(parseLevel(['S#..F/N.G'])).join()).toMatch(/hatch/);
   });
 });

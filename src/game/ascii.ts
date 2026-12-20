@@ -1,4 +1,4 @@
-import { DIRS, Dir, Level, MAX_CRACKS, MAX_MINES, Tile } from './types';
+import { DIRS, Dir, Level, MAX_CHARGES, MAX_CRACKS, MAX_MINES, Tile } from './types';
 
 
 const CONVEYOR_CHARS: Record<Dir, string> = { up: '^', down: 'v', left: '<', right: '>' };
@@ -58,6 +58,8 @@ const MAX_HEDGES = 9;
  *   )  dispense button: a press; with no crate on the board, a fresh one rises out of the hatch
  *   (  a mine (the minefield): anything coming onto it sets it off; the plain floor in its cross blows out
  *      for good, it opens cracked walls and shatters stones beside it, and its blast sets off mines it reaches
+ *   /  a charge: a fuse pressed on its island, or a blast reaching it, sets it off; it blasts as the crate
+ *      does, then its whole island (every tile joined to it, up to the gaps) drops for good
  *   F  fuse switch: a press; the block or a stone coming to rest on it sets off the bomb
  *   Z  cracked wall: stands until a blast beside it opens it
  *   l  slinger: flings a bomb kicked into it the way its entry in `flows` points (`>` `v` `<` `^`, in
@@ -82,6 +84,7 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
   const stones: { x: number; y: number }[] = [];
   const cracks: { x: number; y: number }[] = [];
   const mines: { x: number; y: number }[] = [];
+  const charges: { x: number; y: number }[] = [];
   let bomb: { x: number; y: number } | undefined;
   let bombEmpty = false;
 
@@ -129,6 +132,12 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           tile = Tile.Mine;
           group = mines.length;
           mines.push({ x, y });
+        } else if (c === '/') {
+          if (!ground) throw new Error(`Charges go in the ground, not the ceiling (${x},${y})`);
+          if (charges.length === MAX_CHARGES) throw new Error(`More than ${MAX_CHARGES} charges`);
+          tile = Tile.Charge;
+          group = charges.length;
+          charges.push({ x, y });
         } else if (c === 'Z') {
           if (cracks.length === MAX_CRACKS) throw new Error(`More than ${MAX_CRACKS} cracked walls`);
           tile = Tile.Cracked;
@@ -276,6 +285,7 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
     ...(bomb ? { bomb } : {}),
     ...(cracks.length ? { cracks } : {}),
     ...(mines.length ? { mines } : {}),
+    ...(charges.length ? { charges } : {}),
     ...(bombEmpty ? { bombEmpty: true as const } : {}),
     ...(startShape !== 2 ? { startShape: startShape as 1 | 3 } : {}),
   };
@@ -439,6 +449,7 @@ const CHARS: Record<Tile, string> = {
   [Tile.Fuse]: 'F',
   [Tile.Cracked]: 'Z',
   [Tile.Mine]: '(',
+  [Tile.Charge]: '/',
   [Tile.Dispenser]: ')',
   [Tile.Slinger]: 'l',
 };

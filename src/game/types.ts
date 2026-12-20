@@ -122,6 +122,12 @@ export enum Tile {
    * the crate's start, if nothing rests there. Crates come back only this way.
    */
   Dispenser = 38,
+  /**
+   * A charge (World 10, settled 2026-12-20; group = its index in `Level.charges`): a bomb buried in an island,
+   * its lid showing. A fuse pressed on its island sets it off, and so does any blast that reaches it. It blasts
+   * as the crate does, then its whole island drops: every tile joined to it edge to edge, up to the gaps.
+   */
+  Charge = 39,
 }
 
 /**
@@ -134,6 +140,8 @@ export const PAINT_NAMES = ['none', 'red', 'blue', 'yellow', 'purple', 'orange',
 export const MAX_CRACKS = 12;
 /** The most mines a level may have: each is a bit in `State.blown`. */
 export const MAX_MINES = 24;
+/** The most charges a level may have. */
+export const MAX_CHARGES = 4;
 /** How many moves on lava an ash switch's press gives, when the level doesn't say (`ash:`). At most 7. */
 export const ASH_MOVES = 3;
 
@@ -181,6 +189,8 @@ export interface Level {
   cracks?: { x: number; y: number }[];
   /** Where each mine is buried, by its index; absent if there are none. */
   mines?: { x: number; y: number }[];
+  /** Where each charge is buried, by its index; absent if there are none. */
+  charges?: { x: number; y: number }[];
   /** The hatch at `bomb` starts empty (`}` in the grid): the first crate needs a dispense button. */
   bombEmpty?: true;
   /** For the design tools only: dispense buttons raise nothing (`analyze`'s one-bomb par). */
@@ -237,6 +247,11 @@ export interface State {
    * (`holed`). Absent until one goes off.
    */
   blown?: number;
+  /**
+   * The cells of the islands charges dropped (World 10, the charge), ascending: holes for good. A charge is
+   * gone once its own cell is here. Absent until one goes off.
+   */
+  dropped?: number[];
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

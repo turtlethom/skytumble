@@ -129,8 +129,13 @@ export interface Blast {
   after: number;
   /** A flung bomb hit rubble (phase 2): the blast was 3×1, three wide across this way and one deep, rubble only. */
   tunnel?: Dir;
-  /** A mine went off here (the minefield): the floor in its cross that blew out, for good. Absent for the crate's blast. */
+  /**
+   * A mine went off here (the minefield): the floor in its cross that blew out, for good; for a charge, its whole
+   * island, dropped. Absent for the crate's blast.
+   */
   holes?: { x: number; y: number }[];
+  /** A charge went off here (World 10, the charge): `holes` is its island. */
+  charge?: true;
 }
 
 /** A bomb kicked into a slinger and flung (phase 2): where it flew from and to, and how its flight ended. */
@@ -1008,28 +1013,34 @@ export function heldSwitches(level: Level, state: State): { x: number; y: number
  * fragile tiles act only where the block comes to rest.
  */
 export function step(level: Level, state: State, dir: Dir): StepResult {
-  // The minefield: the move happens on the board with the floor the mines blew out gone.
-  const board = holed(level, state.blown);
-  const r = level.bomb ? fuse(board, state, move(board, state, dir)) : move(board, state, dir);
-  const blown = level.mines ? detonate(level, r) : r;
-  return level.bomb ? dispense(board, state, blown) : blown;
+  // The minefield: the move happens on the board with the floor the mines blew out, and the islands the
+  // charges dropped, gone.
+  const board = holed(level, state);
+  const r = level.bomb || level.charges ? fuse(board, state, move(board, state, dir)) : move(board, state, dir);
+  const blown = level.mines || level.charges ? detonate(level, r) : r;
+  return level.bomb ? dispense(holed(level, blown.state), state, blown) : blown;
 }
 
-const HOLED = new WeakMap<Level, Map<number, Level>>();
+const HOLED = new WeakMap<Level, Map<string, Level>>();
 
 /**
  * The board with the floor the mines blew out gone (the minefield, 2026-12-20): in the cross of each mine gone
  * off (a bit in `blown`), plain floor and the mine itself are holes for good. Everything else stays: the goal,
  * switches, fuses, slingers, walls, opened cracked walls, and the crate's dispenser at its start. One floor only.
  */
-export function holed(level: Level, blown: number | undefined): Level {
-  if (!blown || !level.mines) return level;
+export function holed(level: Level, gone: { blown?: number; dropped?: number[] }): Level {
+  const blown = level.mines ? gone.blown ?? 0 : 0;
+  const dropped = gone.dropped ?? [];
+  if (!blown && !dropped.length) return level;
   let byMask = HOLED.get(level);
   if (!byMask) HOLED.set(level, (byMask = new Map()));
-  const known = byMask.get(blown);
+  const key = `${blown}|${dropped.join('.')}`;
+  const known = byMask.get(key);
   if (known) return known;
   const tiles = [...level.tiles];
-  level.mines.forEach((m, i) => {
+  // The charges' islands drop whole, every tile (World 10, the charge).
+  for (const i of dropped) tiles[i] = Tile.Empty;
+  level.mines?.forEach((m, i) => {
     if (!((blown >> i) & 1)) return;
     for (const [x, y] of crossOf(m)) {
       if (!inGrid(level, x, y)) continue;
@@ -1039,8 +1050,52 @@ export function holed(level: Level, blown: number | undefined): Level {
     }
   });
   const out = { ...level, tiles };
-  byMask.set(blown, out);
+  byMask.set(key, out);
   return out;
+}
+
+/**
+ * The island a cell is on (World 10, the charge): every tile joined to it edge to edge, up to the gaps. A bridge
+ * joins while it's out, so a switch can set how far a charge's blast reaches. Ascending cell indices.
+ */
+export function islandOf(board: Level, bridges: number, from: { x: number; y: number }): number[] {
+  const w = board.width;
+  if (!isSolid(board, from.x, from.y, bridges)) return [];
+  const seen = new Set([from.y * w + from.x]);
+  const todo = [from];
+  while (todo.length) {
+    const c = todo.pop()!;
+    for (const d of DIRS) {
+      const [x, y] = [c.x + DIR_DELTA[d].dx, c.y + DIR_DELTA[d].dy];
+      if (!inGrid(board, x, y) || seen.has(y * w + x) || !isSolid(board, x, y, bridges)) continue;
+      seen.add(y * w + x);
+      todo.push({ x, y });
+    }
+  }
+  return [...seen].sort((p, q) => p - q);
+}
+
+/** A charge's island with every bridge out: the most it can ever drop. */
+export function widestIsland(level: Level, from: { x: number; y: number }): number[] {
+  const w = level.width;
+  const seen = new Set([from.y * w + from.x]);
+  const todo = [from];
+  while (todo.length) {
+    const c = todo.pop()!;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const [x, y] = [c.x + dx, c.y + dy];
+      if (x < 0 || y < 0 || x >= w || y >= level.height || seen.has(y * w + x) || level.tiles[y * w + x] === Tile.Empty) continue;
+      seen.add(y * w + x);
+      todo.push({ x, y });
+    }
+  }
+  return [...seen].sort((p, q) => p - q);
+}
+
+/** The charge buried at a cell that hasn't gone off yet: its index in `Level.charges`, or -1. */
+export function liveCharge(level: Level, state: State, x: number, y: number): number {
+  if (!inGrid(level, x, y) || level.tiles[y * level.width + x] !== Tile.Charge) return -1;
+  return state.dropped?.includes(y * level.width + x) ? -1 : level.groups[y * level.width + x];
 }
 
 /** A cell and the four beside it: a mine's cross. */
@@ -1050,7 +1105,7 @@ export function crossOf(c: { x: number; y: number }): [number, number][] {
 
 /** The mine buried at a cell that hasn't gone off yet: its index in `Level.mines`, or -1. */
 export function liveMine(level: Level, state: State, x: number, y: number): number {
-  if (tileAt(level, x, y) !== Tile.Mine) return -1;
+  if (tileAt(level, x, y) !== Tile.Mine || state.dropped?.includes(y * level.width + x)) return -1;
   const i = groupAt(level, x, y);
   return (state.blown ?? 0) >> i & 1 ? -1 : i;
 }
@@ -1063,6 +1118,11 @@ export function liveMine(level: Level, state: State, x: number, y: number): numb
  * there), blows out the plain floor of its cross for good, and sets off every mine and the crate it reaches,
  * in the same move. The block on a mine falls with it; a stone on one is lost; the crate on one goes off with it.
  * The block is thrown at most once a move.
+ *
+ * The charge (World 10, settled 2026-12-20, the user's idea: "launch to different islands, then that island
+ * blows up, but the block launches back over"): a fuse pressed on a charge's island sets it off, and so does
+ * any blast that reaches it. It blasts as a mine does, without a cross, and then its whole island drops, every
+ * tile on it: what rests there falls with it, unless the blast threw the block clear.
  */
 function detonate(level: Level, r: StepResult): StepResult {
   if (r.outcome !== 'ok') return r;
@@ -1071,15 +1131,25 @@ function detonate(level: Level, r: StepResult): StepResult {
   const cells = blockCells(state.block);
   const at = (x: number, y: number) => cells.some(([cx, cy]) => cx === x && cy === y);
   const resting = new Set([...cells.map(([x, y]) => y * w + x), ...(state.other ? [state.other.y * w + state.other.x] : []), ...(state.stones ?? []), ...(state.bomb ? [state.bomb.y * w + state.bomb.x] : [])]);
-  const queue: { x: number; y: number; mine: boolean }[] = [];
+  const queue: { x: number; y: number; mine: boolean; charge?: true }[] = [];
   const queued = new Set<number>();
   const reach = (x: number, y: number) => {
-    if (queued.has(y * w + x) || liveMine(level, state, x, y) < 0) return;
+    if (queued.has(y * w + x)) return;
+    const mine = liveMine(level, state, x, y) >= 0;
+    if (!mine && liveCharge(level, state, x, y) < 0) return;
     queued.add(y * w + x);
-    queue.push({ x, y, mine: true });
+    queue.push({ x, y, mine, ...(mine ? {} : { charge: true as const }) });
   };
-  for (const m of level.mines!) if (resting.has(m.y * w + m.x)) reach(m.x, m.y);
+  for (const m of level.mines ?? []) if (resting.has(m.y * w + m.x)) reach(m.x, m.y);
   if (r.blast && !r.blast.tunnel) for (const [x, y] of crossOf(r.blast).slice(1)) reach(x, y);
+  // A fuse pressed sets off the charges on its own island.
+  if (level.charges && r.fused) {
+    const board0 = holed(level, state);
+    for (const f of r.fused) {
+      const island = new Set(islandOf(board0, state.bridges, f));
+      for (const c of level.charges) if (island.has(c.y * w + c.x)) reach(c.x, c.y);
+    }
+  }
   if (!queue.length) return r;
 
   let blown = state.blown ?? 0;
@@ -1088,11 +1158,12 @@ function detonate(level: Level, r: StepResult): StepResult {
   let bomb = state.bomb;
   let launch: Dir | undefined;
   let fell = false;
+  let bombLost: { x: number; y: number } | undefined;
   const lost: { x: number; y: number }[] = [];
   const out: Blast[] = [];
   for (let k = 0; k < queue.length; k++) {
     const c = queue[k];
-    const b: Blast = { x: c.x, y: c.y, opened: [], shattered: [], after: r.motions.length };
+    const b: Blast = { x: c.x, y: c.y, opened: [], shattered: [], after: r.motions.length, ...(c.charge ? { charge: true as const } : {}) };
     if (c.mine) {
       blown |= 1 << groupAt(level, c.x, c.y);
       if (at(c.x, c.y)) fell = true;
@@ -1123,21 +1194,49 @@ function detonate(level: Level, r: StepResult): StepResult {
     });
     out.push(b);
   }
-  const board = holed(level, blown);
-  const was = holed(level, state.blown);
+  // The charges' islands, on the board with this move's mine holes in it, drop whole.
+  const was = holed(level, state);
+  const mid = holed(level, { blown, dropped: state.dropped });
+  const drops = new Map<Blast, number[]>();
+  const newly = new Set<number>();
+  for (const b of out) {
+    if (!b.charge) continue;
+    const island = islandOf(mid, state.bridges, b).filter((i) => !newly.has(i));
+    for (const i of island) newly.add(i);
+    drops.set(b, island);
+  }
+  const dropped = newly.size ? [...new Set([...(state.dropped ?? []), ...newly])].sort((p, q) => p - q) : state.dropped;
+  const board = holed(level, { blown, dropped });
+  if (newly.size) {
+    // What rests on a dropped island falls with it: stones are lost, and so is the crate.
+    if (stones?.some((i) => newly.has(i))) {
+      for (const i of stones.filter((j) => newly.has(j))) lost.push({ x: i % w, y: Math.floor(i / w) });
+      stones = stones.filter((i) => !newly.has(i));
+    }
+    if (bomb && newly.has(bomb.y * w + bomb.x)) {
+      bombLost = { ...bomb };
+      bomb = undefined;
+    }
+    if (!launch && cells.some(([x, y]) => newly.has(y * w + x))) fell = true;
+  }
   const gone = new Set<number>();
   for (const b of out) {
+    const island = drops.get(b);
+    if (island) {
+      b.holes = island.filter((i) => !gone.has(i)).map((i) => (gone.add(i), { x: i % w, y: Math.floor(i / w) }));
+      continue;
+    }
     if (!queued.has(b.y * w + b.x)) continue;
     b.holes = crossOf(b)
-      .filter(([x, y]) => inGrid(level, x, y) && tileAt(board, x, y) === Tile.Empty && tileAt(was, x, y) !== Tile.Empty && !gone.has(y * w + x))
+      .filter(([x, y]) => inGrid(level, x, y) && tileAt(mid, x, y) === Tile.Empty && tileAt(was, x, y) !== Tile.Empty && !gone.has(y * w + x))
       .map(([x, y]) => (gone.add(y * w + x), { x, y }));
   }
-  const { bomb: _b, stones: _s, opened: _o, blown: _w, ...rest } = state;
-  const cleared: State = { ...rest, ...(stones ? { stones } : {}), ...(opened ? { opened } : {}), blown, ...(bomb ? { bomb } : {}) };
+  const { bomb: _b, stones: _s, opened: _o, blown: _w, dropped: _d, ...rest } = state;
+  const cleared: State = { ...rest, ...(stones ? { stones } : {}), ...(opened ? { opened } : {}), ...(blown ? { blown } : {}), ...(dropped ? { dropped } : {}), ...(bomb ? { bomb } : {}) };
   const before = r.toggled ^ state.bridges;
   const sankToo = (more?: { x: number; y: number }[]) => {
     const all = [...(r.sank ?? []), ...lost, ...(more ?? [])];
-    return all.length ? { sank: all } : {};
+    return { ...(all.length ? { sank: all } : {}), ...(bombLost ? { bombSank: bombLost } : {}) };
   };
   if (fell) return { ...r, state: cleared, outcome: 'fall', mines: out, ...sankToo() };
   if (launch) {
@@ -1279,7 +1378,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   const idle = other ? { other, ...(state.otherPaint ? { otherPaint: state.otherPaint } : {}), ...idleAshed(state.otherAsh) } : {};
   // The bomb (the mine): a press can drop it, and a fresh one can drop in at its start.
   let bomb = state.bomb;
-  const mine = (): Partial<State> => ({ ...(bomb ? { bomb } : {}), ...(state.opened ? { opened: state.opened } : {}), ...(state.blown ? { blown: state.blown } : {}) });
+  const mine = (): Partial<State> => ({ ...(bomb ? { bomb } : {}), ...(state.opened ? { opened: state.opened } : {}), ...(state.blown ? { blown: state.blown } : {}), ...(state.dropped ? { dropped: state.dropped } : {}) });
   const fell = (bridges: number, extra: Partial<StepResult> = {}): StepResult => ({
     state: { block, bridges, layer, ...hedges, ...idle, ...painted(paint), ...ashed(ash), ...(state.stones ? { stones: state.stones } : {}), ...lodged, ...mine() },
     outcome: 'fall',

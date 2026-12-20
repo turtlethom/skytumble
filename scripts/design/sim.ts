@@ -37,7 +37,7 @@ function board(rows: string[], full: Level, s: State): string {
           if (c === 'B') return '#';
           if (layer === 0 && s.lodged?.includes(y * full.width + x)) return 'L';
           // The minefield: floor a mine blew out, and a mine gone off.
-          if (layer === 0 && s.blown && tileAt(holed(full, s.blown), x, y) === Tile.Empty && tileAt(level, x, y) !== Tile.Empty) return ' ';
+          if (layer === 0 && (s.blown || s.dropped) && tileAt(holed(full, s), x, y) === Tile.Empty && tileAt(level, x, y) !== Tile.Empty) return ' ';
           if (c === 'Z' && layer === 0 && !crackStands(level, s, x, y)) return '_';
           const t = tileAt(level, x, y);
           // A cut stream's dry bed.

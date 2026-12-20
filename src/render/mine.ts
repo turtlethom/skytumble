@@ -30,6 +30,8 @@ const REACH = 0xff8a2a;
 /** Between one mine of a chain and the next. */
 const CHAIN_MS = 130;
 const HOLE_MS = 900;
+/** A charge's island falls away from it in a wave: this long a tile further out. */
+const WAVE_MS = 45;
 /**
  * A fresh crate waits in the shaft until the blast has cleared, then rises slowly enough to watch (the user,
  * 2026-12-20: at 620 ms with no wait, "you can't even see the bomb popping out animation").
@@ -259,6 +261,44 @@ export function makeMineLid(): THREE.Object3D {
     bolt.position.set(Math.cos(a) * 0.2, 0.05, Math.sin(a) * 0.2);
     g.add(bolt);
   }
+  g.traverse((o) => ((o as THREE.Mesh).receiveShadow = true));
+  return g;
+}
+
+/**
+ * A charge (World 10, the charge, 2026-12-20): a crate buried in its island, set apart from a mine's round iron
+ * lid by its square: the crate's planked top flush in a dark iron frame, two red straps crossed over it, and a
+ * brass detonator cap where they meet, wired to the island. Only the lid shows (the user: "Only the lid").
+ */
+export function makeChargeLid(): THREE.Object3D {
+  const g = new THREE.Group();
+  const iron = new THREE.MeshStandardMaterial({ color: 0x2c2824, roughness: 0.6, metalness: 0.45 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: 0.85 });
+  const seam = new THREE.MeshStandardMaterial({ color: 0x6e4626, roughness: 0.9 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xb8322a, roughness: 0.6 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xd4a24a, roughness: 0.35, metalness: 0.7 });
+  for (const [w, d, x, z] of [[0.7, 0.06, 0, -0.32], [0.7, 0.06, 0, 0.32], [0.06, 0.58, -0.32, 0], [0.06, 0.58, 0.32, 0]] as const) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), iron);
+    b.position.set(x, 0.02, z);
+    g.add(b);
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.025, 0.58), wood);
+  top.position.y = 0.0125;
+  g.add(top);
+  for (const z of [-0.145, 0.145]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.028, 0.014), seam);
+    line.position.set(0, 0.013, z);
+    g.add(line);
+  }
+  for (const a of [Math.PI / 4, -Math.PI / 4]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.034, 0.075), red);
+    strap.rotation.y = a;
+    strap.position.y = 0.02;
+    g.add(strap);
+  }
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.06, 16), brass);
+  cap.position.y = 0.05;
+  g.add(cap);
   g.traverse((o) => ((o as THREE.Mesh).receiveShadow = true));
   return g;
 }
@@ -538,6 +578,8 @@ export class MineView {
   private parking: { ghost: THREE.Object3D } | null = null;
   /** The minefield: each mine's lid, and the tiles a blast can blow out, by cell. */
   private mines: { index: number; x: number; y: number; lid: THREE.Object3D }[] = [];
+  /** The charges' lids (World 10, the charge). */
+  private charges: { x: number; y: number; lid: THREE.Object3D }[] = [];
   private cells = new Map<number, THREE.Object3D>();
   private shutters: THREE.Object3D[] = [];
   /** Bumped when anything else takes the crate over (a kick, a blast, a fall), so a rise in progress stops. */
@@ -612,7 +654,7 @@ export class MineView {
     const { bomb: _b, ...board } = state;
     for (const s of this.slingers) {
       s.arm.rotation.z = ARM_COCKED;
-      const f = flingPath(holed(this.level, state.blown), board, s);
+      const f = flingPath(holed(this.level, state), board, s);
       const key = f ? `${f.to.x},${f.to.y},${f.end}` : '-';
       if (key === s.key) continue;
       s.key = key;
@@ -736,6 +778,11 @@ export class MineView {
     this.mines.push({ index, x, y, lid });
   }
 
+  /** A charge built with its tile: its lid. */
+  addCharge(x: number, y: number, lid: THREE.Object3D): void {
+    this.charges.push({ x, y, lid });
+  }
+
   /**
    * A tile in some mine's cross, which a blast blows out. Nothing marks it (the user, 2026-12-20: marks on the
    * tiles a mine would take were "way too obvious and too physical"; a full outline of each cross before them
@@ -752,12 +799,13 @@ export class MineView {
 
   /** The tiles blown out and the mines gone off, as a state has them. */
   private showField(state: State): void {
-    const board = holed(this.level, state.blown);
+    const board = holed(this.level, state);
     for (const [i, obj] of this.cells) {
       obj.visible = tileAt(board, i % this.level.width, Math.floor(i / this.level.width)) !== Tile.Empty;
       obj.rotation.set(0, 0, 0);
     }
     for (const m of this.mines) m.lid.visible = !(((state.blown ?? 0) >> m.index) & 1);
+    for (const c of this.charges) c.lid.visible = !state.dropped?.includes(c.y * this.level.width + c.x);
   }
 
   /** The board as a state has it: the crate, the open walls, the reach. No animation. */
@@ -798,7 +846,7 @@ export class MineView {
   showReach(state: State): void {
     this.showLines(state);
     const b = state.bomb;
-    const board = holed(this.level, state.blown);
+    const board = holed(this.level, state);
     DIRS.forEach((d, i) => {
       const q = this.reach[i];
       const ring = this.outlines[i];
@@ -937,21 +985,26 @@ export class MineView {
       if (k) await new Promise((r) => window.setTimeout(r, CHAIN_MS));
       if (epoch !== this.epoch) return;
       if (b.holes) {
-        const m = this.mines.find((n) => n.x === b.x && n.y === b.y);
+        const m = (b.charge ? this.charges : this.mines).find((n) => n.x === b.x && n.y === b.y);
         if (m) m.lid.visible = false;
         void this.blast(b, stoneShattered, false);
-        for (const h of b.holes) this.blowOut(h.x, h.y, b);
+        // A charge's island falls away in a wave out from it, a beat a tile (the user: the blast "fun to watch").
+        for (const h of b.holes) this.blowOut(h.x, h.y, b, b.charge ? WAVE_MS * (Math.abs(h.x - b.x) + Math.abs(h.y - b.y)) : 0);
       } else void this.blast(b, stoneShattered, true);
       if (b.launch) return;
     }
   }
 
   /** A tile in a mine's cross blown out: it drops away tumbling, away from the mine, and is gone. */
-  private blowOut(x: number, y: number, from: { x: number; y: number }): void {
+  private blowOut(x: number, y: number, from: { x: number; y: number }, delay = 0): void {
     const obj = this.cells.get(y * this.level.width + x);
     this.craters = this.craters.filter((c) => (Math.round(c.position.x) === x && Math.round(c.position.z) === y ? (c.removeFromParent(), false) : true));
     if (!obj) return;
     const epoch = this.epoch;
+    if (delay) {
+      window.setTimeout(() => epoch === this.epoch && this.blowOut(x, y, from), delay);
+      return;
+    }
     const [dx, dy] = [Math.sign(x - from.x), Math.sign(y - from.y)];
     const y0 = obj.position.y;
     const spin = (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) - 0.5;

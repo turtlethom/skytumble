@@ -209,7 +209,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'mines', 'dispenser'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'mines', 'dispenser', 'charge'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -287,6 +287,15 @@ describe('How To Play unlocks', () => {
     expect(mines[4].outcome).toBe('win');
     expect(mechanicsIn(entry('mines').level)).toEqual(['stones', 'mines']);
     expect(mechanicsIn(findLevel('minelab-09')!.level)).toEqual(['mines']);
+  });
+
+  it('show the fuse beside a charge throwing the block back over the gap, and its whole island dropping', () => {
+    const c = run(entry('charge'));
+    expect(c[1].mines).toMatchObject([{ x: 7, y: 0, charge: true, launch: 'left' }]);
+    expect(c[1].mines?.[0].holes?.length).toBe(8);
+    expect(c[1].state.block).toEqual({ x: 1, y: 0, o: 'X' });
+    expect(c[2].outcome).toBe('win');
+    expect(mechanicsIn(entry('charge').level)).toEqual(['charge']);
   });
 
   it('show the button raising a bomb out of the empty hatch, then the fuse blasting the wall above it', () => {

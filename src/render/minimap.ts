@@ -34,6 +34,7 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.Cracked]: '#86d07a',
   [Tile.Slinger]: '#86d07a',
   [Tile.Mine]: '#86d07a',
+  [Tile.Charge]: '#86d07a',
   [Tile.Dispenser]: '#86d07a',
 };
 export const PAD_ARROW = '#2fa8e8';
@@ -132,6 +133,9 @@ export function miniMap(level: Level): string {
       } else if (t === Tile.Mine) {
         // A mine: a dark domed lid in a pale steel ring, with a cap in the middle.
         parts.push(`<circle cx="${cx}" cy="${cy}" r="4.5" fill="#34302c" stroke="#c8c0b2" stroke-width="1.4"/><circle cx="${cx}" cy="${cy}" r="1.3" fill="#c8c0b2"/>`);
+      } else if (t === Tile.Charge) {
+        // A charge: a crate's square top in an iron frame, red straps crossed over it.
+        parts.push(`<rect x="${px + 2}" y="${py + 2}" width="${CELL - 4}" height="${CELL - 4}" fill="#9a6a3c" stroke="#2c2824" stroke-width="1.2"/><path d="M${px + 3} ${py + 3}L${px + CELL - 3} ${py + CELL - 3}M${px + CELL - 3} ${py + 3}L${px + 3} ${py + CELL - 3}" stroke="#d0402e" stroke-width="1.4"/>`);
       } else if (t === Tile.Slinger) {
         // A slinger: a timber frame with an arrow its way.
         parts.push(`<rect x="${px + 2}" y="${py + 2}" width="${CELL - 4}" height="${CELL - 4}" rx="1" fill="#7a5232" stroke="#4a3220" stroke-width="1"/><path d="M${cx - 3} ${cy}H${cx + 2}M${cx} ${cy - 2.5}L${cx + 3} ${cy}L${cx} ${cy + 2.5}" stroke="#ffc46b" stroke-width="1.5" fill="none" transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`);

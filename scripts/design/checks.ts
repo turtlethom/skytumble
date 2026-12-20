@@ -533,7 +533,7 @@ export function hidden(level: Level): string[] {
     // (hollow-13's first platforms sat behind its tube line).
     [Tile.Dark]: 'dark tile', [Tile.Lamp]: 'light', [Tile.HoldSwitch]: 'held switch',
     // The mine: a fuse hidden is a blast the player can't plan.
-    [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger', [Tile.Dispenser]: 'dispense button',
+    [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger', [Tile.Dispenser]: 'dispense button', [Tile.Charge]: 'charge',
   };
   const out: string[] = [];
   level.tiles.forEach((t, i) => {

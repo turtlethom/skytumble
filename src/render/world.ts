@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ashMoves, blockCells, crossOf, holed, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { ashMoves, blockCells, crossOf, holed, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
@@ -25,7 +25,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
-import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeHatch, makeMineLid, makeSlinger } from './mine';
+import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeChargeLid, makeHatch, makeMineLid, makeSlinger } from './mine';
 
 const COLORS = {
   hole: 0x1d1a2b,
@@ -814,7 +814,7 @@ export class World {
     this.lavas = [];
     this.waterRest = null;
     this.mine?.dispose();
-    this.mine = level.bomb || level.cracks || level.mines ? new MineView(level, (ms, f) => this.tween(ms, f), (id) => void this.sound(id)) : null;
+    this.mine = level.bomb || level.cracks || level.mines || level.charges ? new MineView(level, (ms, f) => this.tween(ms, f), (id) => void this.sound(id)) : null;
     if (this.mine) this.frames[0].add(this.mine.group);
 
     const layers = this.hasCeiling ? [0, 1] : [0];
@@ -840,6 +840,17 @@ export class World {
         const key = this.cellKey(0, x, y, level.width, level.height);
         const view = this.tiles.get(key);
         if (!view) continue;
+        this.blowable.add(key);
+        this.mine?.addCell(x, y, view.obj);
+      }
+    }
+    // A charge's island can drop whole, every tile on it as far as its bridges ever reach.
+    for (const c of level.charges ?? []) {
+      for (const i of widestIsland(level, c)) {
+        const [x, y] = [i % level.width, Math.floor(i / level.width)];
+        const key = this.cellKey(0, x, y, level.width, level.height);
+        const view = this.tiles.get(key);
+        if (!view || this.blowable.has(key)) continue;
         this.blowable.add(key);
         this.mine?.addCell(x, y, view.obj);
       }
@@ -1888,6 +1899,14 @@ export class World {
     if (tile === Tile.Dispenser) {
       // A dispense button: a square iron plate with a crate rising on it.
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), makeDispenseButton());
+      return g;
+    }
+
+    if (tile === Tile.Charge) {
+      // A charge (World 10): a crate's square top buried in its island; the whole island drops when it goes.
+      const lid = makeChargeLid();
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), lid);
+      this.mine?.addCharge(x, y, lid);
       return g;
     }
 
@@ -3435,7 +3454,7 @@ export class World {
   prepareFall(level: Level | null, state: State): void {
     this.momentum = null;
     if (!level) return void (this.falling = null);
-    const view = layerView(holed(level, state.blown), state.layer ?? 0);
+    const view = layerView(holed(level, state), state.layer ?? 0);
     const solid = (x: number, y: number) => isSolid(view, x, y, state.bridges, state.hedges ?? 0);
     this.falling = { block: state.block, solid, off: blockCells(state.block).every(([x, y]) => !solid(x, y)) };
   }

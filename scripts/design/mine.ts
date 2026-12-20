@@ -4,17 +4,30 @@
 import { initialState, play, StepResult } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { DIR_DELTA, DIRS, Level, Move, State, Tile } from '../../src/game/types';
-import { crossOf, tileAt } from '../../src/game/rules';
+import { crossOf, holed, islandOf, tileAt, widestIsland } from '../../src/game/rules';
 import { isSwitch } from './checks';
 
 type Played = ReturnType<typeof play>;
 
 /** What a move did with the bomb and the fuses, for analyze's uses. */
 export function mineUses(level: Level, before: State, r: Played): string[] {
-  if (!level.bomb && !level.mines) return [];
+  if (!level.bomb && !level.mines && !level.charges) return [];
   const uses: string[] = [];
   // The minefield: what set each mine off, and what its blast did.
   (r.mines ?? []).forEach((b, i) => {
+    // The charge: set off by a fuse on its island or by a blast; its island dropped, with what rested there.
+    if (b.charge) {
+      const fused = (r.fused ?? []).some((f) => islandOf(holed(level, before), before.bridges, f).includes(b.y * level.width + b.x));
+      uses.push(fused && !r.mines!.slice(0, i).some((m) => !m.charge) ? 'charge fuse' : 'charge chain');
+      if (b.opened.length) uses.push('charge wall');
+      if (b.shattered.length) uses.push('charge shatter');
+      if (b.launch) uses.push('charge throw');
+      const lostStones = (before.stones ?? []).filter((c) => b.holes!.some((h) => h.y * level.width + h.x === c));
+      if (lostStones.length) uses.push('charge took stone');
+      const bridged = b.holes!.some((h) => [Tile.Bridge, Tile.BridgeReversed].includes(tileAt(level, h.x, h.y)));
+      uses.push(bridged ? 'charge drop bridged' : 'charge drop');
+      return;
+    }
     if (!b.holes) {
       uses.push('crate chain');
       return;
@@ -53,7 +66,7 @@ export function mineUses(level: Level, before: State, r: Played): string[] {
 
 /** Every mine use along a solution, once each, for `make`'s report (`wasted blast`: a fuse pressed for nothing). */
 export function mineWork(level: Level, steps: Move[]): string[] {
-  if (!level.bomb && !level.mines) return [];
+  if (!level.bomb && !level.mines && !level.charges) return [];
   const seen = new Set<string>();
   let st = initialState(level);
   for (const m of steps) {
@@ -71,7 +84,7 @@ export function mineWork(level: Level, steps: Move[]): string[] {
  * cost a pitch should name up front: Siege's quick reload is 3,3, a walk back to the hatch 20 or more.
  */
 export function crateShots(level: Level, steps: Move[]): { shots: number[]; gaps: number[]; tail: number } | null {
-  if (!level.bomb && !level.mines) return null;
+  if (!level.bomb && !level.mines && !level.charges) return null;
   let st = initialState(level);
   let n = 0;
   const shots: number[] = [];
@@ -139,7 +152,7 @@ function kickable(level: Level, open = false): (x: number, y: number) => boolean
  * things than the user's limit (two: a bomb and a stone, or two bombs).
  */
 export function mineLint(level: Level): string[] {
-  const out: string[] = [...minefieldLint(level)];
+  const out: string[] = [...minefieldLint(level), ...chargeLint(level)];
   if (!level.bomb) return out;
   const w = level.width;
   const start = level.bomb;
@@ -335,6 +348,41 @@ function minefieldLint(level: Level): string[] {
   return out;
 }
 
+/**
+ * Lint for the charge (2026-12-20): per charge, how much of its island drops as the level starts and at most (a
+ * bridge out joining more), the fuses on it (each also fires a crate out on the board), where the block stands
+ * beside it to be thrown and which way, what else rests on the island (the start, stones, the crate), and a
+ * WARN for a charge no fuse sits on the island of (only a blast can set it off).
+ */
+function chargeLint(level: Level): string[] {
+  const out: string[] = [];
+  const w = level.width;
+  const xy = (i: number) => `${i % w},${Math.floor(i / w)}`;
+  for (const c of level.charges ?? []) {
+    const now = islandOf(level, level.bridgesOn, c);
+    const most = widestIsland(level, c);
+    const fuses = most.filter((i) => level.tiles[i] === Tile.Fuse);
+    const beside = DIRS.flatMap((d) => {
+      const [x, y] = [c.x + DIR_DELTA[d].dx, c.y + DIR_DELTA[d].dy];
+      // A block on a fuse beside it is thrown away from it: the way the fuse lies from it.
+      return tileAt(level, x, y) === Tile.Fuse ? [`fuse ${x},${y} throws ${d}`] : [];
+    });
+    const stones = (level.stones ?? []).filter((s) => most.includes(s.y * w + s.x)).map((s) => `${s.x},${s.y}`);
+    const switches = most.filter((i) => isSwitch(level.tiles[i])).map(xy);
+    const parts = [
+      `drops ${now.length} tile${now.length === 1 ? '' : 's'}${most.length > now.length ? ` (${most.length} with every bridge out)` : ''}`,
+      fuses.length ? `fuses on it ${fuses.map(xy).join(' ')}` : 'WARN: no fuse on its island, only a blast sets it off',
+      beside.length ? beside.join(', ') : 'note: no fuse beside it, so pressing one there drops the block with the island unless it stands beside the charge',
+      level.bomb && fuses.length ? 'note: its fuses also fire a crate out on the board' : '',
+      most.includes(level.start.y * w + level.start.x) ? 'note: the start is on it' : '',
+      stones.length ? `drops B ${stones.join(' ')}` : '',
+      switches.length ? `drops the switch${switches.length === 1 ? '' : 'es'} at ${switches.join(' ')}` : '',
+    ].filter(Boolean);
+    out.push(`/@${c.x},${c.y}: ${parts.join(', ')}`);
+  }
+  return out;
+}
+
 /** A move's bomb events (the mine): `KICK(1,0→2,0)`, `FUSE(3,0)`, `BLAST(2,2 opened 3,2 shattered 2,1 threw right)`, `MINE(3,0 holes 3 opened 4,0)`, `DISPENSE(1,1→0,2)` (or `DISPENSE(1,1 nothing)`). */
 export function bombText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling' | 'mines' | 'dispensed'>>): string {
   const at = (c: { x: number; y: number }) => `${c.x},${c.y}`;
@@ -347,7 +395,7 @@ export function bombText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'b
     r.fused ? `FUSE(${r.fused.map(at).join(' ')})` : '',
     b ? `BLAST(${at(b)}${b.tunnel ? ' 3×1' : ''}${b.opened.length ? ` opened ${b.opened.map(at).join(' ')}` : ''}${b.shattered.length ? ` shattered ${b.shattered.map(at).join(' ')}` : ''}${b.launch ? ` threw ${b.launch}` : ''}${b.opened.length || b.shattered.length || b.launch || r.mines?.length ? '' : ' wasted'})` : '',
     ...(r.mines ?? []).map(
-      (m) => `${m.holes ? 'MINE' : 'CRATE'}(${at(m)}${m.holes ? ` holes ${m.holes.length}` : ''}${m.opened.length ? ` opened ${m.opened.map(at).join(' ')}` : ''}${m.shattered.length ? ` shattered ${m.shattered.map(at).join(' ')}` : ''}${m.launch ? ` threw ${m.launch}` : ''})`,
+      (m) => `${m.charge ? 'CHARGE' : m.holes ? 'MINE' : 'CRATE'}(${at(m)}${m.holes ? ` ${m.charge ? 'dropped' : 'holes'} ${m.holes.length}` : ''}${m.opened.length ? ` opened ${m.opened.map(at).join(' ')}` : ''}${m.shattered.length ? ` shattered ${m.shattered.map(at).join(' ')}` : ''}${m.launch ? ` threw ${m.launch}` : ''})`,
     ),
     r.dispensed ? `DISPENSE(${r.dispensed.map(at).join(' ')}${r.bombDrop ? `→${at(r.bombDrop)}` : ' nothing'})` : '',
   ].filter(Boolean).join(' ');
