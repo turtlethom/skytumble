@@ -23,6 +23,7 @@ import tidelab from './tidelab.txt?raw';
 import cay from './cay.txt?raw';
 import lavalab from './lavalab.txt?raw';
 import minelab from './minelab.txt?raw';
+import mine from './mine.txt?raw';
 import cinder from './cinder.txt?raw';
 
 /** Every chapter: the Tutorial, then the campaign in play order, then the labs. Add a chapter by adding its .txt file here. */
@@ -71,9 +72,10 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('lavalab', lavalab),
   // The powder crate, fuse switches and cracked walls, for world 10's lab playtest.
   parseChapter('minelab', minelab),
+  parseChapter('mine', mine),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'mine']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;
