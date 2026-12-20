@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ashMoves, blockCells, crossOf, holed, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { ashMoves, blockCells, crossOf, holed, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
@@ -1937,7 +1937,17 @@ export class World {
     }
 
     if (tile === Tile.Cracked) {
-      // A cracked wall: a squat split rock that a blast beside it knocks down for good.
+      // A cracked wall: a squat split rock that a blast beside it knocks down for good. A piece buried under it
+      // (World 10, phase 3) is built whole beneath, and shows on the rubble's face until the wall comes down.
+      const under = layer === 0 ? this.level?.cracks?.[group]?.under : undefined;
+      if (under) {
+        const kind = under.tile === Tile.Fuse ? 'fuse' : under.tile === Tile.HoldSwitch ? 'held' : under.tile === Tile.HeavySwitch ? 'heavy' : 'press';
+        const piece = this.buildTile(under.tile, under.group, x, y, layer)!;
+        const wall = makeCrackedWall(jitter, { kind, color: kind === 'fuse' ? 0 : this.groupColor(under.group) });
+        piece.add(wall);
+        this.mine?.addCrack(group, x, y, piece, wall);
+        return piece;
+      }
       const wall = makeCrackedWall(jitter);
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), wall);
       this.mine?.addCrack(group, x, y, g, wall);
@@ -2263,7 +2273,9 @@ export class World {
     const level = this.level;
     if (!level) return false;
     const presses = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch;
-    return [level, ...(level.ceiling ? [level.ceiling] : [])].some((l) => l.tiles.some((t, i) => presses(t) && l.groups[i] === group));
+    // A buried switch (World 10, phase 3) counts: its walls are in plain sight from the start.
+    const open = unburied(level);
+    return [open, ...(level.ceiling ? [level.ceiling] : [])].some((l) => l.tiles.some((t, i) => presses(t) && l.groups[i] === group));
   }
 
   /** A wall due up stays down while the block is on its tile, and comes up when the block moves off. */

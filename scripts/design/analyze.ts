@@ -6,14 +6,14 @@
 // Env: TRACE=1 move-by-move trace · DIAG=1 diagnosis for solvable levels too · BLOCK=1 print each as a
 // design block (to copy a chapter level into a draft file).
 import { formatFlows, parseFlows } from '../../src/game/ascii';
-import { blockCells, flowAt, heldSwitches, initialState, layerView, play, tileAt } from '../../src/game/rules';
+import { blockCells, flowAt, heldSwitches, holed, initialState, layerView, play, tileAt } from '../../src/game/rules';
 import { Played, lightingAt } from '../../src/game/lights';
 import { Tile } from '../../src/game/types';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
 import { archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUses, levelColors, lightReport, lightText, waterUses } from './checks';
-import { crateShots, kicks, mineUses, oneBombPar, shotsText } from './mine';
+import { buriedAt, crateShots, kicks, mineUses, oneBombPar, pieceChar, shotsText } from './mine';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -41,6 +41,10 @@ for (const arg of process.argv.slice(2)) {
     let st = initialState(level);
     const trace: string[] = [];
     const pressed: string[] = [];
+    // Buried pieces (World 10, phase 3): the move each was uncovered, and the move it was first used.
+    const dugAt = new Map<string, number>();
+    const usedAt = new Map<string, number>();
+    let rolls = 0;
     const splitUses = new Set<string>();
     const played: Played[] = [];
     const start = st;
@@ -81,7 +85,12 @@ for (const arg of process.argv.slice(2)) {
       if (bs.o === 'S' && bs.n !== 1 && rows[bs.y]?.[bs.x] === '{' && r.state.paint && r.state.paint[0] !== r.state.paint[1]) splitUses.add('blend');
       if (r.state.block && [r.state.block].some((b) => (b.o === 'S' ? [[b.x, b.y]] : b.o === 'X' ? [[b.x, b.y], [b.x + 1, b.y]] : [[b.x, b.y], [b.x, b.y + 1]]).some(([x, y]) => rows[y]?.[x] === '{'))) splitUses.add('gate');
       const m = describeMotions(r.motions);
-      r.pressed.forEach((c) => pressed.push(`${rows[textRow(level, r.state.layer ?? 0, c.y)][c.x]}@${c.x},${c.y}${r.state.layer ? '↑' : ''}`));
+      rolls++;
+      for (const c of [...(r.blast?.opened ?? []), ...(r.mines ?? []).flatMap((b) => b.opened)]) if (buriedAt(level, c.x, c.y)) dugAt.set(`${c.x},${c.y}`, rolls);
+      // A stone resting on an uncovered held switch uses it too.
+      const stonesOn = (r.state.stones ?? []).map((i) => ({ x: i % level.width, y: Math.floor(i / level.width) })).filter((c) => tileAt(holed(level, r.state), c.x, c.y) === Tile.HoldSwitch);
+      for (const c of [...r.pressed, ...(r.fused ?? []), ...heldSwitches(level, r.state), ...stonesOn]) if (dugAt.has(`${c.x},${c.y}`) && !usedAt.has(`${c.x},${c.y}`)) usedAt.set(`${c.x},${c.y}`, rolls);
+      r.pressed.forEach((c) => pressed.push(`${pieceChar(level, c.x, c.y, rows[textRow(level, r.state.layer ?? 0, c.y)][c.x])}@${c.x},${c.y}${r.state.layer ? '↑' : ''}`));
       const b = r.state.block;
       const up = level.ceiling && r.state.layer ? '↑' : '';
       const shape = b.n === 1 ? 'cube ' : b.n === 3 ? 'tall ' : '';
@@ -143,7 +152,17 @@ for (const arg of process.argv.slice(2)) {
     if (lights) console.log(`lights: ${lightText(lights)}`);
     // A cracked wall no blast opens is only a wall: say so (it may be meant, as a decoy).
     const unblasted = (level.cracks ?? []).filter((_, i) => !(((st.opened ?? 0) >> i) & 1));
-    if (unblasted.length) console.log(`never blasted (a plain wall on this route): ${unblasted.map((c) => `Z@${c.x},${c.y}`).join(' ')}`);
+    if (unblasted.length) console.log(`never blasted (a plain wall on this route): ${unblasted.map((c) => `Z@${c.x},${c.y}${c.under ? ` over ${pieceChar(level, c.x, c.y, 'Z')}` : ''}`).join(' ')}`);
+    // Each buried piece: when it was uncovered and first used; one uncovered and never used is unused.
+    const buried = (level.cracks ?? []).filter((c) => c.under);
+    if (buried.length) {
+      console.log(`buried: ${buried.map((c) => {
+        const k = `${c.x},${c.y}`;
+        const name = `${pieceChar(level, c.x, c.y, 'Z')}@${k}`;
+        return !dugAt.has(k) ? `${name} never uncovered` : `${name} uncovered at ${dugAt.get(k)}, ${usedAt.has(k) ? `used at ${usedAt.get(k)}` : 'NEVER USED'}`;
+      }).join('  ')}`);
+      for (const c of buried) if (dugAt.has(`${c.x},${c.y}`) && !usedAt.has(`${c.x},${c.y}`)) unused.push(`${pieceChar(level, c.x, c.y, 'Z')}@${c.x},${c.y}(buried)`);
+    }
     if (unused.length) console.log(`UNUSED specials (the solution never touches them; keep only deliberate decoys): ${unused.join(' ')}`);
     if (env('TRACE')) console.log(`  ${trace.join('\n  ')}`);
     if (env('DIAG')) console.log(diagnose(rows, level, ex).join('\n'));

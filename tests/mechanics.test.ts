@@ -209,7 +209,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'mines', 'dispenser', 'charge'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'mines', 'dispenser', 'charge', 'buried'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -296,6 +296,16 @@ describe('How To Play unlocks', () => {
     expect(c[1].state.block).toEqual({ x: 1, y: 0, o: 'X' });
     expect(c[2].outcome).toBe('win');
     expect(mechanicsIn(entry('charge').level)).toEqual(['charge']);
+  });
+
+  it('show the crate uncovering a buried switch, and the switch putting out the bridge to the goal', () => {
+    const b = run(entry('buried'));
+    expect(b[0].blast?.opened).toEqual([{ x: 4, y: 1 }]);
+    expect(b[0].state.bridges).toBe(0);
+    expect(b[2].pressed).toEqual([{ x: 4, y: 1 }]);
+    expect(b[2].state.bridges).toBe(1);
+    expect(b[5].outcome).toBe('win');
+    expect(mechanicsIn(entry('buried').level)).toEqual(['bomb', 'buried']);
   });
 
   it('show the button raising a bomb out of the empty hatch, then the fuse blasting the wall above it', () => {

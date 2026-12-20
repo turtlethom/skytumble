@@ -1000,7 +1000,8 @@ export function applyHolds(level: Level, layer: number, block: Block, other: { x
 
 /** The held switches with something resting on them in this state, on its floor. */
 export function heldSwitches(level: Level, state: State): { x: number; y: number }[] {
-  const view = layerView(level, state.layer ?? 0);
+  // A held switch uncovered (World 10, phase 3) is on the board the state stands on.
+  const view = layerView(holed(level, state), state.layer ?? 0);
   const cells = [...blockCells(state.block), ...(state.other ? [[state.other.x, state.other.y] as [number, number]] : [])];
   return cells.filter(([x, y]) => tileAt(view, x, y) === Tile.HoldSwitch).map(([x, y]) => ({ x, y }));
 }
@@ -1023,21 +1024,41 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
 
 const HOLED = new WeakMap<Level, Map<string, Level>>();
 
+/** The cracked walls with a piece buried under them (World 10, phase 3), a bit per index in `Level.cracks`. */
+export function buriedMask(level: Level): number {
+  let mask = 0;
+  level.cracks?.forEach((c, i) => c.under && (mask |= 1 << i));
+  return mask;
+}
+
+/** The level with every buried piece showing, as if each wall over one were open: what switches and fuses it has. */
+export function unburied(level: Level): Level {
+  return holed(level, { opened: buriedMask(level) });
+}
+
 /**
  * The board with the floor the mines blew out gone (the minefield, 2026-12-20): in the cross of each mine gone
  * off (a bit in `blown`), plain floor and the mine itself are holes for good. Everything else stays: the goal,
  * switches, fuses, slingers, walls, opened cracked walls, and the crate's dispenser at its start. One floor only.
+ * A cracked wall opened over a buried piece (World 10, phase 3) shows that piece, its tile and group, for good.
  */
-export function holed(level: Level, gone: { blown?: number; dropped?: number[] }): Level {
+export function holed(level: Level, gone: { blown?: number; dropped?: number[]; opened?: number }): Level {
   const blown = level.mines ? gone.blown ?? 0 : 0;
   const dropped = gone.dropped ?? [];
-  if (!blown && !dropped.length) return level;
+  const dug = (gone.opened ?? 0) && level.cracks ? (gone.opened ?? 0) & buriedMask(level) : 0;
+  if (!blown && !dropped.length && !dug) return level;
   let byMask = HOLED.get(level);
   if (!byMask) HOLED.set(level, (byMask = new Map()));
-  const key = `${blown}|${dropped.join('.')}`;
+  const key = `${blown}|${dropped.join('.')}|${dug}`;
   const known = byMask.get(key);
   if (known) return known;
   const tiles = [...level.tiles];
+  const groups = dug ? [...level.groups] : level.groups;
+  level.cracks?.forEach((c, i) => {
+    if (!c.under || !((dug >> i) & 1)) return;
+    tiles[c.y * level.width + c.x] = c.under.tile;
+    groups[c.y * level.width + c.x] = c.under.group;
+  });
   // The charges' islands drop whole, every tile (World 10, the charge).
   for (const i of dropped) tiles[i] = Tile.Empty;
   level.mines?.forEach((m, i) => {
@@ -1049,7 +1070,7 @@ export function holed(level: Level, gone: { blown?: number; dropped?: number[] }
       if ((t === Tile.Floor && !dispenser) || t === Tile.Mine) tiles[y * level.width + x] = Tile.Empty;
     }
   });
-  const out = { ...level, tiles };
+  const out = { ...level, tiles, groups };
   byMask.set(key, out);
   return out;
 }
@@ -1196,7 +1217,7 @@ function detonate(level: Level, r: StepResult): StepResult {
   }
   // The charges' islands, on the board with this move's mine holes in it, drop whole.
   const was = holed(level, state);
-  const mid = holed(level, { blown, dropped: state.dropped });
+  const mid = holed(level, { blown, dropped: state.dropped, opened });
   const drops = new Map<Blast, number[]>();
   const newly = new Set<number>();
   for (const b of out) {
@@ -1206,7 +1227,7 @@ function detonate(level: Level, r: StepResult): StepResult {
     drops.set(b, island);
   }
   const dropped = newly.size ? [...new Set([...(state.dropped ?? []), ...newly])].sort((p, q) => p - q) : state.dropped;
-  const board = holed(level, { blown, dropped });
+  const board = holed(level, { blown, dropped, opened });
   if (newly.size) {
     // What rests on a dropped island falls with it: stones are lost, and so is the crate.
     if (stones?.some((i) => newly.has(i))) {

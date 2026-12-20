@@ -1,4 +1,4 @@
-import { DIRS, Dir, Level, MAX_CHARGES, MAX_CRACKS, MAX_MINES, Tile } from './types';
+import { Buried, DIRS, Dir, Level, MAX_CHARGES, MAX_CRACKS, MAX_MINES, Tile } from './types';
 
 
 const CONVEYOR_CHARS: Record<Dir, string> = { up: '^', down: 'v', left: '<', right: '>' };
@@ -61,7 +61,7 @@ const MAX_HEDGES = 9;
  *   /  a charge: a fuse pressed on its island, or a blast reaching it, sets it off; it blasts as the crate
  *      does, then its whole island (every tile joined to it, up to the gaps) drops for good
  *   F  fuse switch: a press; the block or a stone coming to rest on it sets off the bomb
- *   Z  cracked wall: stands until a blast beside it opens it
+ *   Z  cracked wall: stands until a blast beside it opens it; a `buried:` line (`buryLevel`) puts a piece under it
  *   l  slinger: flings a bomb kicked into it the way its entry in `flows` points (`>` `v` `<` `^`, in
  *      reading order with any water and lava)
  * A line of dashes (`---`) ends the ground and starts the ceiling layer: the same grid seen from
@@ -454,6 +454,43 @@ const CHARS: Record<Tile, string> = {
   [Tile.Slinger]: 'l',
 };
 
+
+const BURIED: Record<string, Buried['tile']> = { o: Tile.SoftSwitch, x: Tile.HeavySwitch, O: Tile.HoldSwitch, F: Tile.Fuse };
+
+/**
+ * Bury pieces under a level's cracked walls (World 10, phase 3), from a `buried:` line: one entry per `Z` in
+ * reading order, `-` for plain rubble, `F` a fuse, or a switch letter and its group (`o1` a soft switch of group 1,
+ * `x0` heavy, `O2` held; the group defaults to 0). Entries past the last given are plain. Buried switches stay out
+ * of the `switches:` line, since their group is written here.
+ */
+export function buryLevel(level: Level, text: string): Level {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return level;
+  const cracks = level.cracks ?? [];
+  if (words.length > cracks.length) throw new Error(`buried: ${words.length} entries for ${cracks.length} cracked walls`);
+  level.cracks = cracks.map((c, i) => {
+    const w = words[i];
+    if (!w || w === '-') return c;
+    const tile = BURIED[w[0]];
+    const group = w.length > 1 ? Number(w.slice(1)) : 0;
+    if (tile === undefined || !Number.isInteger(group) || group < 0 || group > 3 || (tile === Tile.Fuse && w.length > 1)) throw new Error(`buried: '${w}' is not -, F, or o x O with a group 0-3`);
+    return { ...c, under: { tile, group: tile === Tile.Fuse ? -1 : group } };
+  });
+  return level;
+}
+
+/** A level's `buried:` line, or '' if nothing is buried. */
+export function formatBuried(level: Level): string {
+  const cracks = level.cracks ?? [];
+  if (!cracks.some((c) => c.under)) return '';
+  const words = cracks.map((c) => {
+    if (!c.under) return '-';
+    const ch = Object.keys(BURIED).find((k) => BURIED[k] === c.under!.tile)!;
+    return c.under.tile === Tile.Fuse ? ch : `${ch}${c.under.group}`;
+  });
+  while (words[words.length - 1] === '-') words.pop();
+  return words.join(' ');
+}
 
 export function formatLevel(level: Level): string {
   const rows: string[] = [];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatFlows, formatLevel, parseFlows, parseLevel } from '../src/game/ascii';
-import { fusesHeld, holed, initialState, step } from '../src/game/rules';
+import { buryLevel, formatBuried, formatFlows, formatLevel, parseFlows, parseLevel } from '../src/game/ascii';
+import { fusesHeld, holed, initialState, step, unburied } from '../src/game/rules';
 import { findLevel } from '../src/levels';
 import { solve, stateKey } from '../src/game/solver';
 import { Level, State, Tile } from '../src/game/types';
@@ -334,5 +334,64 @@ describe('the charge (an island that drops whole)', () => {
     expect(bombErrors(goal).join()).toMatch(/can drop the goal at 9,0/);
     expect(bombErrors(parseLevel(['S#..F/K#G'])).join()).toMatch(/wall no switch moves/);
     expect(bombErrors(parseLevel(['S#..F/N.G'])).join()).toMatch(/hatch/);
+  });
+});
+
+describe('buried pieces (World 10, phase 3: a switch or fuse under rubble)', () => {
+  const walk = (level: Level, moves: ('up' | 'down' | 'left' | 'right')[]) => {
+    let s: State = initialState(level);
+    return moves.map((d) => {
+      const r = step(level, s, d);
+      s = r.state;
+      return r;
+    });
+  };
+
+  it('reads and writes a buried: line, one entry per cracked wall in reading order', () => {
+    const level = buryLevel(parseLevel(['SZ#Z#ZN', '#F#####']), '- O2 F');
+    expect(level.cracks!.map((c) => c.under)).toEqual([undefined, { tile: Tile.HoldSwitch, group: 2 }, { tile: Tile.Fuse, group: -1 }]);
+    expect(formatBuried(level)).toBe('- O2 F');
+    expect(formatBuried(buryLevel(parseLevel(['SZ#Z#ZN']), 'o1'))).toBe('o1');
+    expect(() => buryLevel(parseLevel(['SZ#']), '- o0')).toThrow(/2 entries for 1/);
+    expect(() => buryLevel(parseLevel(['SZ#']), 'q1')).toThrow(/not -, F/);
+    expect(() => buryLevel(parseLevel(['SZ#']), 'F2')).toThrow(/not -, F/);
+  });
+
+  it('stands as rubble until a blast opens it, then is its piece for good: a switch pressed after', () => {
+    const level = buryLevel(parseLevel(['S#F#ZN', '######', '0.....', '0.....', 'G.....']), 'o0');
+    expect(holed(level, initialState(level)).tiles[4]).toBe(Tile.Cracked);
+    // Lie onto the fuse: the crate's blast opens the rubble; the switch under it isn't pressed by the blast.
+    const [fuse, stand, press] = walk(level, ['right', 'right', 'right']);
+    expect(fuse.blast?.opened).toEqual([{ x: 4, y: 0 }]);
+    expect(fuse.state.bridges).toBe(0);
+    expect(holed(level, fuse.state).tiles[4]).toBe(Tile.SoftSwitch);
+    expect(stand.state.block).toEqual({ x: 3, y: 0, o: 'S' });
+    expect(press.pressed).toEqual([{ x: 4, y: 0 }]);
+    expect(press.state.bridges).toBe(1);
+    expect(solve(level)!.moves.length).toBe(9);
+    // The plain level's tiles are untouched: the uncovering lives in the state.
+    expect(level.tiles[4]).toBe(Tile.Cracked);
+    expect(unburied(level).tiles[4]).toBe(Tile.SoftSwitch);
+  });
+
+  it('a held switch holds only once uncovered, while something rests on it', () => {
+    const level = buryLevel(parseLevel(['S#F#ZN', '######', 'H.....']), 'O0');
+    const [, , on, off] = walk(level, ['right', 'right', 'right', 'left']);
+    expect(on.state.bridges).toBe(1);
+    expect(off.state.bridges).toBe(0);
+  });
+
+  it('an uncovered fuse waits for something to come onto it, and survives the blast', () => {
+    // A stone nudged onto a mine: the blast opens the rubble over a fuse beside it, which doesn't fire.
+    const level = buryLevel(parseLevel(['.SB(..', '.##Z..', '.###.N']), 'F');
+    const r = step(level, initialState(level), 'right');
+    expect(r.mines?.[0].opened).toEqual([{ x: 3, y: 1 }]);
+    expect(r.fused).toBeUndefined();
+    expect(holed(level, r.state).tiles[1 * 6 + 3]).toBe(Tile.Fuse);
+  });
+
+  it('counts as its switch in validation, and needs a blast to open it', () => {
+    expect(bombErrors(unburied(buryLevel(parseLevel(['S#ZK#G']), 'o0'))).join()).toMatch(/no crate, mine or charge/);
+    expect(bombErrors(unburied(buryLevel(parseLevel(['S#F#ZN', '######', 'H....G']), 'o0')))).toEqual([]);
   });
 });

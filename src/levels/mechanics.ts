@@ -2,7 +2,7 @@
 // through on the real rules, over and over. Not levels anyone plays, so they aren't in a chapter file.
 // Moves are written out, not solved, so a scene can show every way a mechanic behaves in one loop, mistakes
 // included: standing and lying, pressed and pressed again. `[Z]` in a text is drawn as a key.
-import { parseFlows, parseLamps, parseLevel } from '../game/ascii';
+import { buryLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { lavaOf } from '../game/rules';
 import { Level, Move, PAINT_NAMES, Tile } from '../game/types';
 import type { Chapter } from './format';
@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'mines' | 'dispenser' | 'charge';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'mines' | 'dispenser' | 'charge' | 'buried';
 
 export interface Mechanic {
   id: MechanicId;
@@ -426,6 +426,16 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['G##...F/#', '......###', '......#..', '......S..']),
     moves: moves('UUL'),
   },
+  {
+    id: 'buried',
+    name: 'Buried pieces',
+    text: 'Rubble with a color glowing through its cracks has a switch buried under it, its shape on top; a brass fuse tip poking out means a fuse. A blast that opens the rubble uncovers the piece for good, and from then on it works like any other. What a buried switch moves is in plain sight from the start, in its color.',
+    basic: false,
+    // Lie onto the fuse: the crate's blast opens the rubble over a switch. Roll onto it: the bridge comes out,
+    // and on to the goal.
+    level: buryLevel(parseLevel(['....N.....', 'S#F#Z#0##G']), 'o0'),
+    moves: moves('RRRRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -492,6 +502,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (level.mines?.length) found.add('mines');
   if (tiles.includes(Tile.Dispenser)) found.add('dispenser');
   if (level.charges?.length) found.add('charge');
+  if (level.cracks?.some((c) => c.under)) found.add('buried');
   return [...found];
 }
 

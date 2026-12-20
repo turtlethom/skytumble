@@ -370,8 +370,19 @@ const MORTAR = 0x4a3f34;
  * the joints staggered, each a lumpy box with chipped corners in its own tone, deep dark gaps between them, a
  * jagged crack running down through them, moss on top and at the foot, and pebbles round it. The full tile,
  * as a raised wall fills it. One mesh, colored per vertex, so a dozen walls cost a dozen draws.
+ *
+ * With a piece buried under it (World 10, phase 3, the face settled 2026-12-20 as "glow and tip"): over a switch,
+ * its color glows through the joints and down the crack, and its shape is inlaid on top (a disc for a press
+ * switch, a cross for a heavy one, corner brackets for a held one); over a fuse, a brass fuse tip pokes out of a
+ * course on every face, its cord's end glowing.
  */
-export function makeCrackedWall(jitter: number): THREE.Group {
+export interface BuriedMark {
+  kind: 'press' | 'heavy' | 'held' | 'fuse';
+  /** The switch's group color; unused for a fuse. */
+  color: number;
+}
+
+export function makeCrackedWall(jitter: number, mark?: BuriedMark): THREE.Group {
   const W = 0.98;
   let seed = Math.floor(jitter * 1000) + 7;
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -430,8 +441,12 @@ export function makeCrackedWall(jitter: number): THREE.Group {
     }
     y += h;
   });
-  // The dark core between the stones, its top under the top course's.
-  parts.push(paint(new THREE.BoxGeometry(W - 0.06, WALL_H - 0.06, W - 0.06).translate(0, (WALL_H - 0.06) / 2, 0), MORTAR, 0, 0));
+  // The dark core between the stones, its top under the top course's: over a buried switch, its color, glowing.
+  const glows = mark && mark.kind !== 'fuse';
+  const glow: THREE.BufferGeometry[] = [];
+  const core = new THREE.BoxGeometry(W - 0.06, WALL_H - 0.06, W - 0.06).translate(0, (WALL_H - 0.06) / 2, 0);
+  if (glows) glow.push(core);
+  else parts.push(paint(core, MORTAR, 0, 0));
   // A jagged crack down the faces, zigzagging through the stones: thin dark slivers just proud of them.
   for (const face of [0, 1, 2, 3]) {
     let cx = (rand() - 0.5) * 0.4;
@@ -445,7 +460,8 @@ export function makeCrackedWall(jitter: number): THREE.Group {
       sliver.rotateZ(Math.atan2(nx - cx, cy - ny));
       sliver.translate((cx + nx) / 2, (cy + ny) / 2, W / 2 + 0.006);
       sliver.rotateY((face * Math.PI) / 2);
-      parts.push(paint(sliver, CRACK, 0, 0));
+      if (glows) glow.push(sliver);
+      else parts.push(paint(sliver, CRACK, 0, 0));
       [cx, cy] = [nx, ny];
     }
   }
@@ -457,7 +473,11 @@ export function makeCrackedWall(jitter: number): THREE.Group {
     g.translate(x, yy, z);
     parts.push(paint(g, hex, 0.08, 0.04));
   };
-  for (let i = 0; i < 4; i++) lump(0.07 + rand() * 0.06, (rand() - 0.5) * 0.7, WALL_H + 0.005, (rand() - 0.5) * 0.7, 0.35, MOSS);
+  for (let i = 0; i < 4; i++) {
+    // Over a buried piece, the moss keeps to the corners, clear of what's inlaid on top.
+    const [mx, mz] = mark ? [(i % 2 ? 1 : -1) * (0.34 + rand() * 0.06), (i < 2 ? 1 : -1) * (0.34 + rand() * 0.06)] : [(rand() - 0.5) * 0.7, (rand() - 0.5) * 0.7];
+    lump(0.07 + rand() * 0.06, mx, WALL_H + 0.005, mz, 0.35, MOSS);
+  }
   for (let i = 0; i < 5; i++) {
     const a = rand() * Math.PI * 2;
     const side = Math.floor(rand() * 4);
@@ -469,7 +489,60 @@ export function makeCrackedWall(jitter: number): THREE.Group {
   mesh.castShadow = mesh.receiveShadow = true;
   const wall = new THREE.Group();
   wall.add(mesh);
+  if (mark) wall.add(buriedFace(mark, glow));
   return wall;
+}
+
+/** What shows of a buried piece on its rubble: the glowing core and crack and the inlay, or the fuse tips. */
+function buriedFace(mark: BuriedMark, glow: THREE.BufferGeometry[]): THREE.Object3D {
+  const g = new THREE.Group();
+  if (mark.kind === 'fuse') {
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc9a14a, roughness: 0.35, metalness: 0.7 });
+    const cord = new THREE.MeshStandardMaterial({ color: 0x5a2a1c, roughness: 0.8 });
+    const ember = new THREE.MeshStandardMaterial({ color: 0xffb04a, emissive: 0xff7a1a, emissiveIntensity: 1.4 });
+    const tips: THREE.BufferGeometry[] = [];
+    const cords: THREE.BufferGeometry[] = [];
+    const embers: THREE.BufferGeometry[] = [];
+    for (let face = 0; face < 4; face++) {
+      // A brass ferrule poking out of the second course, a short cord bent down out of it, a glowing end.
+      const y = 0.55 + (face % 2) * 0.12;
+      const x = face % 2 ? 0.16 : -0.14;
+      tips.push(new THREE.CylinderGeometry(0.075, 0.085, 0.16, 14).rotateX(Math.PI / 2).translate(x, y, 0.53).rotateY((face * Math.PI) / 2));
+      tips.push(new THREE.TorusGeometry(0.08, 0.018, 6, 14).translate(x, y, 0.6).rotateY((face * Math.PI) / 2));
+      cords.push(new THREE.CylinderGeometry(0.024, 0.024, 0.16, 8).rotateX(-0.9).translate(x, y - 0.05, 0.66).rotateY((face * Math.PI) / 2));
+      embers.push(new THREE.SphereGeometry(0.035, 10, 8).translate(x, y - 0.11, 0.71).rotateY((face * Math.PI) / 2));
+    }
+    // A brass cap on top, for the view from above.
+    tips.push(new THREE.CylinderGeometry(0.1, 0.12, 0.07, 16).translate(0, WALL_H + 0.03, 0));
+    cords.push(new THREE.CylinderGeometry(0.026, 0.026, 0.14, 8).rotateZ(0.5).translate(0.04, WALL_H + 0.11, 0));
+    embers.push(new THREE.SphereGeometry(0.04, 10, 8).translate(0.075, WALL_H + 0.18, 0));
+    for (const [geos, mat] of [[tips, brass], [cords, cord], [embers, ember]] as const) {
+      const m = new THREE.Mesh(mergeGeometries(geos)!, mat);
+      m.castShadow = true;
+      g.add(m);
+    }
+    return g;
+  }
+  const color = new THREE.Color(mark.color);
+  const lit = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9, roughness: 0.5 });
+  // The inlay on top: the switch's own shape, in its color, set in a dark bed.
+  const inlay: THREE.BufferGeometry[] = [];
+  const top = WALL_H + 0.025;
+  if (mark.kind === 'press') inlay.push(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 24).translate(0, top, 0));
+  else if (mark.kind === 'heavy') for (const a of [Math.PI / 4, -Math.PI / 4]) inlay.push(new THREE.BoxGeometry(0.5, 0.04, 0.12).rotateY(a).translate(0, top, 0));
+  else {
+    inlay.push(new THREE.BoxGeometry(0.28, 0.04, 0.28).translate(0, top, 0));
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      inlay.push(new THREE.BoxGeometry(0.14, 0.04, 0.04).translate(sx * 0.21, top, sz * 0.25));
+      inlay.push(new THREE.BoxGeometry(0.04, 0.04, 0.14).translate(sx * 0.25, top, sz * 0.21));
+    }
+  }
+  const bed = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.35, 0.03, 24).translate(0, WALL_H + 0.005, 0), new THREE.MeshStandardMaterial({ color: CRACK, roughness: 1 }));
+  bed.receiveShadow = true;
+  const shape = new THREE.Mesh(mergeGeometries(inlay)!, lit);
+  const core = new THREE.Mesh(mergeGeometries(glow)!, lit);
+  g.add(bed, shape, core);
+  return g;
 }
 
 /** How a slinger is turned: its frame is built flinging along +x. */

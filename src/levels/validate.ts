@@ -1,4 +1,4 @@
-import { blockCells, blockLength, findGoal, initialState, isRing, isSolid, isWall, lavaOf, layerView, play, ringLocked, tileAt, widestIsland } from '../game/rules';
+import { blockCells, blockLength, buriedMask, findGoal, initialState, isRing, isSolid, isWall, lavaOf, layerView, play, ringLocked, tileAt, unburied, widestIsland } from '../game/rules';
 import { solve } from '../game/solver';
 import { lampOf } from '../game/ascii';
 import { Level, Move, State, Tile } from '../game/types';
@@ -390,6 +390,11 @@ export function bombErrors(level: Level): string[] {
     if (level.tiles.some((t) => !BOMB_TILES.has(t))) errors.push('mines only mix with the basics (floor, switches, bridges), walls, stones, held switches and the crate, until their other meetings are settled');
   }
   if (level.charges) errors.push(...chargeErrors(level));
+  // Buried pieces (World 10, phase 3): a blast has to be able to uncover them, on the ground.
+  if (buriedMask(level)) {
+    if (!level.bomb && !mines && !level.charges) errors.push('pieces buried under cracked walls with no crate, mine or charge to blast them open');
+    if (level.ceiling) errors.push('buried pieces stay on one floor');
+  }
   if (!level.bomb) return [...errors, ...(buttons ? ['dispense buttons with no hatch for a crate (N or })'] : []), ...(fuses && !level.charges ? ['fuse switches with no bomb to set off'] : []), ...(slingers ? ['slingers with no bomb to fling'] : []), ...(cracks && !mines ? ['cracked walls with no bomb or mine to open them'] : [])];
   if (level.ceiling) errors.push('the bomb stays on one floor');
   if (level.startShape) errors.push('the bomb only meets the normal block, until shapes with it are settled');
@@ -453,7 +458,9 @@ export function lightErrors(level: Level): string[] {
 }
 
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
-  const errors: string[] = [...lightErrors(h.level), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(h.level)];
+  // Buried pieces (World 10, phase 3) count as the switches and fuses they are: what colors move, what fires.
+  const open = unburied(h.level);
+  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');

@@ -1,7 +1,7 @@
 // Shared helpers for the level-design tools in this folder.
 import { bombText } from './mine';
 import { existsSync, readFileSync } from 'node:fs';
-import { formatFlows, formatLamps, formatLevel } from '../../src/game/ascii';
+import { formatBuried, formatFlows, formatLamps, formatLevel } from '../../src/game/ascii';
 import { Pour, StepResult, blockCells, initialState, play } from '../../src/game/rules';
 import { Block, DIR_DELTA, Dir, Level, Move, PAINT_NAMES, Paint, Tile } from '../../src/game/types';
 import { switchOrder } from './checks';
@@ -83,12 +83,12 @@ export async function loadDesigns(arg: string): Promise<Design[]> {
       .map((block, i) => {
         const lines = block.split('\n');
         const parsed = parseBlock(lines);
-        const { switches, on, shape, paint, gates, lamps, flows, ash } = parsed;
+        const { switches, on, shape, paint, gates, lamps, flows, ash, buried } = parsed;
         // A template reads as its most open version (`?` floor, `%` ice), as lint reads it, so the
         // diagnosis lint points to works on the same file.
         const rows = parsed.rows.map((r) => r.replace(/\?/g, '#').replace(/%/g, '~'));
         const name = lines.find((l) => l.startsWith('@'))?.slice(1) ?? `#${i + 1}`;
-        const level = build(rows, switches, on, shape, paint, gates, lamps, flows, ash);
+        const level = build(rows, switches, on, shape, paint, gates, lamps, flows, ash, buried);
         // Re-print the rows from the parsed level so every layer is full height and width, and the
         // ceiling starts where textRow expects it.
         return { name, rows: formatLevel(level).split('\n'), switches, on, level };
@@ -118,7 +118,8 @@ export function designBlock(d: Design): string {
   const lamps = formatLamps(d.level);
   const flow = formatFlows(d.level);
   const ash = d.level.ash ? `!ash ${d.level.ash}` : '';
-  const opts = [d.switches.length ? `!switches ${d.switches.join(' ')}` : '', d.on.length ? `!on ${d.on.join(' ')}` : '', shape, paint, gates, lamps ? `!lamps ${lamps}` : '', flow ? `!flow ${flow}` : '', ash];
+  const buried = formatBuried(d.level);
+  const opts = [d.switches.length ? `!switches ${d.switches.join(' ')}` : '', d.on.length ? `!on ${d.on.join(' ')}` : '', shape, paint, gates, lamps ? `!lamps ${lamps}` : '', flow ? `!flow ${flow}` : '', ash, buried ? `!buried ${buried}` : ''];
   return [`@${d.name}`, ...opts.filter(Boolean), ...d.rows].join('\n');
 }
 

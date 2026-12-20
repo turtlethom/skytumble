@@ -136,6 +136,12 @@ export enum Tile {
  */
 export type Paint = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const PAINT_NAMES = ['none', 'red', 'blue', 'yellow', 'purple', 'orange', 'green', 'mud'] as const;
+/** A piece buried under a cracked wall (World 10, phase 3): its tile and group once a blast uncovers it. */
+export interface Buried {
+  tile: Tile.SoftSwitch | Tile.HeavySwitch | Tile.HoldSwitch | Tile.Fuse;
+  group: number;
+}
+
 /** The most cracked walls a level may have: each is a bit in `State.opened`. */
 export const MAX_CRACKS = 12;
 /** The most mines a level may have: each is a bit in `State.blown`. */
@@ -185,8 +191,11 @@ export interface Level {
   ash?: number;
   /** Where the bomb starts (the mine), and where a fresh one drops in after a blast or a loss; absent if none. */
   bomb?: { x: number; y: number };
-  /** Where each cracked wall stands, by its index; absent if there are none. */
-  cracks?: { x: number; y: number }[];
+  /**
+   * Where each cracked wall stands, by its index; absent if there are none. `under` is a piece buried under it
+   * (World 10, phase 3): a soft, heavy or held switch, or a fuse, that shows once a blast opens the wall.
+   */
+  cracks?: { x: number; y: number; under?: Buried }[];
   /** Where each mine is buried, by its index; absent if there are none. */
   mines?: { x: number; y: number }[];
   /** Where each charge is buried, by its index; absent if there are none. */

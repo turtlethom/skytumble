@@ -7,7 +7,7 @@ import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
 import { archPars, ashFloor, levelColors, lightReport, usesInOrder, wantMet, waterUses } from '../scripts/design/checks';
 import { build } from '../scripts/design/block';
-import { bombText, crateShots, kicks, mineLint, mineUses, mineWork, oneBombPar, shotsText } from '../scripts/design/mine';
+import { bombText, crateShots, kicks, mineLint, mineUses, mineWork, oneBombPar, pieceChar, shotsText } from '../scripts/design/mine';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
 import { check, layout, layoutCount, parseTemplate, wanted } from '../scripts/design/slots';
@@ -491,6 +491,19 @@ describe('lava in the tools', () => {
     expect(mineWork(fuse, solve(fuse)!.steps)).toEqual(expect.arrayContaining(['mine chain', 'mine throw', 'fuse press']));
   });
 
+  it('read buried pieces: named wherever lint mentions their rubble, and uncovered in uses', () => {
+    const level = toLevel({ rows: ['S#F#ZN', '######', '0.....', '0.....', 'G.....'], switches: [], on: [], shape: 2, buried: 'o0' });
+    const text = mineLint(level).join('\n');
+    expect(text).toContain('buried in reading order: Z@4,0 over o orange');
+    expect(text).toContain("Z@4,0 over o orange: beside the bomb's start");
+    expect(mineWork(level, solve(level)!.steps)).toEqual(expect.arrayContaining(['fuse press', 'blast wall', 'uncover switch', 'uncover only']));
+    expect(pieceChar(level, 4, 0, 'Z')).toBe('o');
+    // The walls of a buried switch's color move: lint doesn't call them switchless.
+    expect(lint({ rows: ['S#F#ZN', '######', '0.....', '0.....', 'G.....'], switches: [], on: [], shape: 2, buried: 'o0' }).join('\n')).not.toMatch(/bridges have no switch/);
+    // ...also when it isn't the first cracked wall (a crack's own group is its index).
+    expect(lint({ rows: ['S#F#ZN', '###Z##', '0..Z..', '0.....', 'G.....'], switches: [], on: [], shape: 2, buried: '- - o0' }).join('\n')).not.toMatch(/no switch/);
+  });
+
   it('read the charge: what its island drops, its fuses and their throws, and its blast in uses and traces', () => {
     // Homeward: the charge's island, its two fuses (one throwing home, one into nothing), and the crate's note.
     const home = findLevel('minelab-16')!.level;
@@ -556,9 +569,13 @@ describe('lava in the tools', () => {
     expect(siege).toContain("Z@15,3: in l@3,2's tunnel, shot 3");
     expect(siege).not.toMatch(/no kick puts the bomb beside it/);
     // Artillery: a switch's wall on the line is a second target, the crate parked short of it once it's raised.
-    expect(mineLint(findLevel('minelab-14')!.level).join('\n')).toContain('with the wall at 8,2 raised by its switch, it stops at 7,2');
-    // ...and says when the camera can't see where it parks (Artillery's crate, behind the wall it blows open).
-    expect(mineLint(findLevel('minelab-14')!.level).join('\n')).toContain('HIDDEN: where it parks, 7,2, is behind the cracked wall at 7,3');
+    const artillery = mineLint(findLevel('minelab-14')!.level).join('\n');
+    expect(artillery).toContain('with the wall at 8,4 raised by its switch, it stops at 7,4');
+    // ...and says when the camera can't see where it parks: Artillery as first built, its crate behind the wall it
+    // blows open (rebuilt 2026-12-20 so the wall stands behind the crate).
+    const first = toLevel({ rows: ['.#########........', '.#########....Z...', '.S}l####h#.###Z#o.', '.)###..Z.###..Z...', '.####..#.###......', '.##F#..G..........'], switches: [0], on: [], shape: 2, flows: parseFlows('>') });
+    expect(mineLint(first).join('\n')).toContain('HIDDEN: where it parks, 7,2, is behind the cracked wall at 7,3');
+    expect(artillery).not.toContain('HIDDEN');
   });
 
   it('counts the moves between crate shots, and checks wanted uses in order', () => {

@@ -2,11 +2,11 @@
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
 import { crateShots, mineLint, mineUses, mineWork, shotsText } from './mine';
-import { Flow, Lamp, formatFlows, formatLevel, parseFlows, parseLevel } from '../../src/game/ascii';
+import { Flow, Lamp, buryLevel, formatFlows, formatLevel, parseFlows, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
-import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, lavaOf, lavaRuns, layerView, play, step, successors, tileAt, wallUp } from '../../src/game/rules';
+import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, lavaOf, lavaRuns, layerView, play, step, successors, tileAt, unburied, wallUp } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { closest, explore, padArrow } from './explore';
@@ -160,6 +160,8 @@ export interface Draft {
   lamps?: Lamp[];
   /** Each water tile's flow in reading order (Tide Lab). */
   flows?: Flow[];
+  /** What's under each cracked wall, a `buried:` line (World 10, phase 3). */
+  buried?: string;
 }
 
 export const COLOR = ['orange', 'purple', 'blue', 'red'];
@@ -171,6 +173,7 @@ export function toLevel(d: Draft): Level {
   const level = parseLevel(d.rows, d.switches, d.on.reduce((m, g) => m | (1 << g), 0), d.shape, d.gates ?? [], d.lamps ?? [], d.flows ?? []);
   if (d.paint) level.startPaint = d.paint;
   if (d.ash) level.ash = d.ash;
+  if (d.buried) buryLevel(level, d.buried);
   return level;
 }
 
@@ -245,8 +248,10 @@ export function backstops(level: Level, steps: Move[]): number {
 
 /** Groups that some switch in the level presses. */
 function switchGroups(level: Level): Set<number> {
-  const tiles = [...level.tiles, ...(level.ceiling?.tiles ?? [])];
-  const groups = [...level.groups, ...(level.ceiling?.groups ?? [])];
+  // Buried switches (World 10, phase 3) count: their walls are in plain sight from the start.
+  const open = unburied(level);
+  const tiles = [...open.tiles, ...(level.ceiling?.tiles ?? [])];
+  const groups = [...open.groups, ...(level.ceiling?.groups ?? [])];
   return new Set(tiles.flatMap((t, i) => (isSwitch(t) ? [groups[i]] : [])));
 }
 
@@ -1004,6 +1009,7 @@ export function block(name: string, d: Draft): string {
     d.lamps?.length ? `!lamps ${d.lamps.map((l) => `${l.timer || 'held'}${l.color ? `/${l.color}` : ''}`).join(' ')}` : '',
     d.flows?.length ? `!flow ${formatFlows(toLevel(d))}` : '',
     d.ash ? `!ash ${d.ash}` : '',
+    d.buried ? `!buried ${d.buried}` : '',
   ];
   return [`@${name}`, ...opts.filter(Boolean), ...d.rows].join('\n');
 }

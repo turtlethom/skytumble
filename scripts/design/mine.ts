@@ -58,10 +58,28 @@ export function mineUses(level: Level, before: State, r: Played): string[] {
     if (r.blast.launch) uses.push('blast throw');
     if (!r.blast.opened.length && !r.blast.shattered.length && !r.blast.launch && !r.mines?.length) uses.push('wasted blast');
   }
+  // Buried pieces (World 10, phase 3): what each blast uncovered, and a blast that did nothing else.
+  for (const b of [...(r.blast ? [r.blast] : []), ...(r.mines ?? [])]) {
+    const dug = b.opened.map((c) => buriedAt(level, c.x, c.y)).filter((u) => u);
+    for (const u of dug) uses.push(`uncover ${u}`);
+    if (dug.length && dug.length === b.opened.length && !b.shattered.length && !b.launch && !b.charge) uses.push('uncover only');
+  }
   if (r.bombDrop) uses.push('dispense');
   else if (r.dispensed) uses.push('wasted dispense');
   if (r.bombSank) uses.push('bomb sank');
   return uses;
+}
+
+/** What's buried under the cracked wall at a cell (World 10, phase 3): `switch`, `heavy`, `held` or `fuse`, or ''. */
+export function buriedAt(level: Level, x: number, y: number): string {
+  const u = level.cracks?.find((c) => c.x === x && c.y === y)?.under;
+  if (!u) return '';
+  return u.tile === Tile.Fuse ? 'fuse' : u.tile === Tile.HoldSwitch ? 'held' : u.tile === Tile.HeavySwitch ? 'heavy' : 'switch';
+}
+
+/** The text letter of a buried piece, as a `buried:` line writes it, or the grid's own letter. */
+export function pieceChar(level: Level, x: number, y: number, c: string): string {
+  return { switch: 'o', heavy: 'x', held: 'O', fuse: 'F', '': c }[buriedAt(level, x, y)]!;
 }
 
 /** Every mine use along a solution, once each, for `make`'s report (`wasted blast`: a fuse pressed for nothing). */
@@ -152,6 +170,19 @@ function kickable(level: Level, open = false): (x: number, y: number) => boolean
  * things than the user's limit (two: a bomb and a stone, or two bombs).
  */
 export function mineLint(level: Level): string[] {
+  // Buried pieces (World 10, phase 3): every mention of a cracked wall over one names what's under it.
+  const COLORS = ['orange', 'purple', 'blue', 'red'];
+  const under = (x: number, y: number) => {
+    const u = level.cracks?.find((c) => c.x === x && c.y === y)?.under;
+    if (!u) return '';
+    return u.tile === Tile.Fuse ? ' over F' : ` over ${pieceChar(level, x, y, 'Z')} ${COLORS[u.group] ?? u.group}`;
+  };
+  const buried = (level.cracks ?? []).filter((c) => c.under);
+  const head = buried.length ? [`buried in reading order: ${buried.map((c) => `Z@${c.x},${c.y}${under(c.x, c.y)}`).join(', ')}`] : [];
+  return [...head, ...mineLintBody(level)].map((l, i) => (i < head.length ? l : l.replace(/Z@(\d+),(\d+)/g, (m, x, y) => m + under(Number(x), Number(y)))));
+}
+
+function mineLintBody(level: Level): string[] {
   const out: string[] = [...minefieldLint(level), ...chargeLint(level)];
   if (!level.bomb) return out;
   const w = level.width;

@@ -142,6 +142,15 @@ export function miniMap(level: Level): string {
       } else if (t === Tile.Cracked) {
         // A cracked wall: rock with a crack through it.
         parts.push(`<rect x="${px + 1.5}" y="${py + 1.5}" width="${CELL - 3}" height="${CELL - 3}" rx="1" fill="#7d7062" stroke="#4e443a" stroke-width="1"/><path d="M${cx - 3} ${py + 2}L${cx} ${cy}L${cx - 1} ${py + CELL - 2}M${cx} ${cy}L${cx + 4} ${cy + 1}" stroke="#2b241e" stroke-width="1" fill="none"/>`);
+        // A piece buried under it (World 10, phase 3): a small mark in the corner, a switch's color or a fuse's flame.
+        const under = level.cracks?.[g]?.under;
+        if (under) {
+          const fill = under.tile === Tile.Fuse ? '#ffb347' : GROUP_COLORS[under.group % 4];
+          const mark = under.tile === Tile.HoldSwitch
+            ? `<rect x="${px + CELL - 6.5}" y="${py + 1.5}" width="5" height="5" fill="${fill}" stroke="#1d1a2b" stroke-width="0.8"/>`
+            : `<circle cx="${px + CELL - 4}" cy="${py + 4}" r="2.6" fill="${fill}" stroke="#1d1a2b" stroke-width="0.8"/>`;
+          parts.push(mark);
+        }
       } else if (t === Tile.Conveyor) {
         parts.push(
           `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +
