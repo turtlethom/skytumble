@@ -2971,3 +2971,15 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 41-45  →✸ → ↑ ↑ →
 46-48  → ↓ ↓✔
 ```
+
+## `minelab-15` Volley
+
+```
+ 1- 5  ↓ → ↑ ← ↑
+ 6-10  → →◼✸ ↓ → ↓
+11-15  ← ↑ ↑ → ↑◼✸
+16-20  → → → → →
+21-25  ↑ ← ↑ → ↑
+26-30  ↑ ← ↑ ← ↓
+31-35  ← ← ← ← ←✔
+```

@@ -134,3 +134,19 @@ flow: >
 .)###..Z.###..Z...
 .####..#.###......
 .##F#..G..........
+
+=== minelab-15
+par: 35
+name: Volley
+idea: Two slingers beside one hatch, one aimed east and one north: the way you kick the crate picks the slinger. The way out east is a column of rubble across the chasm, and the corridor back west to the goal is plugged with rubble on the north line. Lie on the button, stand where you can kick east, and tunnel the column; fetch another crate, come round below the hatch, and kick it north to open the corridor. Then cross the east tunnel, climb the far island and walk the corridor home.
+flow: ^ >
+.......###...
+G#ZZZ######..
+.......####..
+..........#..
+.........##..
+...l....Z##..
+###}l...Z###.
+#S######Z###.
+####.........
+.)##.........
