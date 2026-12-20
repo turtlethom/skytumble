@@ -12,6 +12,8 @@
 // HELD (bonus per move that keeping a hand on held switches adds to par, default 0 = off): against the
 // level with its held switches and their bridges as floor. Without it a search with switches in the
 // palette lays them as plain floor, since floor adds states.
+// A want `a>b` asks for an order: some b after the first a (water and mine uses only). RELOAD=<n> (the mine):
+// each move a gap between two crate shots runs past n costs 3 points.
 // BACKSTOP (bonus per move that forbidding the idle cube to hold a belt's push adds to par, default 0 =
 // off; unsolvable counts as 10): without it, a backstop in the solution may save only a move.
 // Prints the best layout as a design block, ready for analyze.ts.
@@ -27,8 +29,8 @@ import { fileURLToPath } from 'node:url';
 import { initialState, step } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
-import { backstops, heldFloor, noBackstopPar, wallColors, waterUses } from './checks';
-import { mineUses } from './mine';
+import { backstops, heldFloor, noBackstopPar, wallColors, wantMet, waterUses } from './checks';
+import { crateShots, mineUses } from './mine';
 import { diagnose } from './explore';
 import { build, paintOpts, parseBlock, touched } from './lib';
 
@@ -37,6 +39,7 @@ const seeds = seedArg.includes('-')
   ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(seedArg.split('-').map(Number))
   : seedArg.split(',').map(Number);
 const want = wantArg.split(',').filter(Boolean);
+const reloadMax = process.env.RELOAD === undefined ? undefined : Number(process.env.RELOAD);
 const templateLines = readFileSync(file, 'utf8').trim().split('\n');
 const { rows: template, switches, on, shape, paint, gates, lamps, flows, ash } = parseBlock(templateLines);
 // Coral Cay's currents: the template's flow line, carried through (the search never lays water, so it still fits).
@@ -88,18 +91,28 @@ function score(rows: string[], floor = -Infinity): number {
   const pressed = new Set<string>();
   let st = initialState(level);
   let wasted = 0;
+  // Water and mine uses in the order played, for ordered wants (`a>b`).
+  const seq: string[] = [];
   for (const d of sol.moves) {
     const r = step(level, st, d);
     r.pressed.forEach((c) => pressed.add(`${c.x},${c.y}`));
-    for (const u of waterUses(level, st, r)) if (!uses.includes(u)) uses.push(u);
+    const w = waterUses(level, st, r);
+    const m = mineUses(level, st, r);
+    seq.push(...w, ...m);
+    for (const u of w) if (!uses.includes(u)) uses.push(u);
     // The mine's uses too (a wasted blast is no use).
-    for (const u of mineUses(level, st, r)) if (u === 'wasted blast') wasted++;
+    for (const u of m) if (u === 'wasted blast') wasted++;
     else if (!uses.includes(u)) uses.push(u);
     st = r.state;
   }
   const untouched = slots.filter(([x, y]) => rows[y][x] !== '.' && !seen.has(`${x},${y}`)).length;
   let s = -Math.max(0, Number(lo) - par, par - Number(hi)) * 4;
-  s += want.filter((w) => uses.includes(w)).length * 15;
+  s += want.filter((w) => wantMet(w, uses, seq)).length * 15;
+  // RELOAD=<n>: every move a gap between crate shots runs past n costs 3 (Siege's builds lost to 20-move walks).
+  if (reloadMax !== undefined) {
+    const c = crateShots(level, sol.moves);
+    if (c) s -= c.gaps.reduce((t, g) => t + Math.max(0, g - reloadMax) * 3, 0);
+  }
   s += uses.length * 8 + Math.min(pushes, 5) * 1.5 + pressed.size * pressBonus + Math.min(stops, 4) * 6;
   s += Math.min(sol.explored, 600) * 0.05;
   s -= untouched * clutter;
@@ -135,7 +148,17 @@ function neededPlanks(rows: string[], par: number): number {
 }
 
 const skeleton = render(slots.map((_, i) => (slotPalette[i] === palette ? '#' : '~')));
-if (!solve(build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash))) {
+const t0 = performance.now();
+const skeletonSol = solve(build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash));
+const solveMs = performance.now() - t0;
+if (skeletonSol && !process.env.SEARCH_CHILD) {
+  // The cost up front (2026-12-20: Artillery's open field took 15 minutes): each step solves a fill, and a fill
+  // costs at most what the all-floor one does, so this bounds the run. Too long: fix more cells, shrink the `?`.
+  const solves = Number(process.env.ITERS ?? 3000) * Number(restartsArg);
+  const min = (solveMs * solves) / 60000;
+  console.error(`all-floor: ${skeletonSol.explored} states, ${solveMs.toFixed(0)} ms a solve; ${solves} solves a seed, up to ~${min < 1 ? '<1' : min.toFixed(0)} min${min > 10 ? ' (WARN: long; fix more cells or shrink the ? area first)' : ''}`);
+}
+if (!skeletonSol) {
   // On stderr, so a redirected results file stays empty rather than holding a non-design.
   console.error('The template is unsolvable even with every ? as floor, so no fill can work. Diagnosis:');
   console.error(diagnose(skeleton, build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash)).join('\n'));
@@ -148,7 +171,7 @@ if (seeds.length > 1) {
     (sd) =>
       new Promise<string>((resolve) => {
         const args = [fileURLToPath(import.meta.url), file, palette, lo, hi, String(sd), restartsArg, wantArg];
-        const child = spawn('node_modules/.bin/vite-node', args, { stdio: ['ignore', 'pipe', 'inherit'] });
+        const child = spawn('node_modules/.bin/vite-node', args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, SEARCH_CHILD: '1' } });
         let out = '';
         child.stdout.on('data', (c) => (out += c));
         child.on('close', () => resolve(out.trim()));

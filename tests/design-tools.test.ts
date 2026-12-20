@@ -5,9 +5,9 @@ import { findLevel } from '../src/levels';
 import solutions from '../SOLUTIONS.md?raw';
 import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
-import { archPars, ashFloor, levelColors, lightReport, waterUses } from '../scripts/design/checks';
+import { archPars, ashFloor, levelColors, lightReport, usesInOrder, wantMet, waterUses } from '../scripts/design/checks';
 import { build } from '../scripts/design/block';
-import { bombText, kicks, mineLint, mineUses, mineWork, oneBombPar } from '../scripts/design/mine';
+import { bombText, crateShots, kicks, mineLint, mineUses, mineWork, oneBombPar, shotsText } from '../scripts/design/mine';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
 import { check, layout, layoutCount, parseTemplate, wanted } from '../scripts/design/slots';
@@ -538,6 +538,27 @@ describe('lava in the tools', () => {
     expect(siege).toContain("Z@11,2: in l@3,2's tunnel, shot 2");
     expect(siege).toContain("Z@15,3: in l@3,2's tunnel, shot 3");
     expect(siege).not.toMatch(/no kick puts the bomb beside it/);
+    // Artillery: a switch's wall on the line is a second target, the crate parked short of it once it's raised.
+    expect(mineLint(findLevel('minelab-14')!.level).join('\n')).toContain('with the wall at 8,2 raised by its switch, it stops at 7,2');
+    // ...and says when the camera can't see where it parks (Artillery's crate, behind the wall it blows open).
+    expect(mineLint(findLevel('minelab-14')!.level).join('\n')).toContain('HIDDEN: where it parks, 7,2, is behind the cracked wall at 7,3');
+  });
+
+  it('counts the moves between crate shots, and checks wanted uses in order', () => {
+    // Siege's quick reload: a shot every three moves, then the walk.
+    const siege = findLevel('minelab-13')!.level;
+    const sol = solve(siege)!;
+    expect(crateShots(siege, sol.steps)).toEqual({ shots: [3, 6, 9], gaps: [3, 3], tail: 17 });
+    expect(shotsText(crateShots(siege, sol.steps))).toBe('shots at 3,6,9  reloads 3,3 (longest 3)  then 17 to the goal');
+    // Not a mine level: nothing to count.
+    expect(crateShots(findLevel('frost-01')!.level, [])).toBeNull();
+    // Artillery tunnels first and parks second, never the other way.
+    const art = findLevel('minelab-14')!.level;
+    const seq = usesInOrder(art, solve(art)!.steps);
+    expect(wantMet('fling tunnel>fling stop', [], seq)).toBe(true);
+    expect(wantMet('fling stop>fling tunnel', [], seq)).toBe(false);
+    expect(wantMet('dispense', ['dispense'], seq)).toBe(true);
+    expect(wantMet('fling hit', ['dispense'], seq)).toBe(false);
   });
 });
 

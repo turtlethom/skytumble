@@ -438,7 +438,14 @@ const SLING_YAW: Record<Dir, number> = { right: 0, up: Math.PI / 2, left: Math.P
 const ARM_COCKED = 0.42;
 const ARM_THROWN = -1.9;
 const FLING_MS = 200;
-const FLY_MS_PER_TILE = 70;
+/**
+ * The flight (the user, 2026-12-20: the loading is fine, the crate in the air should travel faster, and a bit
+ * straighter, keeping some of the arc): about half the old 200 ms + 70 a tile, with a lower peak.
+ */
+const FLY_MS = 110;
+const FLY_MS_PER_TILE = 32;
+const FLY_PEAK = 0.7;
+const FLY_PEAK_PER_TILE = 0.06;
 const FLIGHT = 0xffc46b;
 
 /**
@@ -686,7 +693,7 @@ export class MineView {
     const s = this.slingers.find((k) => k.x === f.from.x && k.y === f.from.y);
     this.sound('padLaunch');
     const tiles = Math.abs(f.to.x - f.from.x) + Math.abs(f.to.y - f.from.y);
-    const peak = 1.1 + tiles * 0.12;
+    const peak = FLY_PEAK + tiles * FLY_PEAK_PER_TILE;
     if (s) {
       void this.tween(FLING_MS, (t) => {
         if (epoch === this.epoch) s.arm.rotation.z = ARM_COCKED + (ARM_THROWN - ARM_COCKED) * easeOut(t);
@@ -697,7 +704,7 @@ export class MineView {
         }),
       );
     }
-    await this.tween(FLING_MS + FLY_MS_PER_TILE * tiles, (k) => {
+    await this.tween(FLY_MS + FLY_MS_PER_TILE * tiles, (k) => {
       if (gone()) return;
       ghost.position.set(f.from.x + (f.to.x - f.from.x) * k, CRATE_Y + 0.3 + peak * 4 * k * (1 - k), f.from.y + (f.to.y - f.from.y) * k);
       ghost.rotation.set((f.to.y - f.from.y) * k * 0.6, 0, -(f.to.x - f.from.x) * k * 0.6);
@@ -902,11 +909,11 @@ export class MineView {
     this.rise(0);
     await new Promise((r) => window.setTimeout(r, delay));
     if (epoch !== this.epoch || id !== this.riseId) return;
-    let landed = false;
+    // One clip timed to the rise: the shutters, the lift, the crate settling (the user, 2026-12-20: it should have a sound).
+    this.sound('crateRise');
     await this.tween(RISE_MS, (t) => {
       if (epoch !== this.epoch || id !== this.riseId) return;
       this.rise(t);
-      if (!landed && t > 0.8) (landed = true), this.sound('stoneNudge');
     });
   }
 

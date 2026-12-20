@@ -56,6 +56,8 @@ npm run -s analyze -- <file|id>...        # templates read as all-open; par, sta
                                           #   and special pieces the solution never touches (UNUSED);
                                           #   held→floor par: what keeping a hand on held switches costs; `water nudge` and `brace` (stood up held on the water), `off lodged` (a stone resting on a lodged one, pushed on), `under arch` and `arch hold`, `cube ride`, `tall ride` and `bend turn` in uses; `belt→ride` and `ride→belt`, and belts→floor par in a water level; `tube hold`, `ride→tube` and `tube→ride`; arches→water par (and each arch alone);
                                           #   backstop→off par: par if an idle cube may never hold a belt's push;
+                                          #   the mine: `shots at 3,6,9  reloads 3,3`, the moves between crate shots (name the
+                                          #   reload a pitch wants; Siege's three builds lost to 20-move walks back);
                                           #   unsolvable → diagnosis. TRACE=1 moves · DIAG=1 diagnosis
                                           #   always · BLOCK=1 print as a design block (copy to a draft)
 npm run -s sim -- <file|id> RRDL [name]   # replay moves (T = Tab, swap cubes); board at the end (SHOW=1: after every move)
@@ -64,7 +66,11 @@ npm run -s search -- <template> <palette> <parLo> <parHi> 1-4 2 "chain,belt→pa
                                           #   diagnosis if the template can't be solved even all-floor;
                                           #   ITERS=<n> steps per restart (default 3000; paint fields need far fewer);
                                           #   HELD=<k> rewards each move held switches add to par (else they're laid as floor);
-                                          #   BACKSTOP=<k> rewards each move a backstop saves (want "backstop" to ask for one)
+                                          #   BACKSTOP=<k> rewards each move a backstop saves (want "backstop" to ask for one);
+                                          #   a want `a>b` asks for an order (b after the first a; water and mine uses), and `make`
+                                          #   prints MISSING for any want a candidate lacks; RELOAD=<n> costs each move a gap between
+                                          #   crate shots runs past n. Prints the all-floor solve's cost and the run's bound first:
+                                          #   past 10 minutes, fix more cells before searching
 npm run -s lattice -- 5 3 26 36 1 150 2 > out.txt
                                           # routing puzzles: columns rows parLo parHi seed seconds colors;
                                           #   MAZE=1 fills the rest with low stone, HEDGES=0 leaves hedges
@@ -101,7 +107,9 @@ npm run -s lint -- <file|id>...           # before solving: switches in reading 
                                           #   same cells (the other floor shows through); a held switch the block
                                           #   can hold itself and roll off onto its own pier (the pier waits); any belt that never
                                           #   pushes or pad that never fires from any reachable position; a stream a switch works that the best route
-                                          #   never cuts or restarts (Cinderfall from 04 on)
+                                          #   never cuts or restarts (Cinderfall from 04 on); where each slinger's crate ends, shot
+                                          #   after shot through the walls it opens, where it ends with a switch's wall on its line
+                                          #   flipped, and HIDDEN where it parks behind a tall wall
 npm run -s walls -- <file|id>...          # each switch color's walls, bridges and sluices fixed one way, then the
                                           #   other: must both change par. PLAIN=1 turns unneeded walls to floor
 npm run -s regrow -- stripped.txt full.txt # add back decoys that keep par and every moving wall

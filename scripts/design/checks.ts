@@ -1,7 +1,7 @@
 // Checks and transforms shared by the design tools: does each switch-wall color have to move, strip what
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
-import { mineLint, mineWork } from './mine';
+import { crateShots, mineLint, mineUses, mineWork, shotsText } from './mine';
 import { Flow, Lamp, formatFlows, formatLevel, parseFlows, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
@@ -165,7 +165,7 @@ export interface Draft {
 export const COLOR = ['orange', 'purple', 'blue', 'red'];
 const SWITCH_CHARS = 'oxXO';
 const isWall = (t: Tile) => t === Tile.WallUp || t === Tile.WallDown;
-const isSwitch = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch;
+export const isSwitch = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch;
 
 export function toLevel(d: Draft): Level {
   const level = parseLevel(d.rows, d.switches, d.on.reduce((m, g) => m | (1 << g), 0), d.shape, d.gates ?? [], d.lamps ?? [], d.flows ?? []);
@@ -533,7 +533,7 @@ export function hidden(level: Level): string[] {
     // (hollow-13's first platforms sat behind its tube line).
     [Tile.Dark]: 'dark tile', [Tile.Lamp]: 'light', [Tile.HoldSwitch]: 'held switch',
     // The mine: a fuse hidden is a blast the player can't plan.
-    [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger',
+    [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger', [Tile.Dispenser]: 'dispense button',
   };
   const out: string[] = [];
   level.tiles.forEach((t, i) => {
@@ -926,9 +926,39 @@ export interface Report {
   represses: number;
   /** The Chasm's numbers, for levels with dark tiles or held switches. */
   lights: LightReport | null;
+  /** Uses in the order played (`usesInOrder`), for ordered wants. */
+  order: string[];
+  /** The mine's shots and reloads (`shotsText`), empty for other levels. */
+  shots: string;
 }
 
 const LETTER = { up: 'U', down: 'D', left: 'L', right: 'R' } as const;
+
+/**
+ * Every use along a solution in the order played, one entry per use per move: the moves' water and mine uses
+ * (ice, pads, flips and shapes are counted whole-solution elsewhere, so they have no order here).
+ */
+export function usesInOrder(level: Level, steps: Move[]): string[] {
+  const seq: string[] = [];
+  let st = initialState(level);
+  for (const m of steps) {
+    const r = play(level, st, m);
+    seq.push(...waterUses(level, st, r), ...mineUses(level, st, r));
+    st = r.state;
+  }
+  return seq;
+}
+
+/**
+ * Whether a solution has a wanted use. `a>b` asks for an order (2026-12-20, for Artillery's "tunnel first, then
+ * park"): some `b` comes after the first `a`, in `usesInOrder`; anything else just has to be among `uses`.
+ */
+export function wantMet(want: string, uses: string[], seq: string[]): boolean {
+  if (!want.includes('>')) return uses.includes(want);
+  const [a, b] = want.split('>').map((w) => w.trim());
+  const first = seq.indexOf(a);
+  return first >= 0 && seq.lastIndexOf(b) > first;
+}
 
 /** Everything the tools say about a solvable draft, in one place. */
 export function report(d: Draft): Report | null {
@@ -951,6 +981,8 @@ export function report(d: Draft): Report | null {
     hidden: hidden(level),
     represses: quickRepresses(level, sol.moves),
     lights: lightReport(level, sol.steps),
+    order: usesInOrder(level, sol.steps),
+    shots: shotsText(crateShots(level, sol.steps)),
   };
 }
 

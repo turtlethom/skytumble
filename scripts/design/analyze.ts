@@ -13,7 +13,7 @@ import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
 import { archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUses, levelColors, lightReport, lightText, waterUses } from './checks';
-import { kicks, mineUses, oneBombPar } from './mine';
+import { crateShots, kicks, mineUses, oneBombPar, shotsText } from './mine';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -120,7 +120,8 @@ for (const arg of process.argv.slice(2)) {
     // The mine: par with no fresh bombs, and the kicks among the moves (the user's worry: kicking tedium).
     const ob = oneBombPar(level);
     const kicked = level.bomb ? kicks(level, sol.steps) : 0;
-    const mineText = ob === undefined ? '' : `  one bomb par: ${ob ?? 'unsolvable'}  kicks ${kicked}/${sol.moves.length}`;
+    const shots = shotsText(crateShots(level, sol.steps));
+    const mineText = ob === undefined ? '' : `  one bomb par: ${ob ?? 'unsolvable'}  kicks ${kicked}/${sol.moves.length}${shots ? `  ${shots}` : ''}`;
     const backstopText = nb === undefined ? '' : `  backstop→off par: ${nb ?? 'unsolvable'}`;
     const pads = [...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...splitUses];
     // Swaps are free; their share of all actions is the swap-tedium measure.

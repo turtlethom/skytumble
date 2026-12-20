@@ -5,6 +5,7 @@ import { initialState, play, StepResult } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { DIR_DELTA, DIRS, Level, Move, State, Tile } from '../../src/game/types';
 import { crossOf, tileAt } from '../../src/game/rules';
+import { isSwitch } from './checks';
 
 type Played = ReturnType<typeof play>;
 
@@ -61,6 +62,33 @@ export function mineWork(level: Level, steps: Move[]): string[] {
     st = r.state;
   }
   return [...seen];
+}
+
+/**
+ * The shots along a solution (the user, 2026-12-20, after Siege's three builds lost to 20-move walks between
+ * shots): the moves that spend or fire a crate (a fling, a crate's or a mine's blast), numbered by move (swaps
+ * don't count), the moves between one shot and the next, and the walk after the last. `gaps` is the reload
+ * cost a pitch should name up front: Siege's quick reload is 3,3, a walk back to the hatch 20 or more.
+ */
+export function crateShots(level: Level, steps: Move[]): { shots: number[]; gaps: number[]; tail: number } | null {
+  if (!level.bomb && !level.mines) return null;
+  let st = initialState(level);
+  let n = 0;
+  const shots: number[] = [];
+  for (const m of steps) {
+    const r = play(level, st, m);
+    if (m !== 'swap') n++;
+    if ((r.fling || r.blast || r.mines?.length) && shots[shots.length - 1] !== n) shots.push(n);
+    st = r.state;
+  }
+  return { shots, gaps: shots.slice(1).map((s, i) => s - shots[i]), tail: n - (shots[shots.length - 1] ?? 0) };
+}
+
+/** `crateShots` in one line, for analyze and make. */
+export function shotsText(c: ReturnType<typeof crateShots>): string {
+  if (!c) return '';
+  if (!c.shots.length) return 'no shots';
+  return `shots at ${c.shots.join(',')}${c.gaps.length ? `  reloads ${c.gaps.join(',')} (longest ${Math.max(...c.gaps)})` : ''}  then ${c.tail} to the goal`;
 }
 
 /** The kicks among a solution's moves (each one a move of par). */
@@ -203,6 +231,26 @@ export function mineLint(level: Level): string[] {
     const back = { up: 'down', down: 'up', left: 'right', right: 'left' }[s.dir];
     const recoil = loads.includes(back as (typeof DIRS)[number]) ? `; kicked in from the ${side(back as (typeof DIRS)[number])}, it flies back at the block: a recoil throw ${s.dir}` : '';
     out.push(`l@${s.x},${s.y} flings ${s.dir}: ${load}; ${line}${recoil}`);
+    const behind = (lv: Level, stop?: { x: number; y: number }) => {
+      const tall = stop && hidesFromCamera(lv, stop);
+      if (tall) out.push(`  HIDDEN: where it parks, ${stop.x},${stop.y}, is behind ${tall} from the opening camera`);
+    };
+    behind(level, flightEnd(level, s).stop);
+    // Artillery (2026-12-20): a switch's wall on the line gives it a second target, flown over or stopped short of.
+    const pressed = new Set(level.tiles.flatMap((t, i) => (isSwitch(t) ? [level.groups[i]] : [])));
+    const { dx, dy } = DIR_DELTA[s.dir];
+    for (let x = s.x + dx, y = s.y + dy; x >= 0 && y >= 0 && x < w && y < level.height; x += dx, y += dy) {
+      const i = y * w + x;
+      const t = level.tiles[i];
+      if (t === Tile.Cracked) break;
+      if ((t !== Tile.WallUp && t !== Tile.WallDown) || !pressed.has(level.groups[i])) continue;
+      const tiles = level.tiles.slice();
+      tiles[i] = t === Tile.WallUp ? Tile.WallDown : Tile.WallUp;
+      const other = flightEnd({ ...level, tiles }, s);
+      out.push(`  with the wall at ${x},${y} ${t === Tile.WallUp ? 'lowered' : 'raised'} by its switch, it ${other.text}`);
+      behind({ ...level, tiles }, other.stop);
+      if (t === Tile.WallUp) break;
+    }
   }
   const kicked = 1 + (level.stones?.length ?? 0);
   if (kicked > 2) out.push(`WARN: ${kicked} kicked things (the bomb and ${kicked - 1} stones): the user's limit is two`);
@@ -213,6 +261,21 @@ export function mineLint(level: Level): string[] {
  * Where a slinger's flight ends on the starting board (walls as they start, no block in the way): rubble it
  * tunnels (and the 3×1 it opens), the tile it stops on before something standing, or off the map.
  */
+/**
+ * What stands in front of a cell from the opening camera, which looks north: a cracked wall, or a switched wall
+ * that can stand raised, one or two tiles south (Artillery, 2026-12-20: the parked crate sat behind the very
+ * cracked wall it was there to blow open). Null if nothing does.
+ */
+function hidesFromCamera(level: Level, c: { x: number; y: number }): string | null {
+  const pressed = new Set(level.tiles.flatMap((t, i) => (isSwitch(t) ? [level.groups[i]] : [])));
+  for (const dy of [1, 2]) {
+    const t = tileAt(level, c.x, c.y + dy);
+    if (t === Tile.Cracked) return `the cracked wall at ${c.x},${c.y + dy}`;
+    if ((t === Tile.WallUp || t === Tile.WallDown) && pressed.has(level.groups[(c.y + dy) * level.width + c.x])) return `the wall at ${c.x},${c.y + dy}`;
+  }
+  return null;
+}
+
 function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[number] }, open: Set<string> = new Set()): { text: string; opens: string[]; stop?: { x: number; y: number } } {
   const said = (text: string, opens: string[] = [], stop?: { x: number; y: number }) => ({ text, opens, ...(stop ? { stop } : {}) });
   const { dx, dy } = DIR_DELTA[s.dir];

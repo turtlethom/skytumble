@@ -12,7 +12,7 @@
 // add KEEP=f to keep a plank field whole.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { Draft, block, dropUnreachable, flipNS, hidden, lint, normalize, plainWalls, plankify, regrow, report, strip, tryLevel, wallsText, COLOR, lightText } from './checks';
+import { Draft, block, dropUnreachable, flipNS, hidden, lint, normalize, plainWalls, plankify, regrow, report, strip, tryLevel, wallsText, COLOR, lightText, wantMet } from './checks';
 import { parseBlock } from './lib';
 
 const [template, palette, lo, hi, seeds = '1-4', want = '', outArg] = process.argv.slice(2);
@@ -85,6 +85,10 @@ candidates.sort(
   (a, b) => Number(wallsOk(b)) - Number(wallsOk(a)) || Number(b.r.deadEnds === 0) - Number(a.r.deadEnds === 0) || b.r.states - a.r.states,
 );
 
+/** Wanted uses the candidate's solution lacks (`a>b` asks for b after a). */
+const wants = want.split(',').filter(Boolean);
+const missing = (c: Candidate) => wants.filter((w) => !wantMet(w, c.r.uses, c.r.order));
+
 const summary = candidates.map((c, i) => {
   const walls = c.r.walls.length
     ? wallsOk(c)
@@ -96,6 +100,8 @@ const summary = candidates.map((c, i) => {
       `  floor par ${c.r.floorPar ?? 'X'}  ${walls}${c.flipped ? '  [flipped N-S]' : ''}`,
     `   uses: ${c.r.uses.join(' ') || 'none'}${c.r.pushes ? `  pushes ${c.r.pushes}` : ''}`,
     ...(c.r.lights ? [`   lights: ${lightText(c.r.lights)}`] : []),
+    ...(c.r.shots ? [`   ${c.r.shots}`] : []),
+    ...(missing(c).length ? [`   MISSING: ${missing(c).join(', ')}`] : []),
     ...c.r.hidden.map((h) => `   HIDDEN: ${h}`),
     ...(c.r.represses ? [`   QUICK RE-PRESS ×${c.r.represses}: a press undone within two moves, only to reposition (try ease)`] : []),
     `   moves: ${c.r.moves}`,
