@@ -37,7 +37,8 @@ const WAVE_MS = 45;
  * 2026-12-20: at 620 ms with no wait, "you can't even see the bomb popping out animation").
  */
 const RISE_DELAY_MS = 750;
-const RISE_MS = 1300;
+/** 1.3 s until the user's "speed up the crate rising animation slightly" (2026-12-20); `crateRise` is timed to it. */
+const RISE_MS = 1040;
 
 type Tween = (ms: number, update: (t: number) => void) => Promise<void>;
 
@@ -663,7 +664,7 @@ export class MineView {
   constructor(
     private level: Level,
     private tween: Tween,
-    private sound: (id: SoundId) => void,
+    private sound: (id: SoundId, delay?: number, rate?: number) => void,
   ) {
     const wood = new THREE.MeshStandardMaterial({ map: crateSide(), roughness: 0.85 });
     const strap = new THREE.MeshStandardMaterial({ color: STRAP, roughness: 0.6, metalness: 0.3 });
@@ -799,7 +800,7 @@ export class MineView {
     const parking = f.end === 'stop' ? { ghost } : null;
     this.parking = parking;
     const gone = () => epoch !== this.epoch || !ghost.parent;
-    this.sound('stoneNudge');
+    this.sound('crateKick');
     await this.tween(KICK_MS * 0.7, (t) => {
       if (gone()) return;
       const k = easeOut(t);
@@ -807,7 +808,7 @@ export class MineView {
     });
     if (gone()) return;
     const s = this.slingers.find((k) => k.x === f.from.x && k.y === f.from.y);
-    this.sound('padLaunch');
+    this.sound('fling');
     const tiles = Math.abs(f.to.x - f.from.x) + Math.abs(f.to.y - f.from.y);
     const peak = FLY_PEAK + tiles * FLY_PEAK_PER_TILE;
     if (s) {
@@ -836,7 +837,7 @@ export class MineView {
       if (this.parking !== parking) return;
       this.parking = null;
       this.place({ ...f.to });
-      this.sound('stoneNudge');
+      this.sound('crateKick');
       return;
     }
     atEnd?.();
@@ -952,9 +953,20 @@ export class MineView {
     for (const k of this.warm) k.visible = false;
     if (!this.shown) return;
     if (t === 0) this.introRose = false;
-    if (t < 1) return this.rise(0);
+    if (t < 1) return this.hideUntilRise();
     // Once the block has landed, the crate comes up out of the ground.
     if (!this.introRose) (this.introRose = true), void this.drop(this.shown, 150);
+  }
+
+  /**
+   * The crate isn't seen until it comes up: from the board's build to its rise in the intro, and while a fresh one
+   * waits in the shaft (the user, 2026-12-20: on a level's load it showed, blinked out, then rose, since the tiles
+   * rise in from far below and the crate waiting under the floor hung in the air over them).
+   */
+  hideUntilRise(): void {
+    if (!this.shown) return;
+    this.rise(0);
+    this.crate.visible = false;
   }
 
   /** The shutters open by `k`, 0 shut to 1 rolled back into the frame. */
@@ -977,7 +989,7 @@ export class MineView {
     const epoch = this.epoch;
     const [dx, dy] = [to.x - from.x, to.y - from.y];
     this.stopRise();
-    this.sound('stoneNudge');
+    this.sound('crateKick');
     await this.tween(KICK_MS, (t) => {
       if (epoch !== this.epoch) return;
       const k = easeOut(t);
@@ -1006,7 +1018,7 @@ export class MineView {
   private tumble(ghost: THREE.Object3D, dx: number, dy: number): void {
     const epoch = this.epoch;
     const start = ghost.position.clone();
-    this.sound('stoneLost');
+    this.sound('crateLost');
     void this.tween(FALL_MS, (t) => {
       if (epoch !== this.epoch) return;
       ghost.position.set(start.x + dx * t * 0.5, start.y - 12 * t * t, start.z + dy * t * 0.5);
@@ -1028,9 +1040,10 @@ export class MineView {
     const epoch = this.epoch;
     const id = ++this.riseId;
     this.place({ ...at });
-    this.rise(0);
+    this.hideUntilRise();
     await new Promise((r) => window.setTimeout(r, delay));
     if (epoch !== this.epoch || id !== this.riseId) return;
+    this.crate.visible = true;
     // One clip timed to the rise: the shutters, the lift, the crate settling (the user, 2026-12-20: it should have a sound).
     this.sound('crateRise');
     await this.tween(RISE_MS, (t) => {
@@ -1042,6 +1055,7 @@ export class MineView {
   /** Something else takes the crate over: a rise in progress stops, and it's up, the shutters shut under it. */
   private stopRise(): void {
     this.riseId++;
+    if (this.shown) this.crate.visible = true;
     this.openShutters(0);
     this.crate.position.y = CRATE_Y;
   }
@@ -1061,7 +1075,7 @@ export class MineView {
       if (b.holes) {
         const m = (b.charge ? this.charges : this.mines).find((n) => n.x === b.x && n.y === b.y);
         if (m) m.lid.visible = false;
-        void this.blast(b, stoneShattered, false);
+        void this.blast(b, stoneShattered, false, k);
         // A charge's island falls away in a wave out from it, a beat a tile (the user: the blast "fun to watch").
         for (const h of b.holes) this.blowOut(h.x, h.y, b, b.charge ? WAVE_MS * (Math.abs(h.x - b.x) + Math.abs(h.y - b.y)) : 0);
       } else void this.blast(b, stoneShattered, true);
@@ -1099,7 +1113,7 @@ export class MineView {
    * shattering, and a scorched crater left on the floor. Resolves at once, so the throw (if any) starts with
    * the fireball; the rest plays on.
    */
-  async blast(b: Blast, stoneShattered: (c: { x: number; y: number }) => void, own = true): Promise<void> {
+  async blast(b: Blast, stoneShattered: (c: { x: number; y: number }) => void, own = true, chain = 0): Promise<void> {
     const epoch = this.epoch;
     // A flung crate's blast (`own` false) is its stand-in's: the crate on the board may be a fresh one by now.
     if (own) {
@@ -1111,8 +1125,12 @@ export class MineView {
       this.parking?.ghost.removeFromParent();
       this.parking = null;
     }
-    this.sound('padLaunch');
-    this.sound('stoneLost');
+    // A charge drops its island, a mine is smaller and higher, a step higher each down a chain; anything else is a crate.
+    if (b.charge) this.sound('chargeDrop');
+    else if (b.holes) this.sound('mineBlast', 0, Math.min(1.5, 1 + 0.07 * chain));
+    else this.sound('crateBlast');
+    // A piece buried under rubble it opened glints as the dust clears.
+    if (b.opened.some((c) => this.level.cracks?.some((w) => w.x === c.x && w.y === c.y && w.under))) this.sound('unearth', 0.35);
     // An orange shell round a white-hot core, painted over the scene (added light washes out on a bright sky).
     const glow = (color: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false });
     const ball = new THREE.Mesh(BALL, glow(0xff7a1a));

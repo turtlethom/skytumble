@@ -6,7 +6,7 @@
 // the game first enters that world, and a world's sounds come first there, the defaults otherwise.
 
 import { CINDER_AMBIENCE, CINDER_BED, CINDER_BLOCK, CINDER_MECHANICS } from './cinder';
-import { MINE_MECHANICS } from './mine';
+import { MINE_AMBIENCE, MINE_BED, MINE_BLOCK, MINE_MECHANICS } from './mine';
 import { CAY_AMBIENCE, CAY_BED, CAY_BLOCK, CAY_MECHANICS } from './cay';
 import { FROST_AMBIENCE, FROST_BED, FROST_BLOCK, ICE_SOUNDS } from './frost';
 import { GLADE_AMBIENCE, GLADE_BED, GLADE_BLOCK, MECHANICS } from './glade';
@@ -31,7 +31,7 @@ export type SoundId =
   | 'lightOn' | 'lightOut' | 'lightTick' | 'holdDown' | 'holdUp' | 'rewind'
   | 'waterRide' | 'waterSettle' | 'stoneNudge' | 'stoneLodge' | 'stoneLost' | 'sluice'
   | 'burn' | 'lavaCut' | 'lavaPour' | 'lavaChurn' | 'stoneCool' | 'ashOn' | 'ashSpend'
-  | 'crateRise';
+  | 'crateRise' | 'crateKick' | 'fling' | 'crateLost' | 'fuse' | 'crateBlast' | 'mineBlast' | 'chargeDrop' | 'dispense' | 'unearth';
 
 /**
  * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds
@@ -49,6 +49,7 @@ export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef
   hollow: { sounds: HOLLOW_BLOCK, ambience: HOLLOW_AMBIENCE, bed: HOLLOW_BED, gap: [10, 20] },
   cay: { sounds: CAY_BLOCK, ambience: CAY_AMBIENCE, bed: CAY_BED, gap: [8, 16] },
   cinder: { sounds: CINDER_BLOCK, ambience: CINDER_AMBIENCE, bed: CINDER_BED, gap: [9, 18] },
+  mine: { sounds: MINE_BLOCK, ambience: MINE_AMBIENCE, bed: MINE_BED, gap: [9, 18] },
 };
 
 /** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */
@@ -294,13 +295,14 @@ function playAmbient(): void {
 /** Stops a playing sound: at once, or fading out over `fade` seconds (a slide's glass tone as the block stops). */
 export type StopSound = (fade?: number) => void;
 
-export function sfx(id: SoundId, delay = 0): StopSound {
+export function sfx(id: SoundId, delay = 0, rate = 1): StopSound {
   if (!effects || volume.effects === 0) return () => {};
   const own = world && clips.has(`${world}:${id}`) ? `${world}:${id}` : `default:${id}`;
-  return start(own, effects, delay);
+  return start(own, effects, delay, rate);
 }
 
-function start(key: string, bus: GainNode, delay: number): StopSound {
+/** `rate` plays a clip faster and higher (a chain of mines going off a step higher each). */
+function start(key: string, bus: GainNode, delay: number, rate = 1): StopSound {
   const set = clips.get(key);
   if (!ctx || ctx.state !== 'running' || !set) return () => {};
   let pick = Math.floor(Math.random() * set.length);
@@ -308,6 +310,7 @@ function start(key: string, bus: GainNode, delay: number): StopSound {
   last.set(key, pick);
   const src = ctx.createBufferSource();
   src.buffer = set[pick];
+  src.playbackRate.value = rate;
   const level = ctx.createGain();
   src.connect(level).connect(bus);
   src.start(ctx.currentTime + delay);

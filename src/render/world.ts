@@ -553,7 +553,7 @@ export class World {
   /** Told when the scene falls asleep or wakes, so the page can pause its own animations. */
   onSleep?: (asleep: boolean) => void;
   /** Sounds a mechanic makes as its animation starts (the game decides whether they're heard: scenes are silent). */
-  sound: (id: SoundId) => StopSound = () => () => {};
+  sound: (id: SoundId, delay?: number, rate?: number) => StopSound = () => () => {};
   /** The launch pad's air while the block flies. */
   private flightSound: StopSound = () => {};
   /**
@@ -816,7 +816,7 @@ export class World {
     this.lavas = [];
     this.waterRest = null;
     this.mine?.dispose();
-    this.mine = level.bomb || level.cracks || level.mines || level.charges ? new MineView(level, (ms, f) => this.tween(ms, f), (id) => void this.sound(id)) : null;
+    this.mine = level.bomb || level.cracks || level.mines || level.charges ? new MineView(level, (ms, f) => this.tween(ms, f), (id, delay, rate) => void this.sound(id, delay, rate)) : null;
     if (this.mine) this.frames[0].add(this.mine.group);
 
     const layers = this.hasCeiling ? [0, 1] : [0];
@@ -942,6 +942,8 @@ export class World {
     this.moonlight.position.copy(this.center).add(new THREE.Vector3(-8, -30, 12));
     this.fitShadows(level);
     this.syncState(state);
+    // The crate comes up out of its hatch in the intro: unseen until then.
+    this.mine?.hideUntilRise();
     if (level.tiles.includes(Tile.Lava) || level.tiles.includes(Tile.Vent)) this.warmLava();
     else this.lavaKeeper?.removeFromParent();
     // The board's shaders compiled now, while it's built, not on the first frame that draws it (2026-12-15, the

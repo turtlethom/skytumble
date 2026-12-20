@@ -291,7 +291,7 @@ class Game {
       document.body.classList.toggle('asleep', asleep);
       quietAmbience(asleep);
     };
-    this.world.sound = (id) => this.sound(id);
+    this.world.sound = (id, delay, rate) => this.sound(id, delay, rate);
     const params = new URLSearchParams(location.search);
     this.themeOverride = THEMES[params.get('theme') ?? params.get('sheet') ?? ''] ?? null;
     if (params.has('fps')) this.readout.toggle();
@@ -403,8 +403,8 @@ class Game {
     muffleWorld(on);
   }
 
-  private sound(id: SoundId, delay = 0): StopSound {
-    return this.audible ? sfx(id, delay) : () => {};
+  private sound(id: SoundId, delay = 0, rate = 1): StopSound {
+    return this.audible ? sfx(id, delay, rate) : () => {};
   }
 
   /** A landing's sound: the world's roll on its floor, a glass clink on ice (and both with one end on each). */
@@ -723,6 +723,9 @@ class Game {
     this.shown = result.state;
     // The mine: a bomb a press dropped falls, and a fresh one a dispense button raised comes up out of the
     // hatch; neither holds up the next move. The reach and the fuse's icon follow the board.
+    // A fuse pressed that set nothing off, and a dispense button (a fuse that did is heard with its blast).
+    if (result.fused && !result.blast && !result.mines) this.sound('fuse');
+    if (result.dispensed) this.sound('dispense');
     if (result.bombSank) void this.world.bombSink();
     if (result.bombDrop) this.rising = this.world.bombDrop(result.bombDrop, !!(result.blast || result.mines || result.fused));
     if ((this.level?.bomb || this.level?.mines) && result.outcome !== 'bump') this.world.bombReach(result.state);
@@ -751,7 +754,7 @@ class Game {
       } else await this.world.bombKick(from.block, dir, result.bombNudged);
       if (scene !== this.scene) return;
       // Kicked onto a mine, or flung into a blast that reached one: the chain goes off before any throw.
-      if (result.mines) await this.world.mineBlasts(result.mines);
+      if (result.mines) await this.showMines(result);
       if (scene !== this.scene) return;
       for (const motion of result.motions) {
         if (scene !== this.scene) return;
@@ -777,7 +780,7 @@ class Game {
       const effects = async () => {
         if (scene !== this.scene) return;
         // A stone nudged onto a mine sets it off where it stops.
-        if (result.mines && !result.blast) await this.world.mineBlasts(result.mines);
+        if (result.mines && !result.blast) await this.showMines(result);
         if (scene !== this.scene) return;
         this.world.pressSwitches(result.pressed.filter((c) => !poured(c)));
         if (result.sank) this.world.sinkStones(result.sank);
@@ -817,7 +820,7 @@ class Game {
       // A stone nudged off a fuse sets the bomb off: the blast, and a throw if the block stood in its reach.
       if (result.blast) {
         await this.showBlast(result);
-        if (result.mines) await this.world.mineBlasts(result.mines);
+        if (result.mines) await this.showMines(result);
         for (const motion of result.motions) {
           if (scene !== this.scene) return;
           await this.world.move(motion);
@@ -858,7 +861,7 @@ class Game {
       // The mine: a fuse pressed, the bomb goes off as the throw starts (the user: "at the same time").
       if (result.blast && i === result.blast.after) await this.showBlast(result);
       // The minefield: mines going off, the chain played before the throw it ends in.
-      if (result.mines && i === result.mines[0].after) await this.world.mineBlasts(result.mines);
+      if (result.mines && i === result.mines[0].after) await this.showMines(result);
       // A flight's tip turns the colors like a roll; a standing fling stopped short lands upright, unturned.
       if (motion.kind === 'fly' && !(motion.from.o === 'S' && motion.to.o === 'S')) {
         carried = rollPaint(motion.from, carried, motion.dir);
@@ -872,7 +875,7 @@ class Game {
     }
     if (scene !== this.scene) return;
     if (result.blast && result.blast.after >= result.motions.length) await this.showBlast(result);
-    if (result.mines && result.mines[0].after >= result.motions.length) await this.world.mineBlasts(result.mines);
+    if (result.mines && result.mines[0].after >= result.motions.length) await this.showMines(result);
     if (result.locked) this.world.fizzle(result.state.block);
     // A press where a split cube's ride ends shows when the cube gets there.
     const rideEnd = result.splitRide?.[result.splitRide.length - 1]?.to;
@@ -928,11 +931,18 @@ class Game {
   /** A stone nudged onto a fuse: the blast, and any mines it sets off (`effects` leaves them to it). */
   private async nudgeBlast(result: ReturnType<typeof step>): Promise<void> {
     await this.showBlast(result);
-    if (result.mines) await this.world.mineBlasts(result.mines);
+    if (result.mines) await this.showMines(result);
+  }
+
+  /** Mines and charges going off; a fuse that set off only a charge is heard first. */
+  private showMines(result: ReturnType<typeof step>): Promise<void> {
+    if (result.fused && !result.blast) this.sound('fuse');
+    return this.world.mineBlasts(result.mines!);
   }
 
   /** The mine's blast, a fuse pressed: it resolves as the throw starts, and the reach goes. */
   private async showBlast(result: ReturnType<typeof step>): Promise<void> {
+    if (result.fused) this.sound('fuse');
     await this.world.bombBlast(result.blast!);
     this.world.bombReach(result.state);
   }
