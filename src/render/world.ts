@@ -2905,20 +2905,52 @@ export class World {
   }
 
   // The mine (World 10): what main.ts plays for the bomb's part of a move.
-  bombKick(m: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }): Promise<void> {
-    return this.mine?.kick(m.from, m.to, m.lost) ?? Promise.resolve();
+  /**
+   * The block kicks the bomb: it leans into the crate as into a stone (the user, 2026-12-20: "the block should
+   * have a bump animation on the bomb its pushing"), and the crate slides off at the moment they touch.
+   */
+  async bombKick(block: Block, dir: Dir, m: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }): Promise<void> {
+    let kicked: Promise<void> = Promise.resolve();
+    const lean = this.leanInto(block, dir, () => (kicked = this.mine?.kick(m.from, m.to, m.lost) ?? Promise.resolve()));
+    await lean;
+    await kicked;
+  }
+
+  /** The block leans into what it pushes and settles back; `touched` runs as they meet. */
+  private async leanInto(from: Block, dir: Dir, touched: () => void): Promise<void> {
+    const { pivot, axis, angle } = this.tipPivot(from, dir);
+    const lean = Math.sign(angle) * NUDGE_LEAN;
+    const frame = this.frames[this.layer];
+    frame.add(pivot);
+    pivot.attach(this.block);
+    let met = false;
+    await this.tween(NUDGE_MS, (t) => {
+      pivot.rotation[axis] = lean * Math.sin(Math.PI * Math.min(t / (2 * NUDGE_TOUCH + 0.2), 1));
+      if (!met && t >= NUDGE_TOUCH) (met = true), touched();
+    });
+    if (!met) touched();
+    frame.attach(this.block);
+    frame.remove(pivot);
+    this.placeBlock(from);
   }
 
   /**
    * A bomb kicked into a slinger and flung along its line, on its own (play goes on); a blast where it lands
    * plays as it gets there. Resolves then: a recoil's throw waits for it.
    */
-  bombFling(kick: { from: { x: number; y: number }; to: { x: number; y: number } }, f: NonNullable<StepResult['fling']>, blast: StepResult['blast']): Promise<void> {
+  bombFling(block: Block, dir: Dir, kick: { from: { x: number; y: number }; to: { x: number; y: number } }, f: NonNullable<StepResult['fling']>, blast: StepResult['blast']): { leaned: Promise<void>; flown: Promise<void> } {
     const hide = (c: { x: number; y: number }) => {
       const m = this.stoneMesh(c);
       if (m) m.visible = false;
     };
-    return this.mine?.fling(kick, f, blast ? () => void this.mine?.blast(blast, hide, false) : undefined) ?? Promise.resolve();
+    // The block leans into the crate first; the fling starts as they touch. `leaned` settles once the block is
+    // back in place (a move never starts mid-lean), `flown` when the fling ends.
+    let flew!: () => void;
+    const flown = new Promise<void>((done) => (flew = done));
+    const leaned = this.leanInto(block, dir, () => {
+      void (this.mine?.fling(kick, f, blast ? () => void this.mine?.blast(blast, hide, false) : undefined) ?? Promise.resolve()).then(flew);
+    });
+    return { leaned, flown };
   }
 
   bombSink(): Promise<void> {

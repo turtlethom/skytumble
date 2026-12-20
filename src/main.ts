@@ -744,10 +744,11 @@ class Game {
       // (2026-12-19): flung into nothing, play goes on at once; flung at something (rubble, the block, a stop
       // against something standing), the next move waits for it to get there. The blast never holds it up.
       if (result.fling) {
-        const flown = this.world.bombFling(result.bombNudged, result.fling, result.blast);
+        const { leaned, flown } = this.world.bombFling(from.block, dir, result.bombNudged, result.fling, result.blast);
+        await leaned;
         if (result.fling.end !== 'lost') await flown;
         else void flown;
-      } else await this.world.bombKick(result.bombNudged);
+      } else await this.world.bombKick(from.block, dir, result.bombNudged);
       if (scene !== this.scene) return;
       // Kicked onto a mine, or flung into a blast that reached one: the chain goes off before any throw.
       if (result.mines) await this.world.mineBlasts(result.mines);

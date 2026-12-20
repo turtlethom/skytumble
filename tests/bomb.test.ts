@@ -121,7 +121,9 @@ describe('the bomb (the mine, the fuse a press)', () => {
 
   it('validation: one floor, the phase-1 pieces only, and a fuse to set it off', () => {
     expect(bombErrors(parseLevel(['SNF#G']))).toEqual([]);
-    expect(bombErrors(parseLevel(['SN##G']))).toContain('a bomb with no fuse switch to set it off and no slinger to fling it');
+    expect(bombErrors(parseLevel(['SN##G']))).toContain('a bomb with no fuse switch, slinger or mine to set it off');
+    // Mines can set a crate off: a level with mines needs no fuse (Powder Train).
+    expect(bombErrors(parseLevel(['S}(##G', '#)###.']))).toEqual([]);
     expect(bombErrors(parseLevel(['S#F#G']))).toContain('fuse switches with no bomb to set off');
     expect(bombErrors(parseLevel(['SNF~G']))[0]).toMatch(/only mixes/);
   });

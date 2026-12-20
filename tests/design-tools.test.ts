@@ -480,7 +480,7 @@ describe('lava in the tools', () => {
     expect(text).toContain('(@2,1: blows out 3 tiles, opens Z 3,1');
     expect(text).toContain('(@4,1: blows out 3 tiles, opens Z 3,1, shatters B 4,2');
     const line = mineLint(findLevel('minelab-11')!.level).join('\n');
-    expect(line).toMatch(/\(@2,1: .*chains to the mine at 3,1, sets off a crate in the dispenser/);
+    expect(line).toMatch(/\(@2,1: .*chains to the mine at 3,1, sets off a crate in the hatch/);
     // A stone nudged onto a mine beside a cracked wall: named in uses, and the trace prints the mine.
     const stone = toLevel({ rows: ['.SB(', '.##Z', '.###', '...G'], switches: [], on: [], shape: 2 });
     const r = play(stone, initialState(stone), 'right');

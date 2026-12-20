@@ -148,7 +148,7 @@ export function mineLint(level: Level): string[] {
   const dist = distances(false);
   const openDist = distances(true);
   const slingBeside = DIRS.some((k) => tileAt(level, start.x + DIR_DELTA[k].dx, start.y + DIR_DELTA[k].dy) === Tile.Slinger && stand(false)(start.x - DIR_DELTA[k].dx, start.y - DIR_DELTA[k].dy));
-  if (dist.size === 1 && !slingBeside) out.push(`WARN: no kick moves the bomb at ${start.x},${start.y} from its start: only a fuse beside it can use it`);
+  if (dist.size === 1 && !slingBeside) out.push(`WARN: no kick moves the bomb at ${start.x},${start.y} from its start: only a fuse or a mine beside it can use it`);
   const targets = [...(level.cracks ?? []).map((c) => ({ ...c, what: 'Z' })), ...(level.stones ?? []).map((c) => ({ ...c, what: 'B' }))];
   const beside = (t: { x: number; y: number }, d: Map<number, number>) => Math.min(...DIRS.map((k) => d.get((t.y + DIR_DELTA[k].dy) * w + t.x + DIR_DELTA[k].dx) ?? Infinity));
   const slung = new Map<string, string>();
@@ -255,7 +255,7 @@ function minefieldLint(level: Level): string[] {
       named(Tile.Cracked).length ? `opens Z ${named(Tile.Cracked).join(' ')}` : '',
       stones.length ? `shatters B ${stones.join(' ')}` : '',
       named(Tile.Mine).length ? `chains to the mine${named(Tile.Mine).length === 1 ? '' : 's'} at ${named(Tile.Mine).join(' ')}` : '',
-      level.bomb && beside.some(([x, y]) => x === level.bomb!.x && y === level.bomb!.y) ? 'sets off a crate in the dispenser (a fresh one rises)' : '',
+      level.bomb && beside.some(([x, y]) => x === level.bomb!.x && y === level.bomb!.y) ? 'sets off a crate in the hatch' : '',
       beside.some(([x, y]) => x === level.start.x && y === level.start.y) ? 'WARN: the start is beside it' : '',
       named(Tile.Goal).length ? 'note: the goal is beside it (it stays)' : '',
     ].filter(Boolean);
