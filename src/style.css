@@ -175,6 +175,38 @@ body[data-theme='crater'] .toast {
   color: #1c0f09;
 }
 
+/* World 10, Copper Seam (tile sheet stage, 2026-12-20): inside a mine. Daylight down the shaft high up, falling
+   through warm lantern haze into the dark of the workings, so the slate board reads against it and every gap is a
+   drop into the dark. Dark timber panels with a copper accent. */
+body[data-theme='mine'],
+.theme-of[data-theme='mine'] {
+  --ink: #f1e9df;
+  --ink-soft: #c5b6a4;
+  --accent: #c98a4b;
+  --accent-ink: #1a110a;
+  --glass: rgba(34, 28, 24, 0.88);
+  --glass-border: rgba(201, 150, 100, 0.38);
+  --shadow: 0 6px 24px rgba(8, 5, 3, 0.55);
+  --hover: rgba(70, 54, 42, 0.95);
+  --panel: linear-gradient(180deg, #43362c, #1f1915);
+  --panel-edge: #c98a4b;
+  --select: #9a6232;
+  --title: #f2dcc0;
+  --btn: #34291f;
+  --btn-edge: #130d09;
+  background:
+    radial-gradient(ellipse 34% 26% at 50% 0%, rgba(236, 226, 200, 0.55), rgba(236, 226, 200, 0) 100%),
+    linear-gradient(180deg, #8f7a5c 0%, #5e4a35 9%, #3a2c20 22%, #241b14 40%, #17110d 65%, #0f0b08 100%);
+}
+
+body[data-theme='mine'] .brand h1 {
+  text-shadow: 0 2px 0 #6e4a28, 0 6px 18px rgba(230, 160, 90, 0.3);
+}
+
+body[data-theme='mine'] .toast {
+  color: #1a110a;
+}
+
 /* The map keeps its own light panels, whichever world it opens over. */
 body[data-theme='studio'] .sky-map {
   color: #23304a;
@@ -406,7 +438,8 @@ body[data-theme='night'],
 /* The map keeps its own light panels, whichever world it opens over. */
 body[data-theme='night'] .sky-map,
 body[data-theme='hollow'] .sky-map,
-body[data-theme='crater'] .sky-map {
+body[data-theme='crater'] .sky-map,
+body[data-theme='mine'] .sky-map {
   color: #23304a;
   --ink: #23304a;
   --ink-soft: #5b6884;
@@ -1476,6 +1509,7 @@ body.panel-open .modal.end {
 body[data-theme='studio'],
 body[data-theme='hollow'],
 body[data-theme='crater'],
+body[data-theme='mine'],
 body[data-theme='night'] {
   --star-hollow: rgba(255, 255, 255, 0.35);
 }

@@ -199,7 +199,7 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 1. **Buried pieces played** (2026-12-20): `19`–`21` and Artillery kept as built; the wall's glow toned down to a hint in the core, the crack and the inlay. Ask whether it still reads at a glance next time a buried level is played.
 2. **Mine Lab `16`–`18`**, the charge: liked with the rest ("functionally though, i like everything in all the labs", 2026-12-20).
 3. **For World 10's batches** (the user, 2026-12-20): Sapper's choosing where to blow; chains sparingly; a minefield only with a tricky puzzle behind it; Volley's two crates in two directions; Artillery's line as a sequence (open one wall, do something past it, open the next). Ideas on Volley, not chosen: two lines each parking a crate, set off in order; a fuse past a wall only the other slinger opens; a switch wall that moves where a crate parks. The charge and buried pieces go in some levels, not every one; in the biome, islands get real shapes with more going on, not the lab's plain squares.
-4. **World 10, batch 1 settled** (*World 10, batch 1*, 2026-12-20): `mine-01`…`05` on the stand-in look, staged among the labs, played and fixed (`01`'s side wall dropped, `03`'s missing blast drawn, `04` turned round). Next comes the batch's look (the timber mine, with lanterns as scenery), its chapter, and its sounds (only `crateRise` is its own so far; the charge borrows the crate's blast).
+4. **World 10, batch 1 settled** (*World 10, batch 1*, 2026-12-20): `mine-01`…`05` on the stand-in look, staged among the labs, played and fixed (`01`'s side wall dropped, `03`'s missing blast drawn, `04` turned round). The tile sheet is built (*Copper Seam: tile sheet, first build*), waiting for the user's look. Next comes the scenery (the timber mine, with lanterns as scenery), its chapter, and its sounds (only `crateRise` is its own so far; the charge borrows the crate's blast).
 5. **The user's side, from their question on speeding up level-making** (2026-12-20): a difficulty target and an ASCII sketch in each pitch, freezing the mine rules once happy, and notes on several levels at once.
 
 The resume point before this one, through the minefield and the slinger levels' start, is in `DESIGN-archive.md`, *Pick up here, as it stood through the slinger levels*.
@@ -649,6 +649,21 @@ Two changes from the pitch:
 - **`04` and `05` swapped places.** As pitched, Two Birds needed two crates on the board at once, and the frozen dispenser raises a crate only when none is out. It was rebuilt so that one crate does both jobs, and it came out shorter than Crosscut, so Crosscut is the finale.
 
 Three of the five have one crate and no button (`02`, `03` and `04`), so many states are dead ends: a crate lost or spent too early can't be replaced (`04`: 668 of 1238). Undo covers these. Ask whether a button is wanted for forgiveness.
+
+**Copper Seam: tile sheet, first build** (2026-12-20, `?sheet=mine`, theme id `mine`; `&walls` for the walls up close, `&gray`, `&bridges=0`; World 10's batch levels `mine-…` take the look, while the Mine Lab stays on the neutral lab tiles). The user took Claude's four picks: "go with your picks, build the tile sheet".
+
+| Piece | As built |
+|---|---|
+| Name | **Copper Seam** |
+| Floor | Dark slate (`0x5b5753`, style `seam`, `seamTexture` in `world.ts`): cleavage bands and lines at one slant per slab, chipped edges, grit. Half the slabs carry one thin vein from an edge, copper, or gold on one slab in four. The first build gave every slab one or two branching veins and read as crazed, in color and in `&gray` |
+| Walls | **Timber shoring** (`shoringCanvas`): square timbers in courses, two to a texture repeat (four and then three read as brick), butt joints staggered, grain and checks, two iron straps riveted down across every course. Weathered grey-brown, duller than the crate's planks. The cracked walls stay rough stone, the only rock walls, so they read as the ones a blast opens |
+| Block | Pale ash (`0xdccaa4`) with grain and **iron corner brackets** on every face (`Theme.block.corners`, painted into the grain map), like a tool chest. In `&gray` it is the lightest thing on the board |
+| Switches | Green, purple, blue and white (as in Cinderfall: orange would read as the crate's fire), in dark iron rings |
+| Stones | Pale limestone (`0xc9c2b4`), apart from the rubble's warm greys |
+| Page | Daylight down a shaft at the top, falling through lantern haze into the dark of the workings; dark timber panels with a copper accent. The board's slate reads against it, and every gap drops into the dark |
+| Kept as they were | The crate, the hatch, the dispense button, fuses, mines, charges, the slinger and the reach's glow |
+
+Still to come: the scenery (props, beams, rails, lanterns as decoration, the rock round the mine's mouth), the crest and panels' ornaments, the world's island and backdrop on the world map, the chapter in the campaign, and the sounds.
 
 **World 9: the lava world** (lava streams that switches turn on and off + pushable stones), settled in a grilling 2026-12-03 (Discover, Challenge, Converge); rules and the first two lab levels built 2026-12-04, **rules frozen 2026-12-06** (the user: "freeze the rules and build them"), the burn on lava coming back included. **Named Cinderfall** (the user, 2026-12-06, picked from the list after turning down Ember Crater, Mount Kindle, Cinder Caldera and The Smoulder).
 
@@ -1484,6 +1499,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-20 — Copper Seam's tile sheet.** "yes, pitch the timber mine's tile sheet" → Pitched: the name, the floor, the walls and the block, with Claude's picks. "go with your picks, build the tile sheet" → Built `?sheet=mine` (*Copper Seam: tile sheet, first build*): dark slate with copper and gold veins, timber shoring, a pale ash block with iron corners, green, purple, blue and white switches. Two fixes on the way, checked in headless Chrome in color and `&gray`: the veins were on every slab and read as crazed, and the shoring's small courses read as brick.
 
 **2026-12-20 — World 10 batch 1 played.** "okay the wall seems unnecessary in the first level, as it is off to the side. in the 3rd level trip wire, putting the stone on the fuse to detonate the block actually launches the block, but doesn't detonate the bomb at all, which is an issue. with two birds, i would actually like the stage rotated 180 degrees to avoid the hiding of tiles behind a wall issue i was talking about, functionally that level is fine and its pretty interesting. crosscut is fine, no issues there." → `01`: the side wall removed, par unchanged. `03`: a renderer bug, not the rules. A stone nudged onto a fuse in a move where the block also travels took the water ride's path in `main.ts`, which played the throw and skipped the blast; it now plays the blast (and any mines it sets off) at its place in the move. `04`: turned 180 degrees. That put the cracked wall in front of the goal, so the goal's way now bends east past the wall onto two bridges (par 38 → 40, 1133 states, nothing hidden). `05` kept as built. "commit it, headframe was fine too" → `02` kept as built; batch 1 settled.
 

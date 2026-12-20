@@ -4,9 +4,9 @@
  */
 export interface Theme {
   /** Also set as `data-theme` on the page body, where the sky gradient and text colors are styled. */
-  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater';
+  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine';
   /** What surrounds the level. */
-  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater';
+  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine';
   /**
    * The four switch colors, groups 0-3, if not orange, purple, blue and red. World 9 swaps green and white in
    * for orange and red, which would read as lava (grilling 2026-12-03).
@@ -14,10 +14,10 @@ export interface Theme {
   groups?: [number, number, number, number];
   hemi: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
-  /** `grain`: wood grain in this color over the block (world 8's teak). */
-  block: { color: number; edge: number; roughness?: number; grain?: number };
-  /** Walkable ground. `detail` lists shades of one color, darkest first, painted over each tile: as soft blotches, as snow, as slate, or as holes in a pegboard, or as meadow grass (`volcanic` takes a fifth, an oxidised tint laid on in patches). */
-  floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' | 'sand' | 'volcanic' };
+  /** `grain`: wood grain in this color over the block (world 8's teak); `corners`: iron brackets on every face's corners (world 10's tool chest). */
+  block: { color: number; edge: number; roughness?: number; grain?: number; corners?: number };
+  /** Walkable ground. `detail` lists shades of one color, darkest first, painted over each tile: as soft blotches, as snow, as slate, or as holes in a pegboard, or as meadow grass (`volcanic` takes a fifth, an oxidised tint laid on in patches; `seam`, dark slate, takes a fifth and sixth, its copper and gold veins). */
+  floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' | 'sand' | 'volcanic' | 'seam' };
   /** Under the tiles: a block of soil, and rock spikes, a clump with dangling roots, icicles, jagged shards, dangling pegs, roots with glowing tips, or nothing more. */
   earth: { soil: number; hanging: number; style: 'rock' | 'roots' | 'icicles' | 'shards' | 'pegs' | 'glowroots' | 'plain' | 'drips' };
   fragile: { light: number; dark: number; weathered?: boolean };
@@ -46,8 +46,8 @@ export interface Theme {
 }
 
 export interface WallStone {
-  /** `timber`: upright planks bolted together, a pier's piles rather than stone. */
-  style: 'brick' | 'ashlar' | 'timber' | 'basalt';
+  /** `timber`: upright planks bolted together, a pier's piles rather than stone. `shoring`: a mine's cribbing, square timbers laid in courses, strapped with iron. */
+  style: 'brick' | 'ashlar' | 'timber' | 'basalt' | 'shoring';
   shades: string[];
   mortar: string;
   deck: number;
@@ -310,6 +310,38 @@ const CRATER: Theme = {
   },
 };
 
+/**
+ * World 10, the mine: Copper Seam (the user took Claude's four picks, 2026-12-20: "go with your picks, build the tile
+ * sheet"). Dark slate floor with thin copper and gold veins; walls of timber shoring strapped with iron, so the
+ * cracked walls are the only rock walls and read as the ones a blast opens; a pale ash block with iron corners, like
+ * a tool chest, light on the slate and nothing like the crate's brown. Green, purple, blue and white switches, as in
+ * Cinderfall: orange would read as the crate's fire.
+ */
+const MINE: Theme = {
+  id: 'mine',
+  sky: 'mine',
+  // Lantern light: warm from above, the rock's dark warm grey bounced from below.
+  hemi: { sky: 0xffe8c4, ground: 0x3c3430, intensity: 1.45 },
+  sun: { color: 0xffe0b4, intensity: 2.1 },
+  block: { color: 0xdccaa4, edge: 0x3a3632, roughness: 0.75, grain: 0xb39a70, corners: 0x3e3b38 },
+  floor: { color: 0x5b5753, detail: [0x3b3835, 0x4c4946, 0x5b5753, 0x726d68, 0xc27a42, 0xe3bd55], style: 'seam' },
+  earth: { soil: 0x2f2925, hanging: 0x2a2420, style: 'shards' },
+  fragile: { light: 0xb9a07e, dark: 0x86704f, weathered: true },
+  // Switches in dark iron rings, so the white one holds on the slate; tubes framed in the same iron.
+  finish: { switchBase: 0x2e2c2a, tube: 0x3e3b38 },
+  // Pale limestone, above the slate and apart from the rubble's warm greys.
+  stone: 0xc9c2b4,
+  groups: [0x3fbf5f, 0xb57edc, 0x4fc3f7, 0xf4f1ea],
+  wall: {
+    style: 'shoring',
+    // Weathered timbers, grey-brown and duller than the crate's warm planks.
+    shades: ['#6d5a46', '#76624b', '#64523f', '#7e6a52', '#6a5745', '#5f4e3d'],
+    mortar: '#16110d',
+    deck: 0x3a3027,
+    flecks: ['#3a2d21', '#9a8670'],
+  },
+};
+
 /** Chapters with a world of their own; any other chapter uses NEUTRAL. */
 export const CHAPTER_THEMES: Record<string, Theme> = {
   tutorial: STUDIO,
@@ -322,6 +354,8 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
   hollow: HOLLOW,
   cay: LAGOON,
   cinder: CRATER,
+  // World 10's batches, staged among the labs until its chapter joins the campaign.
+  mine: MINE,
   // A lab, but walls and hedges are for this world, and a green hedge has to read on its grass.
   gladelab: FOREST,
   // Frost Isle's walls are granite in the snow, and they have to be judged there.
@@ -340,7 +374,7 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
 };
 
 /** Every theme by id, so `?theme=forest` can preview one on any level or on the tile sheet. */
-export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW, lagoon: LAGOON, crater: CRATER };
+export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW, lagoon: LAGOON, crater: CRATER, mine: MINE };
 
 /** The theme for a handmade level, from the chapter in its id (`star-03` is in `star`). */
 export function themeForLevel(id: string): Theme {

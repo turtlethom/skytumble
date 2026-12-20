@@ -5024,7 +5024,7 @@ export class World {
     this.blockEdgeMat.color.set(theme.block.edge);
     this.blockMat.roughness = theme.block.roughness ?? 0.55;
     // Wood grain over the block where the world asks for it (world 8's teak); the twin cube keeps it plain.
-    const grain = theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain);
+    const grain = theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
     if (this.blockMat.map !== grain) {
       this.blockMat.map = grain;
       this.blockMat.needsUpdate = true;
@@ -5865,7 +5865,7 @@ const dustedMaps = new Map<WallStone, THREE.CanvasTexture>();
 
 function stoneMap(stone: WallStone): THREE.CanvasTexture {
   let map = stoneMaps.get(stone);
-  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : brickCanvas(stone), true)));
+  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : stone.style === 'shoring' ? shoringCanvas(stone) : brickCanvas(stone), true)));
   return map;
 }
 
@@ -5873,7 +5873,7 @@ function stoneMap(stone: WallStone): THREE.CanvasTexture {
 function dustedMap(stone: WallStone): THREE.CanvasTexture {
   let map = dustedMaps.get(stone);
   if (map) return map;
-  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : brickCanvas(stone);
+  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : stone.style === 'shoring' ? shoringCanvas(stone) : brickCanvas(stone);
   const ctx = base.getContext('2d')!;
   const size = base.width;
   let s = 7919;
@@ -5905,6 +5905,104 @@ function canvasMap(canvas: HTMLCanvasElement, repeat: boolean): THREE.CanvasText
   if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 4;
   return map;
+}
+
+/**
+ * Timber shoring (world 10, the user's pick, 2026-12-20): square timbers laid in courses like a crib, two to a
+ * texture (four, then three, read as brick), each with its edges rounded into shadow, long grain along it and a butt joint where two meet,
+ * staggered course to course, one end showing its end grain; two iron straps run down across every course,
+ * riveted at each. Weathered grey-brown, duller and darker than the crate's planks. Repeats seamlessly.
+ */
+function shoringCanvas(stone: WallStone): HTMLCanvasElement {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = 5179;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  ctx.fillStyle = stone.mortar;
+  ctx.fillRect(0, 0, size, size);
+  const [dark, light] = stone.flecks ?? ['#3a2d21', '#9a8670'];
+  const course = size / 2;
+  for (let c = 0; c < 2; c++) {
+    const top = c * course + 3;
+    const h = course - 6;
+    // Two timbers a course, butted at a joint that moves course to course; drawn wrapped so the texture repeats.
+    const joint = (0.2 + c * 0.5 + rnd() * 0.08) % 1;
+    for (const [start, len] of [[joint * size, size * 0.55], [joint * size + size * 0.55, size * 0.45]]) {
+      const shade = stone.shades[Math.floor(rnd() * stone.shades.length)];
+      for (const wrap of [-size, 0]) {
+        const x0 = start + wrap + 1.5;
+        const w = len - 3;
+        if (x0 + w < 0 || x0 > size) continue;
+        const face = ctx.createLinearGradient(0, top, 0, top + h);
+        face.addColorStop(0, lighten(shade, -0.2));
+        face.addColorStop(0.18, lighten(shade, 0.08));
+        face.addColorStop(0.6, shade);
+        face.addColorStop(1, lighten(shade, -0.3));
+        ctx.fillStyle = face;
+        ctx.fillRect(x0, top, w, h);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, top, w, h);
+        ctx.clip();
+        // Long grain, wavering along the timber.
+        for (let i = 0; i < 7; i++) {
+          ctx.globalAlpha = 0.2 + rnd() * 0.25;
+          ctx.strokeStyle = rnd() < 0.7 ? dark : light;
+          ctx.lineWidth = 0.7 + rnd();
+          const gy = top + 4 + rnd() * (h - 8);
+          const [sway, phase] = [1 + rnd() * 2, rnd() * Math.PI * 2];
+          ctx.beginPath();
+          for (let x = x0; x <= x0 + w; x += 8) ctx.lineTo(x, gy + Math.sin(phase + (x / size) * Math.PI * 4) * sway);
+          ctx.stroke();
+        }
+        // A check (a split along the grain) on some timbers.
+        if (rnd() < 0.5) {
+          ctx.globalAlpha = 0.7;
+          ctx.strokeStyle = stone.mortar;
+          ctx.lineWidth = 1.4;
+          const cy = top + h * (0.35 + rnd() * 0.3);
+          const cx = x0 + rnd() * w * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + w * (0.2 + rnd() * 0.3), cy + (rnd() - 0.5) * 3);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+    }
+    // The butt joint: a dark gap with a lit edge on one side.
+    for (const jx of [joint * size, (joint * size + size * 0.55) % size]) {
+      ctx.fillStyle = stone.mortar;
+      ctx.fillRect(jx - 1.5, top, 3, h);
+      ctx.fillStyle = 'rgba(255, 240, 210, 0.12)';
+      ctx.fillRect(jx + 1.5, top, 1, h);
+    }
+  }
+  // Iron straps down across the courses, riveted at each.
+  for (const sx of [size * 0.22, size * 0.72]) {
+    const w = 16;
+    const strap = ctx.createLinearGradient(sx, 0, sx + w, 0);
+    strap.addColorStop(0, '#34312e');
+    strap.addColorStop(0.35, '#6a655f');
+    strap.addColorStop(1, '#2a2725');
+    ctx.fillStyle = strap;
+    ctx.fillRect(sx, 0, w, size);
+    for (let c = 0; c < 2; c++) {
+      const ry = c * course + course / 2;
+      ctx.fillStyle = '#1a1817';
+      ctx.beginPath();
+      ctx.arc(sx + w / 2, ry, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.beginPath();
+      ctx.arc(sx + w / 2 - 0.9, ry - 0.9, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return canvas;
 }
 
 /**
@@ -6381,7 +6479,9 @@ function detailMaterials(id: string, shades: number[], style: Theme['floor']['st
                   ? sandTexture(shades, seed)
                   : style === 'volcanic'
                     ? volcanicTexture(shades, seed)
-                    : detailTexture(shades, seed);
+                    : style === 'seam'
+                      ? seamTexture(shades, seed)
+                      : detailTexture(shades, seed);
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 1 });
     mat.userData.keptBetweenLevels = true;
     return mat;
@@ -6568,8 +6668,8 @@ const grainMaps = new Map<string, THREE.CanvasTexture>();
  * Wood grain for the block, multiplied over its color: white, with long wavering lines and a knot in the
  * grain's shade relative to the wood, so the block keeps its own color between them.
  */
-function blockGrainMap(wood: number, grain: number): THREE.CanvasTexture {
-  const key = `${wood}-${grain}`;
+function blockGrainMap(wood: number, grain: number, corners?: number): THREE.CanvasTexture {
+  const key = `${wood}-${grain}-${corners}`;
   const cached = grainMaps.get(key);
   if (cached) return cached;
   const size = 256;
@@ -6597,6 +6697,31 @@ function blockGrainMap(wood: number, grain: number): THREE.CanvasTexture {
   ctx.fillStyle = '#ffffff';
   for (let i = 0; i < 8; i++) ctx.fillRect(rnd() * size, 0, 2 + rnd() * 6, size);
   ctx.globalAlpha = 1;
+  // Iron brackets on every corner of every face (world 10, a tool chest): an L of strap with three rivets. A
+  // face's texture spans the whole face, so on the long sides they stretch along the block's length, as straps would.
+  if (corners !== undefined) {
+    const ratio = (shift: number) => Math.min(255, Math.round((((corners >> shift) & 255) / Math.max(1, (wood >> shift) & 255)) * 255));
+    const iron = `rgb(${ratio(16)}, ${ratio(8)}, ${ratio(0)})`;
+    const [arm, strap] = [size * 0.2, size * 0.075];
+    for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      ctx.save();
+      ctx.translate(cx * size, cy * size);
+      ctx.scale(cx ? -1 : 1, cy ? -1 : 1);
+      ctx.fillStyle = iron;
+      ctx.fillRect(0, 0, arm, strap);
+      ctx.fillRect(0, 0, strap, arm);
+      // Rivets, each a lit dot on the iron.
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.55;
+      for (const [rx, ry] of [[strap / 2, strap / 2], [arm - strap / 2, strap / 2], [strap / 2, arm - strap / 2]]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, strap * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
   const map = canvasMap(canvas, true);
   grainMaps.set(key, map);
   return map;
@@ -6637,6 +6762,145 @@ function sandTexture(shades: number[], seed: number): THREE.CanvasTexture {
     ctx.beginPath();
     ctx.arc(rnd() * size, rnd() * size, r, 0, Math.PI * 2);
     ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+/**
+ * Dark slate with copper and gold veins (world 10, Copper Seam, 2026-12-20): a slab of slate in the floor's four
+ * greys, its cleavage showing as long faint bands and lines across it, the edges chipped, and one or two thin veins
+ * wandering over it, copper (the fifth shade) and now and then gold (the sixth), each with a lit edge and a few
+ * glints; a gold fleck or two in the grit. The veins are thin, so no tile reads as a switch or a crate's glow.
+ * Seeded per variant.
+ */
+function seamTexture(shades: number[], seed: number): THREE.CanvasTexture {
+  const size = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  let s = seed * 6271 + 113;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const [dark, mid, base, lit] = shades.map(cssColor);
+  const copper = cssColor(shades[4] ?? 0xc27a42);
+  const gold = cssColor(shades[5] ?? 0xe3bd55);
+  const fade = (hex: number) => `rgba(${hex >> 16}, ${(hex >> 8) & 255}, ${hex & 255}, 0)`;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  // Cleavage: the slate's layers as long soft bands, all at one slant per slab.
+  const slant = (rnd() - 0.5) * 0.5;
+  ctx.save();
+  ctx.translate(size / 2, size / 2);
+  ctx.rotate(slant);
+  for (let i = 0; i < 9; i++) {
+    const y = (rnd() - 0.5) * size * 1.4;
+    ctx.globalAlpha = 0.16 + rnd() * 0.18;
+    ctx.fillStyle = rnd() < 0.5 ? dark : lit;
+    ctx.fillRect(-size, y, size * 2, 4 + rnd() * 16);
+  }
+  // A few sharp cleavage lines, dark with a lit lip.
+  for (let i = 0; i < 2 + Math.floor(rnd() * 2); i++) {
+    const y = (rnd() - 0.5) * size;
+    const [x0, x1] = [-size * (0.2 + rnd() * 0.5), size * (0.2 + rnd() * 0.5)];
+    for (const [off, color, alpha, width] of [[1.3, lit, 0.3, 1], [0, dark, 0.7, 1.4]] as const) {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x0, y + off);
+      ctx.lineTo(x1, y + off + (rnd() - 0.5) * 3);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // Mottling, soft and faint.
+  for (let i = 0; i < 10; i++) {
+    const [x, y, r] = [rnd() * size, rnd() * size, 20 + rnd() * 40];
+    const hex = shades[i % 2 ? 0 : 3];
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, cssColor(hex));
+    g.addColorStop(1, fade(hex));
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Chipped edges: a dark band round the slab, bitten deeper here and there.
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = dark;
+  const band = 5;
+  ctx.fillRect(0, 0, size, band);
+  ctx.fillRect(0, size - band, size, band);
+  ctx.fillRect(0, 0, band, size);
+  ctx.fillRect(size - band, 0, band, size);
+  for (let i = 0; i < 10; i++) {
+    const along = rnd() * size;
+    const [x, y] = [[along, 0], [along, size], [0, along], [size, along]][Math.floor(rnd() * 4)];
+    const r = 4 + rnd() * 9;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      ctx.lineTo(x + Math.cos(a) * r * (0.6 + rnd() * 0.5), y + Math.sin(a) * r * (0.6 + rnd() * 0.5));
+    }
+    ctx.fill();
+  }
+  // Veins: on two slabs in four, one thin wandering line from an edge, copper, or gold on one of them (the first
+  // build put one or two with branches on every slab, and the floor read as crazed).
+  const veins = seed % 2 === 1 ? 1 : 0;
+  for (let v = 0; v < veins; v++) {
+    const metal = seed === 3 ? gold : copper;
+    const pts: [number, number][] = [];
+    let [x, y] = [size * (0.2 + rnd() * 0.6), rnd() < 0.5 ? 0 : size];
+    let a = (y === 0 ? 1 : -1) * (Math.PI / 2) + (rnd() - 0.5) * 1.2;
+    const steps = 6 + Math.floor(rnd() * 4);
+    for (let k = 0; k < steps; k++) {
+      pts.push([x, y]);
+      a += (rnd() - 0.5) * 0.9;
+      x += Math.cos(a) * 13;
+      y += Math.sin(a) * 13;
+    }
+    // A dark seam the vein sits in, the metal, then its lit edge.
+    for (const [off, color, alpha, width] of [[0, dark, 0.45, 3.4], [0, metal, 0.9, 1.6], [-0.7, '#fff3d6', 0.3, 0.6]] as const) {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.beginPath();
+      pts.forEach(([px, py]) => ctx.lineTo(px + off, py + off));
+      ctx.stroke();
+    }
+    // A branch off it, finer.
+    for (let b = 0; b < 1; b++) {
+      const [bx, by] = pts[2 + Math.floor(rnd() * (pts.length - 3))];
+      let [x2, y2, a2] = [bx, by, rnd() * Math.PI * 2];
+      ctx.globalAlpha = 0.8;
+      ctx.strokeStyle = metal;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      for (let k = 0; k < 3; k++) {
+        a2 += (rnd() - 0.5) * 1;
+        x2 += Math.cos(a2) * 9;
+        y2 += Math.sin(a2) * 9;
+        ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
+    }
+    // Glints along it.
+    for (let k = 0; k < 3; k++) {
+      const [gx, gy] = pts[Math.floor(rnd() * pts.length)];
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#fff6dc';
+      ctx.fillRect(gx - 0.8, gy - 0.8, 1.8, 1.8);
+    }
+  }
+  // Grit, with a rare gold fleck.
+  for (let i = 0; i < 1100; i++) {
+    ctx.globalAlpha = 0.16 + rnd() * 0.22;
+    ctx.fillStyle = rnd() < 0.012 ? gold : rnd() < 0.55 ? dark : rnd() < 0.5 ? mid : lit;
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd(), 1 + rnd());
   }
   ctx.globalAlpha = 1;
   const map = new THREE.CanvasTexture(canvas);

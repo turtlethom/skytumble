@@ -1,4 +1,4 @@
-import { parseFlows, parseLamps, parseLevel } from '../game/ascii';
+import { buryLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { Level } from '../game/types';
 
 /**
@@ -195,4 +195,36 @@ export function craterSheet(bridgesOn: number): Level {
     [],
     parseFlows('@ >*5 @h >*5'),
   );
+}
+
+/**
+ * World 10's tiles (`?sheet=mine`, Copper Seam): switches in its four colors and stones, walls of timber shoring
+ * raised and sunk and the low kind, bridges, planks; then the mine's own pieces: the crate in its hatch with its reach
+ * glowing, the dispense button, a fuse, a mine, a charge, a slinger aimed east, and three cracked walls, plain, over a
+ * purple switch and over a fuse. Not a puzzle (`&bridges=0` retracts the bridges).
+ */
+export function mineSheet(bridgesOn: number): Level {
+  const level = parseLevel(
+    [
+      '#o#o#o#o##x#O##B#B',
+      '##################',
+      '#H#I#J#K##h#i#j#k#',
+      '##################',
+      '0011#2233##f#f####',
+      '##################',
+      '#)##N###F#(#/#####',
+      '##################',
+      '#Z#Z#Z###l########',
+      '##################',
+      'S#######c#n#######',
+      '#################G',
+    ],
+    [0, 1, 2, 3, 2, 3],
+    bridgesOn,
+    2,
+    [],
+    [],
+    parseFlows('>'),
+  );
+  return buryLevel(level, '- o1 F');
 }
