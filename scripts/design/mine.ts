@@ -157,6 +157,14 @@ export function mineLint(level: Level): string[] {
     const s = { x: i % w, y: Math.floor(i / w), dir: DIRS[level.groups[i]] };
     const end = flightEnd(level, s);
     for (const c of end.opens) slung.set(c, `l@${s.x},${s.y}'s tunnel`);
+    // Siege (2026-12-20): each crate after the first flies through the tunnels already open to the next wall.
+    const open = new Set(end.opens);
+    for (let shot = 2, next = flightEnd(level, s, open); next.opens.length && shot <= 6; shot++, next = flightEnd(level, s, open)) {
+      for (const c of next.opens) {
+        slung.set(c, `l@${s.x},${s.y}'s tunnel, shot ${shot} (through the ones before)`);
+        open.add(c);
+      }
+    }
     // Parked by the slinger: a fuse's blast there reaches its four sides.
     if (end.stop) for (const k of DIRS) slung.set(`${end.stop.x + DIR_DELTA[k].dx},${end.stop.y + DIR_DELTA[k].dy}`, `the reach where l@${s.x},${s.y} parks it`);
   });
@@ -205,7 +213,7 @@ export function mineLint(level: Level): string[] {
  * Where a slinger's flight ends on the starting board (walls as they start, no block in the way): rubble it
  * tunnels (and the 3×1 it opens), the tile it stops on before something standing, or off the map.
  */
-function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[number] }): { text: string; opens: string[]; stop?: { x: number; y: number } } {
+function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[number] }, open: Set<string> = new Set()): { text: string; opens: string[]; stop?: { x: number; y: number } } {
   const said = (text: string, opens: string[] = [], stop?: { x: number; y: number }) => ({ text, opens, ...(stop ? { stop } : {}) });
   const { dx, dy } = DIR_DELTA[s.dir];
   const w = level.width;
@@ -216,11 +224,11 @@ function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[n
     const [nx, ny] = [x + dx, y + dy];
     if (nx < 0 || ny < 0 || nx >= level.width || ny >= level.height) return said(`flies off the map past ${x},${y} (lost)`);
     const t = level.tiles[ny * w + nx];
-    if (t === Tile.Cracked) {
+    if (t === Tile.Cracked && !open.has(`${nx},${ny}`)) {
       const hit: string[] = [];
       for (const side of [-1, 0, 1]) {
         const [cx, cy] = [nx + dy * side, ny + dx * side];
-        if (tileAt(level, cx, cy) === Tile.Cracked) hit.push(`${cx},${cy}`);
+        if (tileAt(level, cx, cy) === Tile.Cracked && !open.has(`${cx},${cy}`)) hit.push(`${cx},${cy}`);
       }
       return said(`tunnels the rubble at ${nx},${ny} (opens ${hit.join(' ')})`, hit);
     }

@@ -533,6 +533,11 @@ describe('lava in the tools', () => {
     expect(lintHatch).toContain('}@2,0: the hatch starts empty');
     expect(lintHatch).toContain(')@0,1: dispense button, 3 tiles from the hatch');
     expect(mineLint(kick).join('\n')).toContain('one crate only');
+    // Siege: rubble walls one behind another on a slinger's line fall shot by shot.
+    const siege = mineLint(findLevel('minelab-13')!.level).join('\n');
+    expect(siege).toContain("Z@11,2: in l@3,2's tunnel, shot 2");
+    expect(siege).toContain("Z@15,3: in l@3,2's tunnel, shot 3");
+    expect(siege).not.toMatch(/no kick puts the bomb beside it/);
   });
 });
 

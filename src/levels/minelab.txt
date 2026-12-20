@@ -110,3 +110,14 @@ idea: The hatch is empty, and there's no fuse: only the line of mines can set a 
 S#B((((}Z#G.
 .#######....
 .....)##....
+
+=== minelab-13
+par: 26
+name: Siege
+idea: The hatch is empty, and the button is one roll from where you kick: lie down onto it, stand back, and kick the crate into the slinger. It flies the length of the board, over the chasm, and tunnels the first rubble wall. Do it three times: each crate flies through the tunnels already open to the next wall. Then cross on what they opened: along the line through the first two tunnels, down a row where the line is chasm, and up through the last tunnel onto the goal.
+flow: >
+.#####............
+.#####.Z.##Z###Z#.
+.S}l.##Z###Z...Z#.
+.#.....Z...Z...Z#G
+.)................
