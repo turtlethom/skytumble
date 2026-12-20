@@ -6,6 +6,7 @@ import { loadDesigns, parseBlock } from './lib';
 import { Tile } from '../../src/game/types';
 import { formatFlows, lampOf, parseFlows } from '../../src/game/ascii';
 
+
 export async function loadDrafts(arg: string): Promise<(Draft & { name: string })[]> {
   if (existsSync(arg)) {
     return readFileSync(arg, 'utf8')

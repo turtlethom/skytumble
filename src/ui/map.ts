@@ -187,7 +187,8 @@ export class SkyMap {
     this.onHover(id);
   }
 
-  show(progress: Progress, current: string | null, backLabel: string): void {
+  /** `worlds`: open on the worlds even from a level, with its world picked (B in the Esc menu, the user's call, 2026-12-19). */
+  show(progress: Progress, current: string | null, backLabel: string, worlds = false): void {
     this.progress = progress;
     this.current = current;
     this.backLabel = backLabel;
@@ -197,7 +198,11 @@ export class SkyMap {
     // Opened from a level, it shows that level's world; from the menus, the worlds, on the last one
     // played (or the one that's up next, before any).
     const here = this.chapters.findIndex((c) => c.levels.some((h) => h.id === current));
-    if (here >= 0) {
+    if (here >= 0 && worlds) {
+      this.world = null;
+      this.island = here;
+      this.showOverview();
+    } else if (here >= 0) {
       const levels = this.chapters[here].levels;
       const level = levels.find((h) => h.id === current)!;
       // Open on the level you're playing until it's solved, then on what comes next in its world.

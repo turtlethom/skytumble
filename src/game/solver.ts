@@ -31,7 +31,18 @@ function blockKey(level: Level, s: State, b: State['block']): number {
 export const hasPaint = (level: Level) => !!level.startPaint || level.tiles.includes(Tile.Tray) || level.tiles.includes(Tile.Wash) || level.tiles.includes(Tile.Ash);
 
 
-export function stateKey(level: Level, s: State, splits = level.tiles.includes(Tile.Splitter), paints = hasPaint(level)): number {
+/** A state's key: a number, or text in a level with a bomb, whose extra fields would pass a safe whole number. */
+export type StateKey = number | string;
+
+export function stateKey(level: Level, s: State, splits = level.tiles.includes(Tile.Splitter), paints = hasPaint(level)): StateKey {
+  const key = numberKey(level, s, splits, paints);
+  if (!level.bomb) return key;
+  // The bomb's cell (`-` while a fresh one waits), and which cracked walls are open.
+  const b = s.bomb;
+  return `${key}:${b ? b.y * level.width + b.x : '-'}:${s.opened ?? 0}`;
+}
+
+function numberKey(level: Level, s: State, splits: boolean, paints: boolean): number {
   const key = baseKey(level, s, splits, paints);
   const count = level.stones?.length ?? 0;
   if (!count) return key;
@@ -71,7 +82,7 @@ export function solve(level: Level, from: State = initialState(level), allow?: (
   const splits = level.tiles.includes(Tile.Splitter);
   const paints = hasPaint(level);
   const key = (s: State) => stateKey(level, s, splits, paints);
-  const parent = new Map<number, { prev: number; steps: Move[]; state: State } | null>();
+  const parent = new Map<StateKey, { prev: StateKey; steps: Move[]; state: State } | null>();
   const startKey = key(start);
   parent.set(startKey, null);
   const queue: State[] = [start];
@@ -88,7 +99,7 @@ export function solve(level: Level, from: State = initialState(level), allow?: (
       if (r.outcome === 'win') {
         const chunks: Move[][] = [];
         const path: State[] = [];
-        let at: number = k;
+        let at: StateKey = k;
         for (let link = parent.get(at); link; link = parent.get(at)) {
           chunks.push(link.steps);
           path.push(link.state);
@@ -113,9 +124,9 @@ export function reachStats(level: Level, limit = 200_000): { states: number; dea
   const paints = hasPaint(level);
   const key = (s: State) => stateKey(level, s, splits, paints);
   const start = initialState(level);
-  const seen = new Set<number>([key(start)]);
-  const preds = new Map<number, number[]>();
-  const winners: number[] = [];
+  const seen = new Set<StateKey>([key(start)]);
+  const preds = new Map<StateKey, StateKey[]>();
+  const winners: StateKey[] = [];
   const queue: State[] = [start];
   let truncated = false;
   for (let head = 0; head < queue.length; head++) {

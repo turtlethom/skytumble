@@ -1,7 +1,8 @@
 // Shared helpers for the level-design tools in this folder.
+import { bombText } from './mine';
 import { existsSync, readFileSync } from 'node:fs';
 import { formatFlows, formatLamps, formatLevel } from '../../src/game/ascii';
-import { Pour, blockCells, initialState, play } from '../../src/game/rules';
+import { Pour, StepResult, blockCells, initialState, play } from '../../src/game/rules';
 import { Block, DIR_DELTA, Dir, Level, Move, PAINT_NAMES, Paint, Tile } from '../../src/game/types';
 import { switchOrder } from './checks';
 export { paintOpts } from './checks';
@@ -31,6 +32,12 @@ export function touched(level: Level, moves: Move[]): Set<string> {
     if (r.bumped) seen.add(`${r.bumped.x},${textRow(level, layer, r.bumped.y)}`);
     // A nudged stone uses the tile it left and the one it slid onto (a switch it presses there).
     if (r.nudged) for (const c of [r.nudged.from, r.nudged.to]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
+    // The bomb uses the tiles it's kicked over, a fuse the block lets go, and a blast the walls and stones it breaks.
+    for (const c of r.fused ?? []) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
+    for (const m of [r.bombNudged]) if (m) for (const c of [m.from, m.to]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
+    for (const c of [...(r.blast?.opened ?? []), ...(r.blast?.shattered ?? [])]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
+    // A flung bomb passes over everything: only where it stops uses a tile.
+    if (r.fling?.end === 'stop') seen.add(`${r.fling.to.x},${textRow(level, layer, r.fling.to.y)}`);
     // Stones lava carried off use the tiles they passed.
     for (const p of r.pours ?? []) for (const s of p.stones) for (const c of s.path) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     for (const m of [...r.motions, ...(r.splitRide ?? []), ...(r.idleRide ?? [])]) {
@@ -108,7 +115,8 @@ export function designBlock(d: Design): string {
   const gates = gateColors.length ? `!gates ${gateColors.join(' ')}` : '';
   const lamps = formatLamps(d.level);
   const flow = formatFlows(d.level);
-  const opts = [d.switches.length ? `!switches ${d.switches.join(' ')}` : '', d.on.length ? `!on ${d.on.join(' ')}` : '', shape, paint, gates, lamps ? `!lamps ${lamps}` : '', flow ? `!flow ${flow}` : ''];
+  const ash = d.level.ash ? `!ash ${d.level.ash}` : '';
+  const opts = [d.switches.length ? `!switches ${d.switches.join(' ')}` : '', d.on.length ? `!on ${d.on.join(' ')}` : '', shape, paint, gates, lamps ? `!lamps ${lamps}` : '', flow ? `!flow ${flow}` : '', ash];
   return [`@${d.name}`, ...opts.filter(Boolean), ...d.rows].join('\n');
 }
 
@@ -137,8 +145,9 @@ export function paintText(s: { block: Block; paint?: [Paint, Paint]; other?: unk
 }
 
 /** Short text for a step's motions: `push-left→(9,4) fly-left→(3,4)`. */
+
 /** A move's stone events for traces: `NUDGE(3,1→3,2)`, `NUDGE(3,1→LOST)`, `SANK(5,2)`. */
-export function stoneText(r: { nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean; ride?: unknown[]; lodged?: boolean }; sank?: { x: number; y: number }[]; burned?: { x: number; y: number }[]; pours?: Pour[] }): string {
+export function stoneText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling'>> & { nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean; ride?: unknown[]; lodged?: boolean }; sank?: { x: number; y: number }[]; burned?: { x: number; y: number }[]; pours?: Pour[] }): string {
   const n = r.nudged
     ? `NUDGE(${r.nudged.from.x},${r.nudged.from.y}→${r.nudged.lost ? 'LOST' : `${r.nudged.to.x},${r.nudged.to.y}`}${r.nudged.ride ? ' rode' : ''}${r.nudged.lodged ? ' LODGED' : ''})`
     : '';
@@ -152,7 +161,7 @@ export function stoneText(r: { nudged?: { from: { x: number; y: number }; to: { 
     .join(' ');
   const burned = (r.burned ?? []).map((c) => `BURNED(${c.x},${c.y})`).join(' ');
   const sank = (r.sank ?? []).map((c) => `SANK(${c.x},${c.y})`).join(' ');
-  return [n, pours, sank, burned].filter(Boolean).join(' ');
+  return [n, pours, sank, burned, bombText(r)].filter(Boolean).join(' ');
 }
 
 export function describeMotions(motions: { kind: string; dir: Dir; to: Block }[]): string {

@@ -1,0 +1,856 @@
+// The mine's pieces on screen (World 10, phase 1, 2026-12-19, the fuse a press; a stand-in look until the timber
+// mine's tile sheet): the bomb, a powder crate with a flame on its lid; fuse switches; rubble walls of rough laid
+// stone; the blast, with a crater left behind for show; and while a crate is on the board, the tiles its blast
+// reaches glowing faintly and what it would break outlined. Phase 2: slingers, a catapult arm on a timber frame
+// with its flight line always drawn, the fling, and the 3×1 tunnel blast through rubble.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Blast, Fling, flingPath } from '../game/rules';
+import { DIR_DELTA, DIRS, Dir, Level, State, Tile } from '../game/types';
+import type { SoundId } from '../audio/sfx';
+
+const CRATE = 0.88;
+/** A cracked wall's height: a little under a raised wall's (1.92), well over a standing block's middle. */
+const WALL_H = 1.6;
+const CRATE_Y = CRATE / 2;
+const KICK_MS = 300;
+const DROP_MS = 520;
+const FALL_MS = 800;
+const BLAST_MS = 900;
+const CRUMBLE_MS = 900;
+const WOOD = 0x8a5a32;
+const STRAP = 0x3b2a1c;
+const REACH = 0xff8a2a;
+
+type Tween = (ms: number, update: (t: number) => void) => Promise<void>;
+
+const easeOut = (t: number) => 1 - (1 - t) ** 2;
+function bounce(t: number): number {
+  const [n, d] = [7.5625, 2.75];
+  if (t < 1 / d) return n * t * t;
+  if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75;
+  if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375;
+  return n * (t -= 2.625 / d) * t + 0.984375;
+}
+
+/**
+ * The crate's sides (the user, 2026-12-19: not "a solid brown square"): planks with seams and grain, a darker
+ * frame of battens round the edge, a diagonal brace, nail heads and a stenciled warning band.
+ */
+function crateSide(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const planks = ['#9a6a3c', '#8d5f34', '#a2723f', '#93653a'];
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = planks[i];
+    g.fillRect(0, i * 32, 128, 32);
+    // Grain: a few faint streaks along each plank.
+    g.strokeStyle = 'rgba(60, 36, 18, 0.25)';
+    g.lineWidth = 1;
+    for (let k = 0; k < 3; k++) {
+      const y = i * 32 + 7 + k * 9 + ((i * 5 + k * 3) % 4);
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(40, y - 2, 80, y + 2, 128, y);
+      g.stroke();
+    }
+  }
+  // Seams between the planks.
+  g.strokeStyle = '#4a2f1a';
+  g.lineWidth = 3;
+  for (const y of [32, 64, 96]) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(128, y);
+    g.stroke();
+  }
+  // A diagonal brace, then the frame over its ends.
+  g.fillStyle = '#7a4f2b';
+  g.save();
+  g.translate(64, 64);
+  g.rotate(-Math.PI / 4);
+  g.fillRect(-90, -9, 180, 18);
+  g.strokeStyle = '#4a2f1a';
+  g.lineWidth = 2;
+  g.strokeRect(-90, -9, 180, 18);
+  g.restore();
+  g.strokeStyle = '#5c3a20';
+  g.lineWidth = 18;
+  g.strokeRect(9, 9, 110, 110);
+  g.strokeStyle = '#3b2a1c';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, 126, 126);
+  g.strokeRect(18, 18, 92, 92);
+  // Nail heads at the frame's corners and middles.
+  g.fillStyle = '#2a2420';
+  for (const [x, y] of [[9, 9], [119, 9], [9, 119], [119, 119], [64, 9], [64, 119], [9, 64], [119, 64]]) {
+    g.beginPath();
+    g.arc(x, y, 2.6, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A canvas face: the crate's top (a flame mark) or a fuse plate. */
+class Face {
+  readonly texture: THREE.CanvasTexture;
+  private canvas = document.createElement('canvas');
+  constructor() {
+    this.canvas.width = this.canvas.height = 128;
+    this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  crate(): void {
+    const g = this.canvas.getContext('2d')!;
+    g.fillStyle = '#9a6a3c';
+    g.fillRect(0, 0, 128, 128);
+    // Planks.
+    g.strokeStyle = '#6e4626';
+    g.lineWidth = 3;
+    for (const y of [32, 64, 96]) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(128, y);
+      g.stroke();
+    }
+    g.strokeStyle = '#3b2a1c';
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, 118, 118);
+    // A black powder flame stenciled on the lid.
+    flame(g, '#2a1a10');
+    this.texture.needsUpdate = true;
+  }
+
+  fuse(): void {
+    const g = this.canvas.getContext('2d')!;
+    g.clearRect(0, 0, 128, 128);
+    g.fillStyle = '#2b2018';
+    g.beginPath();
+    g.arc(64, 64, 60, 0, Math.PI * 2);
+    g.fill();
+    // A coiled fuse round a powder flame.
+    g.strokeStyle = '#c9a36a';
+    g.lineWidth = 7;
+    g.beginPath();
+    for (let a = 0; a < Math.PI * 3.6; a += 0.1) {
+      const r = 52 - a * 1.6;
+      const [x, y] = [64 + Math.cos(a - 1.2) * r, 64 + Math.sin(a - 1.2) * r];
+      if (a === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    g.stroke();
+    g.save();
+    g.translate(64, 64);
+    g.scale(0.55, 0.55);
+    g.translate(-64, -64);
+    flame(g, '#ffcf6a');
+    g.restore();
+    this.texture.needsUpdate = true;
+  }
+}
+
+/** The powder flame, drawn on a 128-pixel face. */
+function flame(g: CanvasRenderingContext2D, color: string): void {
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(64, 26);
+  g.bezierCurveTo(88, 52, 92, 70, 86, 86);
+  g.bezierCurveTo(80, 102, 48, 102, 42, 86);
+  g.bezierCurveTo(36, 70, 46, 58, 56, 48);
+  g.bezierCurveTo(56, 60, 62, 66, 66, 66);
+  g.bezierCurveTo(70, 56, 64, 40, 64, 26);
+  g.fill();
+}
+
+/** A fuse switch's plate, on its floor tile: a dark disc with a coiled fuse round a powder flame. */
+export function makeFusePlate(): THREE.Object3D {
+  const face = new Face();
+  face.fuse();
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.07, 28), new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.9 }));
+  base.position.y = 0.035;
+  base.receiveShadow = true;
+  const top = new THREE.Mesh(new THREE.CircleGeometry(0.36, 28), new THREE.MeshStandardMaterial({ map: face.texture, roughness: 0.8 }));
+  top.rotation.x = -Math.PI / 2;
+  top.position.y = 0.072;
+  g.add(base, top);
+  return g;
+}
+
+/** Rubble's stone tones: warm greys and browns, mixed stone by stone. */
+const RUBBLE_TONES = [0x8a7d6c, 0x7a6e60, 0x9a8b76, 0x6e6458, 0x857565, 0x93887a, 0x75695b];
+const MOSS = 0x6b7a45;
+const CRACK = 0x1c1611;
+/** The mortar showing between stones: dark, but a stone's shadow, not a hole. */
+const MORTAR = 0x4a3f34;
+
+/**
+ * Rubble (the user, 2026-12-19: "more defined and natural looking rather than clean stone bricks. i like the
+ * stone bricks look, but they look very plain"): courses of rough laid stones, two or three to a course with
+ * the joints staggered, each a lumpy box with chipped corners in its own tone, deep dark gaps between them, a
+ * jagged crack running down through them, moss on top and at the foot, and pebbles round it. The full tile,
+ * as a raised wall fills it. One mesh, colored per vertex, so a dozen walls cost a dozen draws.
+ */
+export function makeCrackedWall(jitter: number): THREE.Group {
+  const W = 0.98;
+  let seed = Math.floor(jitter * 1000) + 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // A small seed's first few draws come out near 0: let them go.
+  for (let i = 0; i < 4; i++) rand();
+  const parts: THREE.BufferGeometry[] = [];
+  const color = new THREE.Color();
+  const paint = (g: THREE.BufferGeometry, hex: number, vary = 0.06, topLift = 0.08): THREE.BufferGeometry => {
+    const flat = g.index ? g.toNonIndexed() : g;
+    flat.computeVertexNormals();
+    const n = flat.attributes.position.count;
+    const colors = new Float32Array(n * 3);
+    const base = new THREE.Color(hex).offsetHSL(0, 0, (rand() - 0.5) * vary * 2);
+    const normals = flat.attributes.normal;
+    for (let i = 0; i < n; i++) {
+      // Faces turned up catch the light: a little paler, as weathered tops are.
+      color.copy(base).offsetHSL(0, 0, normals.getY(i) > 0.6 ? topLift : 0);
+      colors.set([color.r, color.g, color.b], i * 3);
+    }
+    flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    flat.deleteAttribute('uv');
+    return flat;
+  };
+  /** A rough stone: a subdivided box, its corners chipped in and its faces lumpy. */
+  const stone = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => {
+    const g = new THREE.BoxGeometry(w, h, d, 2, 2, 2);
+    const p = g.attributes.position;
+    const [hw, hh, hd] = [w / 2, h / 2, d / 2];
+    for (let i = 0; i < p.count; i++) {
+      let [vx, vy, vz] = [p.getX(i), p.getY(i), p.getZ(i)];
+      const corners = (Math.abs(Math.abs(vx) - hw) < 1e-4 ? 1 : 0) + (Math.abs(Math.abs(vy) - hh) < 1e-4 ? 1 : 0) + (Math.abs(Math.abs(vz) - hd) < 1e-4 ? 1 : 0);
+      // Corners chipped in hardest, edges a little, face middles bulge or dip.
+      const pull = corners === 3 ? 0.03 + rand() * 0.03 : corners === 2 ? 0.008 + rand() * 0.014 : -0.012 + rand() * 0.02;
+      const len = Math.hypot(vx / hw, vy / hh, vz / hd) || 1;
+      vx -= (vx / hw / len) * pull * Math.min(1, hw * 4);
+      vy -= (vy / hh / len) * pull * Math.min(1, hh * 4);
+      vz -= (vz / hd / len) * pull;
+      p.setXYZ(i, vx, vy, vz);
+    }
+    g.translate(x, y, z);
+    parts.push(paint(g, hex));
+  };
+  // Courses of uneven heights, the joints staggered as in laid stone.
+  const heights = [0.3, 0.26, 0.28, 0.24, 0.22].map((h) => h * (0.85 + rand() * 0.3));
+  const scale = (WALL_H - 0.02) / heights.reduce((a, b) => a + b, 0);
+  let y = 0.01;
+  heights.forEach((ch, c) => {
+    const h = ch * scale;
+    const count = rand() < 0.45 ? 3 : 2;
+    const cuts = count === 2 ? [0, c % 2 ? 0.36 + rand() * 0.12 : 0.52 + rand() * 0.12, 1] : [0, 0.28 + rand() * 0.1, 0.62 + rand() * 0.1, 1];
+    for (let k = 0; k < count; k++) {
+      const [x0, x1] = [cuts[k], cuts[k + 1]];
+      const tone = RUBBLE_TONES[Math.floor(rand() * RUBBLE_TONES.length)];
+      // Deep gaps between stones: the dark core shows through every joint.
+      stone((x1 - x0) * W - 0.025, h - 0.025, W - 0.01 - rand() * 0.04, -W / 2 + ((x0 + x1) / 2) * W, y + h / 2, (rand() - 0.5) * 0.03, tone);
+    }
+    y += h;
+  });
+  // The dark core between the stones, its top under the top course's.
+  parts.push(paint(new THREE.BoxGeometry(W - 0.06, WALL_H - 0.06, W - 0.06).translate(0, (WALL_H - 0.06) / 2, 0), MORTAR, 0, 0));
+  // A jagged crack down the faces, zigzagging through the stones: thin dark slivers just proud of them.
+  for (const face of [0, 1, 2, 3]) {
+    let cx = (rand() - 0.5) * 0.4;
+    let cy = WALL_H - 0.14;
+    const segs = 4 + Math.floor(rand() * 2);
+    for (let i = 0; i < segs && cy > 0.15; i++) {
+      const ny = cy - (0.22 + rand() * 0.18);
+      const nx = Math.max(-0.38, Math.min(0.38, cx + (rand() - 0.5) * 0.36));
+      const len = Math.hypot(nx - cx, ny - cy);
+      const sliver = new THREE.BoxGeometry(0.03, len + 0.01, 0.02);
+      sliver.rotateZ(Math.atan2(nx - cx, cy - ny));
+      sliver.translate((cx + nx) / 2, (cy + ny) / 2, W / 2 + 0.006);
+      sliver.rotateY((face * Math.PI) / 2);
+      parts.push(paint(sliver, CRACK, 0, 0));
+      [cx, cy] = [nx, ny];
+    }
+  }
+  // Moss in tufts on the top and at the foot, and pebbles round it.
+  const lump = (r: number, x: number, yy: number, z: number, squash: number, hex: number) => {
+    const g = new THREE.DodecahedronGeometry(r, 0);
+    g.scale(1, squash, 1);
+    g.rotateY(rand() * Math.PI);
+    g.translate(x, yy, z);
+    parts.push(paint(g, hex, 0.08, 0.04));
+  };
+  for (let i = 0; i < 4; i++) lump(0.07 + rand() * 0.06, (rand() - 0.5) * 0.7, WALL_H + 0.005, (rand() - 0.5) * 0.7, 0.35, MOSS);
+  for (let i = 0; i < 5; i++) {
+    const a = rand() * Math.PI * 2;
+    const side = Math.floor(rand() * 4);
+    const along = (rand() - 0.5) * 0.9;
+    const [px, pz] = side < 2 ? [along, (side ? 1 : -1) * 0.5] : [(side === 2 ? 1 : -1) * 0.5, along];
+    lump(0.04 + rand() * 0.05, px + Math.cos(a) * 0.02, 0.03, pz + Math.sin(a) * 0.02, 0.6, rand() < 0.4 ? MOSS : RUBBLE_TONES[Math.floor(rand() * RUBBLE_TONES.length)]);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  const wall = new THREE.Group();
+  wall.add(mesh);
+  return wall;
+}
+
+/** How a slinger is turned: its frame is built flinging along +x. */
+const SLING_YAW: Record<Dir, number> = { right: 0, up: Math.PI / 2, left: Math.PI, down: -Math.PI / 2 };
+/** The arm's angle about its axle: cocked back low, and thrown forward past upright. */
+const ARM_COCKED = 0.42;
+const ARM_THROWN = -1.9;
+const FLING_MS = 200;
+const FLY_MS_PER_TILE = 70;
+const FLIGHT = 0xffc46b;
+
+/**
+ * A slinger (phase 2; the user: "it shouldn't look like a launch pad"): a low timber frame along its way, two
+ * uprights with a crossbar the arm stops against, and the arm on its axle, cocked back, a cup at its end.
+ * Built flinging along +x; `arm` is the part that swings.
+ */
+export function makeSlinger(dir: Dir): { group: THREE.Group; arm: THREE.Group } {
+  const g = new THREE.Group();
+  const timber = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.9 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3d3d42, roughness: 0.5, metalness: 0.6 });
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    b.castShadow = b.receiveShadow = true;
+    g.add(b);
+    return b;
+  };
+  // Two rails along the way, joined by sleepers.
+  for (const z of [-0.3, 0.3]) box(0.9, 0.1, 0.1, dark, 0, 0.05, z);
+  for (const x of [-0.36, 0.36]) box(0.1, 0.08, 0.7, dark, x, 0.08, 0);
+  // Uprights at the front, a crossbar the thrown arm stops on, braces back to the rails.
+  for (const z of [-0.3, 0.3]) {
+    box(0.1, 0.78, 0.1, timber, 0.16, 0.44, z);
+    const brace = box(0.08, 0.5, 0.08, timber, -0.02, 0.28, z);
+    brace.rotation.z = -0.75;
+  }
+  box(0.1, 0.1, 0.72, timber, 0.16, 0.86, 0);
+  // The axle, low between the uprights, and the arm on it.
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 8), iron);
+  axle.rotation.x = Math.PI / 2;
+  axle.position.set(0.16, 0.3, 0);
+  g.add(axle);
+  const arm = new THREE.Group();
+  arm.position.set(0.16, 0.3, 0);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.1), timber);
+  beam.position.x = -0.35;
+  beam.castShadow = true;
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.1, 12, 1, true), iron);
+  cup.position.set(-0.68, 0.06, 0);
+  (cup.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), iron);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(-0.68, 0.015, 0);
+  arm.add(beam, cup, floor);
+  arm.rotation.z = ARM_COCKED;
+  g.add(arm);
+  g.rotation.y = SLING_YAW[dir];
+  return { group: g, arm };
+}
+
+interface Slinger {
+  x: number;
+  y: number;
+  dir: Dir;
+  arm: THREE.Group;
+  /** Its flight line on the board, and what the line was built for (rebuilt only when that changes). */
+  line: THREE.Mesh | null;
+  key: string;
+}
+
+interface Crack {
+  index: number;
+  x: number;
+  y: number;
+  wall: THREE.Object3D;
+  /** The tile's group, where the crumbling chunks go. */
+  tile: THREE.Object3D;
+}
+
+export class MineView {
+  readonly group = new THREE.Group();
+  private crate = new THREE.Group();
+  private face = new Face();
+  private reach: THREE.Mesh[] = [];
+  private outlines: THREE.Mesh[] = [];
+  private craters: THREE.Mesh[] = [];
+  private cracks: Crack[] = [];
+  private slingers: Slinger[] = [];
+  private lineMat = new THREE.MeshBasicMaterial({ color: FLIGHT, transparent: true, opacity: 0.75, depthWrite: false });
+  private shards: THREE.Object3D[] = [];
+  private epoch = 0;
+  private shown: State['bomb'];
+  /** A crate flung to a stop, still in the air: its stand-in, until it lands. */
+  private parking: { ghost: THREE.Object3D } | null = null;
+
+  constructor(
+    private level: Level,
+    private tween: Tween,
+    private sound: (id: SoundId) => void,
+  ) {
+    const wood = new THREE.MeshStandardMaterial({ map: crateSide(), roughness: 0.85 });
+    const strap = new THREE.MeshStandardMaterial({ color: STRAP, roughness: 0.6, metalness: 0.3 });
+    this.face.crate();
+    const lid = new THREE.MeshStandardMaterial({ map: this.face.texture, roughness: 0.8 });
+    // The box's top face carries the lid; the other faces are plain wood.
+    const body = new THREE.Mesh(new THREE.BoxGeometry(CRATE, CRATE, CRATE), [wood, wood, lid, wood, wood, wood]);
+    body.castShadow = body.receiveShadow = true;
+    this.crate.add(body);
+    // Iron bands round it near two edges, clear of the braces.
+    for (const along of [-0.33, 0.33]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(CRATE + 0.02, CRATE + 0.02, 0.05), strap);
+      band.position.z = along;
+      this.crate.add(band);
+    }
+    // A short fuse on top.
+    const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 6), new THREE.MeshStandardMaterial({ color: 0xc9a36a, roughness: 0.9 }));
+    fuse.position.set(0.31, CRATE / 2 + 0.08, -0.31);
+    this.crate.add(fuse);
+    this.group.add(this.crate);
+    const glow = new THREE.MeshBasicMaterial({ color: REACH, transparent: true, opacity: 0.32, depthWrite: false });
+    for (let i = 0; i < 4; i++) {
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), glow);
+      q.rotation.x = -Math.PI / 2;
+      q.visible = false;
+      this.group.add(q);
+      this.reach.push(q);
+      const ring = new THREE.Mesh(squareRing(0.5, 0.06), new THREE.MeshBasicMaterial({ color: REACH, transparent: true, opacity: 0.9, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.visible = false;
+      this.group.add(ring);
+      this.outlines.push(ring);
+    }
+  }
+
+  /** A slinger built with its tile; its arm swings when it flings. */
+  addSlinger(x: number, y: number, dir: Dir, arm: THREE.Group): void {
+    this.slingers.push({ x, y, dir, arm, line: null, key: '' });
+  }
+
+  /**
+   * Each slinger's flight line, always drawn (the second grilling): dashes along the floor from the slinger
+   * to where a bomb flung now would end, with a mark there: a burst at rubble, a ring where it would stop,
+   * an arrow on past the board's edge. The block in the way ends it beside the block.
+   */
+  private showLines(state: State): void {
+    const { bomb: _b, ...board } = state;
+    for (const s of this.slingers) {
+      s.arm.rotation.z = ARM_COCKED;
+      const f = flingPath(this.level, board, s);
+      const key = f ? `${f.to.x},${f.to.y},${f.end}` : '-';
+      if (key === s.key) continue;
+      s.key = key;
+      s.line?.removeFromParent();
+      s.line?.geometry.dispose();
+      s.line = null;
+      if (!f) continue;
+      const { dx, dy } = DIR_DELTA[f.dir];
+      const parts: THREE.BufferGeometry[] = [];
+      const along = Math.abs(f.to.x - s.x) + Math.abs(f.to.y - s.y);
+      // At rubble or off the map the line runs to the edge of the last tile; to a stop, onto it.
+      const length = f.end === 'rubble' || f.end === 'lost' ? along - 0.5 : along;
+      for (let t = 0.55; t < length - 0.05; t += 0.28) {
+        const d = new THREE.PlaneGeometry(0.16, 0.06);
+        d.rotateX(-Math.PI / 2);
+        d.rotateY(Math.atan2(-dy, dx));
+        d.translate(s.x + dx * t, 0.045, s.y + dy * t);
+        parts.push(d);
+      }
+      const [ex, ey] = [s.x + dx * length, s.y + dy * length];
+      if (f.end === 'stop' || f.end === 'block') {
+        const r = new THREE.RingGeometry(0.16, 0.22, 20);
+        r.rotateX(-Math.PI / 2);
+        r.translate(ex, 0.046, ey);
+        parts.push(r);
+      } else if (f.end === 'rubble') {
+        // A burst on the rubble's face, toward the slinger.
+        const star = burstShape();
+        star.rotateY(Math.atan2(-dx, -dy));
+        star.translate(ex - dx * 0.03, 0.9, ey - dy * 0.03);
+        parts.push(star);
+      } else {
+        const a = arrowShape();
+        a.scale(0.8, 0.8, 1);
+        a.rotateX(-Math.PI / 2);
+        a.rotateY(Math.atan2(-dy, dx));
+        a.translate(ex - dx * 0.1, 0.046, ey - dy * 0.1);
+        parts.push(a);
+      }
+      if (!parts.length) continue;
+      const m = new THREE.Mesh(mergeGeometries(parts.map((p) => p.index ? p.toNonIndexed() : p))!, this.lineMat);
+      m.renderOrder = 2;
+      this.group.add(m);
+      s.line = m;
+    }
+  }
+
+  /**
+   * The kick into a slinger and the fling, played on a stand-in copy of the crate, so that a fling into nothing
+   * can play on while the block moves (the user, 2026-12-19; main.ts waits for one that hits something): the
+   * real crate is free for a fresh one dropping in, or, parked, shows where it lands.
+   * The arm swings over and the crate arcs along its line. At rubble or the block, `atEnd` plays the blast as
+   * it gets there; lost, it flies on off the board and falls. Resolves when it gets where it's going.
+   */
+  async fling(kick: { from: { x: number; y: number }; to: { x: number; y: number } }, f: Fling, atEnd?: () => void): Promise<void> {
+    const epoch = this.epoch;
+    const ghost = this.crate.clone();
+    ghost.visible = true;
+    ghost.scale.setScalar(1);
+    ghost.rotation.set(0, 0, 0);
+    ghost.position.set(kick.from.x, CRATE_Y, kick.from.y);
+    this.group.add(ghost);
+    this.shards.push(ghost);
+    this.crate.visible = false;
+    this.shown = undefined;
+    // Parked: the real crate is the one flying, until it lands (a fuse's blast meanwhile takes the stand-in too).
+    const parking = f.end === 'stop' ? { ghost } : null;
+    this.parking = parking;
+    const gone = () => epoch !== this.epoch || !ghost.parent;
+    this.sound('stoneNudge');
+    await this.tween(KICK_MS * 0.7, (t) => {
+      if (gone()) return;
+      const k = easeOut(t);
+      ghost.position.set(kick.from.x + (kick.to.x - kick.from.x) * k, CRATE_Y, kick.from.y + (kick.to.y - kick.from.y) * k);
+    });
+    if (gone()) return;
+    const s = this.slingers.find((k) => k.x === f.from.x && k.y === f.from.y);
+    this.sound('padLaunch');
+    const tiles = Math.abs(f.to.x - f.from.x) + Math.abs(f.to.y - f.from.y);
+    const peak = 1.1 + tiles * 0.12;
+    if (s) {
+      void this.tween(FLING_MS, (t) => {
+        if (epoch === this.epoch) s.arm.rotation.z = ARM_COCKED + (ARM_THROWN - ARM_COCKED) * easeOut(t);
+      }).then(() =>
+        // The arm settles back, cocked for the next one.
+        this.tween(500, (t) => {
+          if (epoch === this.epoch) s.arm.rotation.z = ARM_THROWN + (ARM_COCKED - ARM_THROWN) * t;
+        }),
+      );
+    }
+    await this.tween(FLING_MS + FLY_MS_PER_TILE * tiles, (k) => {
+      if (gone()) return;
+      ghost.position.set(f.from.x + (f.to.x - f.from.x) * k, CRATE_Y + 0.3 + peak * 4 * k * (1 - k), f.from.y + (f.to.y - f.from.y) * k);
+      ghost.rotation.set((f.to.y - f.from.y) * k * 0.6, 0, -(f.to.x - f.from.x) * k * 0.6);
+    });
+    if (gone()) return;
+    if (f.end === 'lost') {
+      const { dx, dy } = DIR_DELTA[f.dir];
+      this.tumble(ghost, dx * 2, dy * 2);
+      return;
+    }
+    ghost.removeFromParent();
+    if (f.end === 'stop') {
+      if (this.parking !== parking) return;
+      this.parking = null;
+      this.place({ ...f.to });
+      this.sound('stoneNudge');
+      return;
+    }
+    atEnd?.();
+  }
+
+  /** A cracked wall built with its tile, so it rises in with the island. */
+  addCrack(index: number, x: number, y: number, tile: THREE.Object3D, wall: THREE.Object3D): void {
+    this.cracks.push({ index, x, y, wall, tile });
+  }
+
+  /** The board as a state has it: the crate, the open walls, the reach. No animation. */
+  sync(state: State): void {
+    this.epoch++;
+    this.parking = null;
+    for (const s of this.shards) s.removeFromParent();
+    this.shards = [];
+    for (const c of this.cracks) {
+      c.wall.visible = !(((state.opened ?? 0) >> c.index) & 1);
+      c.wall.position.set(0, 0, 0);
+      c.wall.scale.setScalar(1);
+    }
+    // Craters are only for show: they go when the board is back to its start (a restart).
+    if (!state.opened && (state.stones?.length ?? 0) === (this.level.stones?.length ?? 0) && state.bomb?.x === this.level.bomb?.x && state.bomb?.y === this.level.bomb?.y) this.clearCraters();
+    this.place(state.bomb);
+    this.showReach(state);
+  }
+
+  /** Where the crate stands, and its lid: hidden while a fresh one waits. */
+  private place(bomb: State['bomb']): void {
+    this.shown = bomb;
+    this.crate.visible = !!bomb;
+    if (!bomb) return;
+    this.crate.position.set(bomb.x, CRATE_Y, bomb.y);
+    this.crate.rotation.set(0, 0, 0);
+    this.crate.scale.setScalar(1);
+  }
+
+  /**
+   * The crate's reach, always shown while it's on the board (the fuse is a press since 2026-12-19, so there's
+   * no held moment to wait for): its four tiles glow faintly, and what a blast would break is outlined.
+   */
+  showReach(state: State): void {
+    this.showLines(state);
+    const b = state.bomb;
+    DIRS.forEach((d, i) => {
+      const q = this.reach[i];
+      const ring = this.outlines[i];
+      q.visible = ring.visible = false;
+      if (!b) return;
+      const [x, y] = [b.x + DIR_DELTA[d].dx, b.y + DIR_DELTA[d].dy];
+      const t = x >= 0 && y >= 0 && x < this.level.width && y < this.level.height ? this.level.tiles[y * this.level.width + x] : Tile.Empty;
+      const crack = t === Tile.Cracked && !(((state.opened ?? 0) >> this.level.groups[y * this.level.width + x]) & 1);
+      const stone = !!state.stones?.includes(y * this.level.width + x);
+      q.visible = t !== Tile.Empty || crack;
+      // Over a fuse, above its plate.
+      q.position.set(x, crack ? 0.9 : t === Tile.Fuse ? 0.085 : 0.06, y);
+      if (crack || stone) {
+        ring.visible = true;
+        ring.position.set(x, crack ? 0.92 : 0.76, y);
+      }
+    });
+  }
+
+  hideReach(): void {
+    for (const q of [...this.reach, ...this.outlines]) q.visible = false;
+  }
+
+  /** The crate drops in with the block at the level's start (`intro`), `t` from 0 to 1. */
+  introDrop(t: number): void {
+    if (!this.shown) return;
+    this.crate.position.y = CRATE_Y + 8 * (1 - bounce(t));
+  }
+
+  /** The bomb, kicked: it slides a tile, as a stone does; lost, it slides on and falls. */
+  async kick(from: { x: number; y: number }, to: { x: number; y: number }, lost: boolean): Promise<void> {
+    const epoch = this.epoch;
+    const [dx, dy] = [to.x - from.x, to.y - from.y];
+    this.sound('stoneNudge');
+    await this.tween(KICK_MS, (t) => {
+      if (epoch !== this.epoch) return;
+      const k = easeOut(t);
+      this.crate.position.set(from.x + dx * k, CRATE_Y, from.y + dy * k);
+    });
+    if (epoch !== this.epoch) return;
+    if (lost) await this.fallAway(dx, dy);
+  }
+
+  /**
+   * Over an edge or into a gap: a copy of the crate tumbles down out of sight while play goes on (the crate
+   * itself is free at once, for the fresh one that drops in).
+   */
+  private fallAway(dx: number, dy: number): Promise<void> {
+    const ghost = this.crate.clone();
+    this.group.add(ghost);
+    this.shards.push(ghost);
+    this.crate.visible = false;
+    this.shown = undefined;
+    this.tumble(ghost, dx, dy);
+    return Promise.resolve();
+  }
+
+  /** A copy of the crate tumbling down out of sight. */
+  private tumble(ghost: THREE.Object3D, dx: number, dy: number): void {
+    const epoch = this.epoch;
+    const start = ghost.position.clone();
+    this.sound('stoneLost');
+    void this.tween(FALL_MS, (t) => {
+      if (epoch !== this.epoch) return;
+      ghost.position.set(start.x + dx * t * 0.5, start.y - 12 * t * t, start.z + dy * t * 0.5);
+      ghost.rotation.set(dy * t * 2.6, 0, -dx * t * 2.6);
+      if (t === 1) ghost.removeFromParent();
+    });
+  }
+
+  /** A press took the floor from under it. */
+  sink(): Promise<void> {
+    return this.fallAway(0, 0);
+  }
+
+  /** A fresh bomb drops in at its start, bouncing as the block does. */
+  async drop(at: { x: number; y: number }): Promise<void> {
+    const epoch = this.epoch;
+    this.place({ ...at });
+    let landed = false;
+    await this.tween(DROP_MS, (t) => {
+      if (epoch !== this.epoch) return;
+      this.crate.position.y = CRATE_Y + 8 * (1 - bounce(t));
+      if (!landed && t > 0.36) (landed = true), this.sound('arrive');
+    });
+  }
+
+  /**
+   * The blast: a flash and a fireball, smoke, the crate in splinters, cracked walls tumbling apart and stones
+   * shattering, and a scorched crater left on the floor. Resolves at once, so the throw (if any) starts with
+   * the fireball; the rest plays on.
+   */
+  async blast(b: Blast, stoneShattered: (c: { x: number; y: number }) => void, own = true): Promise<void> {
+    const epoch = this.epoch;
+    // A flung crate's blast (`own` false) is its stand-in's: the crate on the board may be a fresh one by now.
+    if (own) {
+      this.hideReach();
+      this.crate.visible = false;
+      this.shown = undefined;
+      // A parked crate set off before it landed: its stand-in goes with it.
+      this.parking?.ghost.removeFromParent();
+      this.parking = null;
+    }
+    this.sound('padLaunch');
+    this.sound('stoneLost');
+    // An orange shell round a white-hot core, painted over the scene (added light washes out on a bright sky).
+    const glow = (color: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false });
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 14), glow(0xff7a1a));
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), glow(0xfff0b0));
+    ball.add(core);
+    // A tunnel's fireball sits in the middle of its 3×1, at the rubble, and swells wider.
+    const into = b.tunnel ? DIR_DELTA[b.tunnel] : { dx: 0, dy: 0 };
+    const [bx, by] = [b.x + into.dx * 0.5, b.y + into.dy * 0.5];
+    const big = b.tunnel ? 1.5 : 1;
+    ball.position.set(bx, b.tunnel ? 0.8 : 0.4, by);
+    const light = new THREE.PointLight(0xff9a40, 0, 6);
+    light.position.set(bx, 1, by);
+    this.group.add(ball, light);
+    this.shards.push(ball, light);
+    // Splinters of the crate, and chunks of what broke.
+    const bits: { m: THREE.Mesh; v: THREE.Vector3; spin: THREE.Vector3 }[] = [];
+    const wood = new THREE.MeshStandardMaterial({ color: WOOD, roughness: 0.9 });
+    const rock = new THREE.MeshStandardMaterial({ color: 0x7d7062, roughness: 0.95, flatShading: true });
+    const spray = (x: number, y: number, n: number, mat: THREE.Material, size: number, up: number) => {
+      for (let i = 0; i < n; i++) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(size * (0.6 + Math.random()), size * (0.5 + Math.random() * 0.6), size * (0.6 + Math.random())), mat);
+        m.position.set(x + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, y + (Math.random() - 0.5) * 0.5);
+        m.castShadow = true;
+        const a = Math.random() * Math.PI * 2;
+        const s = 1.5 + Math.random() * 2.5;
+        bits.push({ m, v: new THREE.Vector3(Math.cos(a) * s, up + Math.random() * 3, Math.sin(a) * s), spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8) });
+        this.group.add(m);
+        this.shards.push(m);
+      }
+    };
+    spray(bx, by, 14, wood, 0.12, 4);
+    for (const c of b.opened) {
+      const crack = this.cracks.find((k) => k.x === c.x && k.y === c.y);
+      if (crack) crack.wall.visible = false;
+      spray(c.x, c.y, 10, rock, 0.2, 2);
+    }
+    for (const c of b.shattered) {
+      stoneShattered(c);
+      spray(c.x, c.y, 9, rock, 0.18, 2.5);
+    }
+    if (!b.tunnel) this.crater(b.x, b.y);
+    const g = 14;
+    let last = 0;
+    const flying = this.tween(BLAST_MS + CRUMBLE_MS, (t) => {
+      if (epoch !== this.epoch) return;
+      const ms = t * (BLAST_MS + CRUMBLE_MS);
+      const dt = (ms - last) / 1000;
+      last = ms;
+      for (const bit of bits) {
+        if (bit.m.position.y <= 0.05 && bit.v.y < 0) {
+          bit.v.multiplyScalar(0.6);
+          bit.v.y = 0;
+          bit.m.position.y = 0.05;
+        } else bit.v.y -= g * dt;
+        bit.m.position.addScaledVector(bit.v, dt);
+        bit.m.rotation.x += bit.spin.x * dt;
+        bit.m.rotation.y += bit.spin.y * dt;
+        bit.m.rotation.z += bit.spin.z * dt;
+        if (t > 0.6) bit.m.scale.setScalar(Math.max(0, 1 - (t - 0.6) / 0.4));
+      }
+    });
+    void flying.then(() => {
+      if (epoch !== this.epoch) return;
+      for (const bit of bits) bit.m.removeFromParent();
+    });
+    const fire = this.tween(BLAST_MS, (t) => {
+      if (epoch !== this.epoch) return;
+      ball.scale.setScalar((0.4 + 2.6 * easeOut(Math.min(t * 2.5, 1))) * big);
+      // Holds full and fiery while it swells, then darkens to a sooty red as it thins.
+      (ball.material as THREE.MeshBasicMaterial).opacity = 0.95 * Math.min(1, Math.max(0, (1 - t) / 0.6));
+      (ball.material as THREE.MeshBasicMaterial).color.setHSL(0.075 - t * 0.06, 1, 0.52 - t * 0.32);
+      (core.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.5);
+      light.intensity = 40 * Math.max(0, 1 - t * 2);
+    });
+    void fire.then(() => {
+      ball.removeFromParent();
+      light.removeFromParent();
+    });
+    // The throw starts with the fireball (the user, 2026-12-19: at the same moment, as if the blast hit the block).
+  }
+
+  private crater(x: number, y: number): void {
+    const mat = new THREE.MeshBasicMaterial({ color: 0x120c08, transparent: true, opacity: 0.6, depthWrite: false });
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.012 + this.craters.length * 0.001, y);
+    this.group.add(m);
+    this.craters.push(m);
+    // A few pebbles of rubble round it.
+    for (let i = 0; i < 5; i++) {
+      const p = new THREE.Mesh(new THREE.DodecahedronGeometry(0.05 + Math.random() * 0.04), new THREE.MeshStandardMaterial({ color: 0x5a4c40, roughness: 1, flatShading: true }));
+      const a = Math.random() * Math.PI * 2;
+      p.position.set(Math.cos(a) * (0.25 + Math.random() * 0.15), 0.03, Math.sin(a) * (0.25 + Math.random() * 0.15));
+      m.add(p);
+      p.rotation.x = Math.PI / 2;
+    }
+  }
+
+  private clearCraters(): void {
+    for (const c of this.craters) c.removeFromParent();
+    this.craters = [];
+  }
+
+  dispose(): void {
+    this.epoch++;
+    this.group.removeFromParent();
+  }
+}
+
+function squareRing(half: number, width: number): THREE.ShapeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-half, -half);
+  s.lineTo(half, -half);
+  s.lineTo(half, half);
+  s.lineTo(-half, half);
+  s.closePath();
+  const h = new THREE.Path();
+  const i = half - width;
+  h.moveTo(-i, -i);
+  h.lineTo(-i, i);
+  h.lineTo(i, i);
+  h.lineTo(i, -i);
+  h.closePath();
+  s.holes.push(h);
+  return new THREE.ShapeGeometry(s);
+}
+
+/** A flat eight-pointed burst facing +z, for where a flung bomb will hit rubble. */
+function burstShape(): THREE.ShapeGeometry {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const r = i % 2 ? 0.1 : 0.26;
+    if (i === 0) s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else s.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  s.closePath();
+  return new THREE.ShapeGeometry(s);
+}
+
+/** A flat arrow pointing along +x (rotated into place). */
+function arrowShape(): THREE.ShapeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-0.3, -0.08);
+  s.lineTo(0.05, -0.08);
+  s.lineTo(0.05, -0.2);
+  s.lineTo(0.32, 0);
+  s.lineTo(0.05, 0.2);
+  s.lineTo(0.05, 0.08);
+  s.lineTo(-0.3, 0.08);
+  s.closePath();
+  return new THREE.ShapeGeometry(s);
+}

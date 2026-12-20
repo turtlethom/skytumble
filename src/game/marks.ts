@@ -2,17 +2,19 @@ import { StepResult } from './rules';
 
 /**
  * What a move does, as the marks written after its arrow in SOLUTIONS.md and dev mode's corner:
- * ≈ a ride, ✈ a flight, ◼ a stone nudged, ● a switch press, ⇄ a flip, ✂ a split, ✔ the win.
+ * ≈ a ride, ✈ a flight, ◼ a stone or the bomb nudged, ● a switch press, ⇄ a flip, ✂ a split,
+ * ✸ a fuse pressed and the bomb's blast, ✔ the win.
  */
 export function stepMarks(r: StepResult): string {
   const kinds = new Set(r.motions.map((m) => m.kind));
   return (
     (kinds.has('ride') ? '≈' : '') +
     (kinds.has('fly') ? '✈' : '') +
-    (r.nudged ? '◼' : '') +
+    (r.nudged || r.bombNudged ? '◼' : '') +
     (r.toggled || r.pressed.length ? '●' : '') +
     (kinds.has('flip') ? '⇄' : '') +
     (r.split ? '✂' : '') +
+    (r.blast ? '✸' : '') +
     (r.splitRide || r.idleRide ? '≈' : '') +
     (r.outcome === 'win' ? '✔' : '')
   );

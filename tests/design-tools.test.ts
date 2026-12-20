@@ -7,6 +7,7 @@ import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
 import { archPars, ashFloor, levelColors, lightReport, waterUses } from '../scripts/design/checks';
 import { build } from '../scripts/design/block';
+import { bombText, kicks, mineLint, mineUses, mineWork, oneBombPar } from '../scripts/design/mine';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
 import { check, layout, layoutCount, parseTemplate, wanted } from '../scripts/design/slots';
@@ -459,4 +460,52 @@ describe('lava in the tools', () => {
     const none: Draft = { rows: ['S####', 'E$$#G'], switches: [], on: [], shape: 2, flows: parseFlows('@h >*2') };
     expect(lint(none).join('\n')).toMatch(/WARN: the lava source at 0,1 is orange but no orange switch/);
   });
+
+  it('read the slinger: what loads it, where its line ends, a recoil, a parked crate, and the fling in uses and traces', () => {
+    expect(mineLint(findLevel('minelab-06')!.level).join('\n')).toMatch(/Z@3,1: in l@4,3's tunnel[\s\S]*l@4,3 flings up: loaded from the west; tunnels the rubble at 4,1 \(opens 5,1 4,1 3,1\)/);
+    expect(mineLint(findLevel('minelab-07')!.level).join('\n')).toContain('a recoil throw left');
+    const parked = findLevel('minelab-08')!.level;
+    expect(mineLint(parked).join('\n')).toMatch(/Z@8,1: in the reach where l@3,2 parks it[\s\S]*stops at 8,2, against what stands past it/);
+    expect(mineWork(parked, solve(parked)!.steps)).toEqual(expect.arrayContaining(['kick', 'fling stop', 'fuse press', 'blast wall']));
+    expect(mineLint(build(['SNlH#G'], [], [], 2, undefined, [], [], parseFlows('>'))).join('\n')).toMatch(/WARN: something stands right in front of it/);
+    const tunnel = findLevel('minelab-06')!.level;
+    const r = play(tunnel, initialState(tunnel), 'right');
+    expect(mineUses(tunnel, initialState(tunnel), r)).toEqual(expect.arrayContaining(['kick', 'fling tunnel', 'tunnel', 'new bomb']));
+    expect(bombText(r)).toMatch(/^KICK\(3,3→4,3\) FLING\(4,3→4,1 rubble\) BLAST\(4,1 3×1 opened /);
+  });
+
+  it('read the powder crate: kicks to each wall, fuses near it, the uses along a route, and its trace', () => {
+    // Kick Start: the wall is a kick away, the fuse two tiles off (a throw could happen there).
+    const kick = findLevel('minelab-02')!.level;
+    const lintText = mineLint(kick).join('\n');
+    expect(lintText).toContain("Z@6,0: 1 kick from the bomb's start to beside it");
+    expect(lintText).toMatch(/F@5,3: 2 tiles .* a throw/);
+    const sol = solve(kick)!;
+    expect(kicks(kick, sol.steps)).toBe(1);
+    expect(mineWork(kick, sol.steps)).toEqual(expect.arrayContaining(['kick', 'fuse press', 'blast wall', 'new bomb']));
+    expect(oneBombPar(kick)).toBe(sol.moves.length);
+    // Walls behind walls, a stone to shatter, and a crate no kick moves.
+    const behind = mineLint(toLevel({ rows: ['S#F#ZZ#G', '....N...', '....#...'], switches: [], on: [], shape: 2 })).join('\n');
+    expect(behind).toMatch(/Z@5,0: reached only once a cracked wall in the way is open/);
+    expect(mineLint(toLevel({ rows: ['S#F#K##G', '...KNK..', '....K...'], switches: [], on: [], shape: 2 })).join('\n')).toMatch(/WARN: no kick moves the bomb/);
+    expect(mineLint(toLevel({ rows: ['SBF#B#G', '....N.B'], switches: [], on: [], shape: 2 })).join('\n')).toMatch(/WARN: 4 kicked things/);
+    // Pressing a fuse for nothing is named, and a stone pressing one.
+    const wasted = toLevel({ rows: ['SF####', '.....N'], switches: [], on: [], shape: 2 });
+    const pressed = play(wasted, initialState(wasted), 'right');
+    expect(mineUses(wasted, initialState(wasted), pressed)).toEqual(expect.arrayContaining(['fuse press', 'wasted blast']));
+    expect(mineUses(wasted, pressed.state, play(wasted, pressed.state, 'right'))).toEqual([]);
+    const stone = toLevel({ rows: ['SBF##', '##N##'], switches: [], on: [], shape: 2 });
+    expect(mineUses(stone, initialState(stone), play(stone, initialState(stone), 'right'))).toContain('stone fuse');
+    // The trace names the fuse pressed and the blast.
+    const spark = findLevel('minelab-01')!.level;
+    let st = initialState(spark);
+    const said: string[] = [];
+    for (const m of solve(spark)!.steps) {
+      const r = play(spark, st, m);
+      said.push(bombText(r));
+      st = r.state;
+    }
+    expect(said.join(' ')).toMatch(/FUSE\(2,0\) BLAST\(5,1 opened 5,0\) NEW BOMB\(5,1\)/);
+  });
 });
+

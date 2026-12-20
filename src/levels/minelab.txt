@@ -1,0 +1,72 @@
+title: Mine Lab (prototypes)
+
+=== minelab-01
+par: 6
+name: First Spark
+idea: The four tiles round the powder crate glow: that's its reach. Lie across the fuse switch and the crate goes off in that same move: the cracked wall beside it falls for good, and a fresh crate drops in where the first one stood. On to the goal through the gap.
+S#F##Z###G
+.....N....
+
+=== minelab-02
+par: 11
+name: Kick Start
+idea: The crate sits under the wall's corner, not beside the wall, so its blast would miss. Stand below it and kick it up a tile, like a stone. Then lie down onto the fuse below you: the crate goes off beside the wall. The fresh crate drops back into the pocket, out of your way.
+...###Z#G
+...##N...
+..S###...
+.....F...
+.....#...
+
+=== minelab-03
+par: 8
+name: Rubble
+idea: A stone sits right before the goal: nudge it and it jams there, since a stone never goes onto the goal. Lie up onto the fuse at the end of the spur instead: the crate above the stone blasts it to pieces.
+...F......
+...#...N..
+S######B#G
+
+=== minelab-04
+par: 5
+name: Blast Off
+idea: The fuse sits right beside the crate. Stand up onto it and the blast throws you, as a launch pad would: standing, you fly four tiles east and land lying across the gap, one roll from the goal.
+..NF...##G
+...#
+...#
+S###
+
+=== minelab-05
+par: 4
+name: Lying Low
+idea: Lie across the top, then roll down onto the fuse beside the crate. Lying along the way the blast throws you, you hop three tiles and land standing.
+S##.....
+NF#.###G
+
+=== minelab-06
+par: 5
+name: Tunnel Vision
+idea: A row of rubble walls off the goal. Kick the crate east into the slinger: its arm flings it north along the drawn line, over the floor, into the rubble, and the blast clears all three tiles across. Through the gap lying, and up onto the goal.
+flow: ^
+....G.
+..#ZZZ
+..###.
+..SNl.
+
+=== minelab-07
+par: 4
+name: Recoil
+idea: This slinger faces back the way you kick. Come up beside the crate and kick it in: flung straight back, it hits you, blasts beside you and throws you west across the gap, landing lying, one roll from the goal.
+flow: <
+.........
+G##...#Nl
+......#..
+......#..
+......S..
+
+=== minelab-08
+par: 15
+name: Parked
+idea: Kicked into the slinger, the crate flies over the gap and stops dead against the low wall, right beside the rubble. It sits there until you lie up onto the fuse in the corner: the parked crate blasts the rubble open, and the way east is clear.
+flow: >
+F##
+########Z##G
+#SNl...##K..

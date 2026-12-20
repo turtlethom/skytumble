@@ -28,6 +28,7 @@ import { initialState, step } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { backstops, heldFloor, noBackstopPar, wallColors, waterUses } from './checks';
+import { mineUses } from './mine';
 import { diagnose } from './explore';
 import { build, paintOpts, parseBlock, touched } from './lib';
 
@@ -86,10 +87,14 @@ function score(rows: string[], floor = -Infinity): number {
   const seen = touched(level, sol.moves);
   const pressed = new Set<string>();
   let st = initialState(level);
+  let wasted = 0;
   for (const d of sol.moves) {
     const r = step(level, st, d);
     r.pressed.forEach((c) => pressed.add(`${c.x},${c.y}`));
     for (const u of waterUses(level, st, r)) if (!uses.includes(u)) uses.push(u);
+    // The mine's uses too (a wasted blast is no use).
+    for (const u of mineUses(level, st, r)) if (u === 'wasted blast') wasted++;
+    else if (!uses.includes(u)) uses.push(u);
     st = r.state;
   }
   const untouched = slots.filter(([x, y]) => rows[y][x] !== '.' && !seen.has(`${x},${y}`)).length;
@@ -98,6 +103,8 @@ function score(rows: string[], floor = -Infinity): number {
   s += uses.length * 8 + Math.min(pushes, 5) * 1.5 + pressed.size * pressBonus + Math.min(stops, 4) * 6;
   s += Math.min(sol.explored, 600) * 0.05;
   s -= untouched * clutter;
+  // A fuse pressed with nothing in reach reads as a mistake on the best route.
+  s -= wasted * 20;
   // The wall check re-solves twice per color, so only pay for it when the score could still count.
   if (wallPenalty && s >= floor) s -= wallColors(level, par).filter((c) => !c.moves).length * wallPenalty;
   // One solve per plank, so skip it when even every plank counting couldn't reach the best so far.

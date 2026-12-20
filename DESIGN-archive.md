@@ -733,3 +733,31 @@ Replaced the same day by the ash switch with a counter (DESIGN.md, *The ash coat
 |---|---|---|---|
 | `cinder-11` Stand-In | The first split with lava. The stream stays cut only while something rests on the green held switch, and a lone block can't hold it and cross. One cube waits on it while the other crosses the dry bed to purple in the far corner, which lowers the wall on the way round the source; the waiting cube steps off (the lava comes back) and goes round over the top to join the other by the goal. A hand skeleton, then a sweep of pools and the purple switch's spot: pools barely changed it, and the best spots put purple earlier in reading order, which swapped the colors (the held switch opening the gate, purple cutting the stream); `switches` was set back so the held switch keeps the stream cut, as pitched. A pool beside the stream's mouth was filled, since it read as a spill | 32 | 2646 |
 | `cinder-12` Hopscotch | The cube switch. The heavy switch that cuts the stream is in a pocket out in the pool, reached only by zigzags of single tiles a cube can turn on. A cube is too light for it, so in the pocket turn normal, press it, and work round to the cube switch without standing on the heavy switch again (that lets the lava back): nine moves of the 31. Out by a second zigzag onto the dry bed, normal again on the far bank. Built in five sweeps: the first, a pad throwing the normal block back from an islet, was all parity shuffling on a 3×3 islet (199 states); the way out first repeated the way in, until a second zigzag led onto the bed. Shapes keep the state count low (117), with no dead ends | 31 | 117 |
+
+## World 10, phase 1 as first built: the countdown crate (moved word for word, 2026-12-19)
+
+Replaced the same day by the held fuse (DESIGN.md *World 10 reworked*).
+
+**World 10, phase 1 as built** (2026-12-19; stand-in look, placeholder sounds; rules not yet frozen):
+
+| Piece | As built |
+|---|---|
+| Grid | `N` the crate's start (on floor, ground only, one per level), `F` a fuse switch (its count from a `fuses:` line in reading order, `!fuses` in a design block; default 3, 1 to 9), `Z` a cracked wall (at most 12). One floor, the normal block only, and the basics, walls, bridges and held switches with them (validation) |
+| Unlit crate | Nudged like a stone by a standing block beside it (`KICK` in traces); it won't go onto the goal or past anything standing; off an edge it's lost and a fresh one drops in at its start (it waits while the block, the idle cube or a stone is there). It presses soft switches where it stops and holds held switches |
+| Lighting | Any part of the block resting on a fuse lights an unlit crate to that fuse's count, and **the arrows go to the crate at once** (`State.steer`); Tab hands them back and forth for free. A lit crate's count never changes |
+| Steering | Each roll counts down by one and counts as a move in par; the crate bumps the block, anything standing and the goal; off an edge it's lost (a move, and a fresh crate). At 0, at the end of that roll, it blasts, and the arrows come back to the block |
+| The blast | The four tiles beside it: opens cracked walls (`State.opened`), shatters stones, and throws the block if any part of it is there, away from the crate, by the pads' flights (standing: lands lying four and five tiles off; lying along: lands standing three off; lying across: two past); a landing over nothing is a fall. A crater is left for show, and a fresh crate drops in |
+| Readability | While lit: its count on its lid, its four reach tiles glowing, whatever they'd break outlined, an arrow for a throw, a ring at the crate's foot. The user (2026-12-19): steering the crate, **the block darkens** and the marker bobs over the crate; when the arrows come back the block lights up and the marker hops onto it for a moment, then goes (no banner: the count is on the crate) |
+| One fuse per level | The user (2026-12-19), after playing two-fuse levels: handing the arrows over was tedious with separate fuses, so **one fuse per level, near the crate** (picked over the block and crate moving together, a crate rolling on its own, or lighting by touch). Dud (lose a crate on purpose for a fresh one at a better count) needed two fuses and was cut |
+| Tools | traces (`LIT`, `KICK`, `BOMB`, `BLAST(... opened / shattered / threw / wasted)`, `NEW BOMB`, `▸bomb(x,y)·n` while steering); `analyze` uses (light, kick, bomb lost, bomb press, bomb hold, blast wall, shatter, blast throw, wasted blast, new bomb), `one bomb par` (no fresh crates), `bomb rolls`, each fuse's par at counts 1 to 9, and walls never blasted; `lint` per cracked wall or stone: rolls from the crate's start and which counts reach it (`parity`, `too short`), walls reached only through another, a boxed-in crate, no count blasting anything, and cracked walls hiding what's behind them; directions mark `✦` a light and `✸` a blast |
+
+Mine Lab (`minelab`), phase 1 and the launch:
+
+| Level | Par / states | The idea |
+|---|---|---|
+| `01` First Spark | 9 / 48 | Light the crate, steer it the long way round for its count of three, blast the wall |
+| `02` Kick Start | 15 / 81 | Two rolls never end beside the wall from where the crate sits: kick it a tile first, then light it |
+| `03` Rubble | 9 / 30 | A stone the block can never stand beside: blast it; three rolls for a one-roll job, up and back |
+| `04` Second Charge | 14 / 65 | The near wall stands in the crate's own track before the far one: blast it, relight the fresh crate, through the gap to the far wall |
+| `05` Blast Off | 5 / 10 | Thrown standing, the block flies four and lands lying across the gap |
+| `06` Lying Low | 7 / 14 | Thrown lying along, it hops three and lands standing on one tile |

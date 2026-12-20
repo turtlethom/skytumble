@@ -3,7 +3,7 @@
 // compares to par; stranded, how many undos lead back to a winnable state.
 import { stepMarks } from '../game/marks';
 import { play } from '../game/rules';
-import { Solution, solve, stateKey } from '../game/solver';
+import { Solution, StateKey, solve, stateKey } from '../game/solver';
 import { Dir, Level, Move, State } from '../game/types';
 
 /** One roll ahead: a swap first (Tab) if the other cube moves, the roll, and its marks. */
@@ -24,7 +24,7 @@ export type Ahead =
 /** The stored solution cut into its steps (a roll, or a swap and a roll), with the state before each. */
 export interface Route {
   chunks: Move[][];
-  keys: number[];
+  keys: StateKey[];
   path: State[];
 }
 
@@ -71,7 +71,7 @@ export function aheadOf(
   moves: number,
   par: number,
   fallen: boolean,
-  solved: Map<number, Solution | null>,
+  solved: Map<StateKey, Solution | null>,
   count = 5,
 ): Ahead {
   const solveFrom = (s: State): Solution | null => {

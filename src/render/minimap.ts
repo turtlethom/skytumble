@@ -30,6 +30,9 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.Arch]: '#3fb8c9',
   [Tile.Lava]: '#e8521a',
   [Tile.Vent]: '#4b4144',
+  [Tile.Fuse]: '#86d07a',
+  [Tile.Cracked]: '#86d07a',
+  [Tile.Slinger]: '#86d07a',
 };
 export const PAD_ARROW = '#2fa8e8';
 /** Arrow glyph rotation per DIRS entry (up, down, left, right), for a "→" drawn pointing right. */
@@ -118,6 +121,15 @@ export function miniMap(level: Level): string {
         const { dir, color } = lavaOf(g);
         if (t === Tile.Vent) parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="${FILL[Tile.Lava]}" stroke="${color === null ? '#8a8478' : GROUP_COLORS[color]}" stroke-width="2"/>`);
         else if (dir !== 4) parts.push(`<path d="M${cx - 2} ${cy - 3}L${cx + 2} ${cy}L${cx - 2} ${cy + 3}" stroke="#ffe27a" stroke-width="1.4" fill="none" transform="rotate(${ARROW_DEG[dir]} ${cx} ${cy})"/>`);
+      } else if (t === Tile.Fuse) {
+        // A fuse switch: a dark plate with a flame on it.
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="5" fill="#3a2a1e" stroke="#e0913a" stroke-width="1.2"/><path d="M${cx} ${cy - 3}C${cx + 3} ${cy},${cx + 2} ${cy + 3},${cx} ${cy + 3}C${cx - 2} ${cy + 3},${cx - 3} ${cy},${cx} ${cy - 3}Z" fill="#ffb347"/>`);
+      } else if (t === Tile.Slinger) {
+        // A slinger: a timber frame with an arrow its way.
+        parts.push(`<rect x="${px + 2}" y="${py + 2}" width="${CELL - 4}" height="${CELL - 4}" rx="1" fill="#7a5232" stroke="#4a3220" stroke-width="1"/><path d="M${cx - 3} ${cy}H${cx + 2}M${cx} ${cy - 2.5}L${cx + 3} ${cy}L${cx} ${cy + 2.5}" stroke="#ffc46b" stroke-width="1.5" fill="none" transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`);
+      } else if (t === Tile.Cracked) {
+        // A cracked wall: rock with a crack through it.
+        parts.push(`<rect x="${px + 1.5}" y="${py + 1.5}" width="${CELL - 3}" height="${CELL - 3}" rx="1" fill="#7d7062" stroke="#4e443a" stroke-width="1"/><path d="M${cx - 3} ${py + 2}L${cx} ${cy}L${cx - 1} ${py + CELL - 2}M${cx} ${cy}L${cx + 4} ${cy + 1}" stroke="#2b241e" stroke-width="1" fill="none"/>`);
       } else if (t === Tile.Conveyor) {
         parts.push(
           `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +
@@ -128,6 +140,11 @@ export function miniMap(level: Level): string {
   }
   // Pushable stones: a grey block, smaller than its tile.
   for (const c of level.stones ?? []) parts.push(`<rect x="${c.x * CELL + 1.5}" y="${c.y * CELL + 1.5}" width="${CELL - 3}" height="${CELL - 3}" rx="1" fill="#8d877d" stroke="#5e5850" stroke-width="1.2"/>`);
+  // The powder crate's start: a brown crate with a dark band.
+  if (level.bomb) {
+    const b = level.bomb;
+    parts.push(`<rect x="${b.x * CELL + 3}" y="${b.y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="1" fill="#8a5a32" stroke="#3a2614" stroke-width="1.2"/><path d="M${b.x * CELL + 3} ${b.y * CELL + CELL / 2}H${b.x * CELL + CELL - 3}" stroke="#3a2614" stroke-width="1.2"/>`);
+  }
   const s = level.start;
   parts.push(
     `<rect x="${s.x * CELL + 3}" y="${s.y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="1.5" fill="#f0c987" stroke="#8a6436" stroke-width="1.5"/>`,

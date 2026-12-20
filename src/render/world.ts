@@ -25,6 +25,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
+import { MineView, makeCrackedWall, makeFusePlate, makeSlinger } from './mine';
 
 const COLORS = {
   hole: 0x1d1a2b,
@@ -347,6 +348,8 @@ export class World {
   private twin!: THREE.Mesh;
   /** Pushable stones, a pool of meshes on the ground's frame; `showStones` places them from a state. */
   private stoneMeshes: THREE.Mesh[] = [];
+  /** The mine's bomb, fuse plates and cracked walls (World 10); null in a level without them. */
+  private mine: MineView | null = null;
   private stoneMat = new THREE.MeshStandardMaterial({ color: STONE_COLOR, roughness: 0.92, flatShading: true });
   private stoneGeom = makeStoneGeometry();
   /** Bumped by every sync, so a stone still falling from before an undo stops moving its mesh. */
@@ -379,6 +382,10 @@ export class World {
   private blockPaint: [Paint, Paint] | undefined;
   /** While the marker hops to the other cube after a swap: where from, and when it started. */
   private markerHop: { from: THREE.Vector3; start: number } | null = null;
+  /**
+   * The mine: what holds a fuse down now, for the icon over it (the user, 2026-12-19: "an indicator over the
+   * block too indicating that the block or whatever is holding the fuse"): the block, a stone's cell, or none.
+   */
   /**
    * One group per layer. The ceiling's is mirrored (scale y −1) at CEIL_H, so every tile, mark and
    * animation is built and played exactly as on the ground and comes out upside down.
@@ -804,6 +811,9 @@ export class World {
     this.clearSmoke();
     this.lavas = [];
     this.waterRest = null;
+    this.mine?.dispose();
+    this.mine = level.bomb || level.cracks ? new MineView(level, (ms, f) => this.tween(ms, f), (id) => void this.sound(id)) : null;
+    if (this.mine) this.frames[0].add(this.mine.group);
 
     const layers = this.hasCeiling ? [0, 1] : [0];
     for (const layer of layers) {
@@ -1854,6 +1864,28 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Fuse) {
+      // A fuse switch (the mine): a dark plate with a coiled fuse round a powder flame.
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), makeFusePlate());
+      return g;
+    }
+
+    if (tile === Tile.Slinger) {
+      // A slinger (the mine, phase 2): a catapult arm on a timber frame, cocked toward its way.
+      const { group: frame, arm } = makeSlinger(DIRS[group]);
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), frame);
+      this.mine?.addSlinger(x, y, DIRS[group], arm);
+      return g;
+    }
+
+    if (tile === Tile.Cracked) {
+      // A cracked wall: a squat split rock that a blast beside it knocks down for good.
+      const wall = makeCrackedWall(jitter);
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), wall);
+      this.mine?.addCrack(group, x, y, g, wall);
+      return g;
+    }
+
     if (tile === Tile.Lamp) {
       // A stand-in: a low stone with a glowing wisp in its light's color. A timed light has a round stone
       // and a label counting its moves of light; a held one a square stone, the held switch's shape.
@@ -2092,6 +2124,7 @@ export class World {
     this.block.visible = true;
     this.showPair(state);
     this.showStones(state);
+    this.mine?.sync(state);
     this.setWater(state);
     this.setGates(state, false);
     this.setHolds(state, false);
@@ -2830,6 +2863,46 @@ export class World {
       m.rotation.set(spin.x + dy * t * 2.4, spin.y, spin.z - dx * t * 2.4);
       if (t === 1) m.visible = false;
     });
+  }
+
+  // The mine (World 10): what main.ts plays for the bomb's part of a move.
+  bombKick(m: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }): Promise<void> {
+    return this.mine?.kick(m.from, m.to, m.lost) ?? Promise.resolve();
+  }
+
+  /**
+   * A bomb kicked into a slinger and flung along its line, on its own (play goes on); a blast where it lands
+   * plays as it gets there. Resolves then: a recoil's throw waits for it.
+   */
+  bombFling(kick: { from: { x: number; y: number }; to: { x: number; y: number } }, f: NonNullable<StepResult['fling']>, blast: StepResult['blast']): Promise<void> {
+    const hide = (c: { x: number; y: number }) => {
+      const m = this.stoneMesh(c);
+      if (m) m.visible = false;
+    };
+    return this.mine?.fling(kick, f, blast ? () => void this.mine?.blast(blast, hide, false) : undefined) ?? Promise.resolve();
+  }
+
+  bombSink(): Promise<void> {
+    return this.mine?.sink() ?? Promise.resolve();
+  }
+
+  bombDrop(at: { x: number; y: number }): Promise<void> {
+    return this.mine?.drop(at) ?? Promise.resolve();
+  }
+
+  /** The blast: resolves as the throw should start; stones beside it shatter, and the fuse's icon goes. */
+  bombBlast(b: NonNullable<StepResult['blast']>): Promise<void> {
+    return (
+      this.mine?.blast(b, (c) => {
+        const m = this.stoneMesh(c);
+        if (m) m.visible = false;
+      }) ?? Promise.resolve()
+    );
+  }
+
+  /** The crate's reach and the slingers' flight lines, for the state now on screen. */
+  bombReach(state: State): void {
+    this.mine?.showReach(state);
   }
 
   /** A swap: the marker hops to the other cube, and the glow and dimming change places. */
@@ -4212,6 +4285,7 @@ export class World {
     const blockAnim = this.tween(950, (t) => {
       const local = Math.min(Math.max((t - 0.45) / 0.55, 0), 1);
       this.block.position.y = final.y + 8 * (1 - easeOutBounce(local));
+      this.mine?.introDrop(local);
       // The landing sound starts at the first hit and carries the bounces in time (DROP_BOUNCES).
       if (!landed && local >= BOUNCE_HIT) (landed = true), this.sound('arrive');
     });

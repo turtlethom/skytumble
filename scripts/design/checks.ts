@@ -1,6 +1,7 @@
 // Checks and transforms shared by the design tools: does each switch-wall color have to move, strip what
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
+import { mineLint, mineWork } from './mine';
 import { Flow, Lamp, formatFlows, formatLevel, parseFlows, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
@@ -520,7 +521,8 @@ export function hidden(level: Level): string[] {
   const tall = (x: number, y: number) => {
     if (x < 0 || y < 0 || x >= level.width || y >= level.height) return false;
     const i = y * level.width + x;
-    return isWall(level.tiles[i]) && pressed.has(level.groups[i]);
+    // The mine's cracked walls stand nearly as tall as a raised wall (1.6).
+    return (isWall(level.tiles[i]) && pressed.has(level.groups[i])) || level.tiles[i] === Tile.Cracked;
   };
   const name: Partial<Record<Tile, string>> = {
     [Tile.SoftSwitch]: 'switch', [Tile.HeavySwitch]: 'heavy switch', [Tile.ExtraHeavy]: 'star switch', [Tile.Conveyor]: 'belt',
@@ -530,6 +532,8 @@ export function hidden(level: Level): string[] {
     // The Chasm: a dark tile hidden while lit is a tile the player never gets to memorize
     // (hollow-13's first platforms sat behind its tube line).
     [Tile.Dark]: 'dark tile', [Tile.Lamp]: 'light', [Tile.HoldSwitch]: 'held switch',
+    // The mine: a fuse hidden is a blast the player can't plan.
+    [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger',
   };
   const out: string[] = [];
   level.tiles.forEach((t, i) => {
@@ -540,7 +544,8 @@ export function hidden(level: Level): string[] {
     for (const dy of [1, 2]) {
       if (!tall(x, y + dy)) continue;
       const j = (y + dy) * level.width + x;
-      out.push(`${color}${what} at ${x},${y} is behind the ${COLOR[level.groups[j]] ?? ''} wall at ${x},${y + dy}`);
+      const wall = level.tiles[j] === Tile.Cracked ? 'cracked wall' : `${COLOR[level.groups[j]] ?? ''} wall`;
+      out.push(`${color}${what} at ${x},${y} is behind the ${wall} at ${x},${y + dy}`);
       return;
     }
     // A glass tube is about as tall as a wall. The camera looks north from the board's middle, so off
@@ -742,6 +747,7 @@ export function lint(d: Draft): string[] {
   out.push(...idleSpecials(l));
   out.push(...lightLint(l));
   out.push(...idleStreams(l));
+  out.push(...mineLint(l));
   return out;
 }
 
@@ -937,7 +943,7 @@ export function report(d: Draft): Report | null {
     states: sol.explored,
     deadEnds: ex.nodes.size - ex.canWin.size,
     reachable: ex.nodes.size,
-    uses: [...ice.uses, ...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...lavaWork(level, sol.steps)],
+    uses: [...ice.uses, ...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...lavaWork(level, sol.steps), ...mineWork(level, sol.steps)],
     pushes: ice.pushes,
     floorPar: parOf(tryLevel({ ...d, rows: floorRows })),
     moves: sol.moves.map((m) => LETTER[m]).join(''),

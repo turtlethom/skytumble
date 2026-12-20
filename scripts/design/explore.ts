@@ -9,7 +9,9 @@ const keyOf = (s: State) => {
   // Ash (moves on lava left) is part of the state, as paint is.
   const cubes = s.other ? [`${s.block.x},${s.block.y}:${s.paint?.[0] ?? 0}a${s.ash ?? 0}`, `${s.other.x},${s.other.y}:${s.otherPaint ?? 0}a${s.otherAsh ?? 0}`].sort().join('+') : '';
   const where = s.other ? cubes : `${s.block.x},${s.block.y},${s.block.o},${s.block.n ?? 2},${s.paint?.join('') ?? '00'}a${s.ash ?? 0}`;
-  return `${where},${s.bridges},${s.layer ?? 0},${s.hedges ?? 0}${s.stones ? `,${s.stones.join(".")}` : ""}${s.lodged ? `/${s.lodged.join(".")}` : ""}`;
+  // The bomb's cell, and which cracked walls are open.
+  const bomb = s.bomb ? `!${s.bomb.x},${s.bomb.y}` : '';
+  return `${where},${s.bridges},${s.layer ?? 0},${s.hedges ?? 0}${s.stones ? `,${s.stones.join(".")}` : ""}${s.lodged ? `/${s.lodged.join(".")}` : ""}${bomb}${s.opened ? `^${s.opened}` : ''}`;
 };
 const blockKey = (b: Block, layer = 0) => `${b.x},${b.y},${b.o},${b.n ?? 2},${layer}`;
 

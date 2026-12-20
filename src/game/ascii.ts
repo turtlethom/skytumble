@@ -1,4 +1,4 @@
-import { DIRS, Dir, Level, Tile } from './types';
+import { DIRS, Dir, Level, MAX_CRACKS, Tile } from './types';
 
 
 const CONVEYOR_CHARS: Record<Dir, string> = { up: '^', down: 'v', left: '<', right: '>' };
@@ -53,6 +53,11 @@ const MAX_HEDGES = 9;
  *   , ; ' "  dark floor in light color 0 / 1 / 2 / 3: unseen until lit, floor to the rules
  *   *  light switch: color and timer from `lamps` in reading order (`6` lights color 0 for six
  *      moves after a press, `held/1` lights color 1 while anything rests on it)
+ *   N  the bomb's start, on floor (the mine): kicked like a stone, set off by a fuse switch pressed
+ *   F  fuse switch: a press; the block or a stone coming to rest on it sets off the bomb
+ *   Z  cracked wall: stands until a blast beside it opens it
+ *   l  slinger: flings a bomb kicked into it the way its entry in `flows` points (`>` `v` `<` `^`, in
+ *      reading order with any water and lava)
  * A line of dashes (`---`) ends the ground and starts the ceiling layer: the same grid seen from
  * above, cell for cell directly over the ground (not mirrored). The start is on the ground.
  * Switches target group 0 unless `switchGroups` lists groups in reading order (ground, then ceiling).
@@ -71,6 +76,8 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
   let flowIndex = 0;
   const hedgeCells: { x: number; y: number }[] = [];
   const stones: { x: number; y: number }[] = [];
+  const cracks: { x: number; y: number }[] = [];
+  let bomb: { x: number; y: number } | undefined;
 
   const grid = (lines: string[], ground: boolean) => {
     const tiles: Tile[] = [];
@@ -94,6 +101,24 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           if (!ground) throw new Error(`Stones go on the ground, not the ceiling (${x},${y})`);
           tile = Tile.Floor;
           stones.push({ x, y });
+        }
+        else if (c === 'N') {
+          if (!ground) throw new Error(`The bomb goes on the ground, not the ceiling (${x},${y})`);
+          if (bomb) throw new Error(`a second bomb at ${x},${y}: a level has one`);
+          tile = Tile.Floor;
+          bomb = { x, y };
+        } else if (c === 'F') {
+          tile = Tile.Fuse;
+        } else if (c === 'l') {
+          const f = flows[flowIndex++];
+          if (!f || f.vent || f.sluice || f.arch || f.rest || f.dir > 3) throw new Error(`the slinger at ${x},${y} needs an arrow in the flow line (reading order)`);
+          tile = Tile.Slinger;
+          group = f.dir;
+        } else if (c === 'Z') {
+          if (cracks.length === MAX_CRACKS) throw new Error(`More than ${MAX_CRACKS} cracked walls`);
+          tile = Tile.Cracked;
+          group = cracks.length;
+          cracks.push({ x, y });
         }
         else if (c === 'Y') {
           // Which way it pours is worked out once every flow is known, below.
@@ -233,6 +258,8 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
     ...(ceiling ? { ceiling } : {}),
     ...(hedgeCells.length ? { hedgeCells } : {}),
     ...(stones.length ? { stones } : {}),
+    ...(bomb ? { bomb } : {}),
+    ...(cracks.length ? { cracks } : {}),
     ...(startShape !== 2 ? { startShape: startShape as 1 | 3 } : {}),
   };
 }
@@ -350,6 +377,7 @@ export function formatFlows(level: Level): string {
       else if (t === Tile.Lava && g % 5 !== 4) out.push(FLOW_ARROWS[g % 5]);
       else if (t === Tile.Vent) out.push('@' + ['', ...WALLS_UP, ...WALLS_DOWN][Math.floor(g / 5)]);
       else if (t === Tile.Arch) out.push(FLOW_ARROWS[g] + '-');
+      else if (t === Tile.Slinger) out.push(FLOW_ARROWS[g]);
       else if (t === Tile.SluiceUp || t === Tile.SluiceDown) out.push(FLOW_ARROWS[g >> 2] + (t === Tile.SluiceUp ? WALLS_UP : WALLS_DOWN)[g & 3]);
     });
   }
@@ -391,7 +419,11 @@ const CHARS: Record<Tile, string> = {
   [Tile.Lava]: '$',
   [Tile.Vent]: 'E',
   [Tile.Ash]: 'g',
+  [Tile.Fuse]: 'F',
+  [Tile.Cracked]: 'Z',
+  [Tile.Slinger]: 'l',
 };
+
 
 export function formatLevel(level: Level): string {
   const rows: string[] = [];
@@ -405,6 +437,7 @@ export function formatLevel(level: Level): string {
         const t = l.tiles[i];
         if (layer === 0 && x === level.start.x && y === level.start.y) row += 'S';
         else if (layer === 0 && t === Tile.Floor && level.stones?.some((c) => c.x === x && c.y === y)) row += 'B';
+        else if (layer === 0 && t === Tile.Floor && level.bomb?.x === x && level.bomb.y === y) row += 'N';
         else if (t === Tile.Bridge) row += String(l.groups[i]);
         else if (t === Tile.BridgeReversed) row += BRIDGES_REVERSED[l.groups[i]];
         else if (t === Tile.WallUp) row += WALLS_UP[l.groups[i]];

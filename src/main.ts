@@ -1,7 +1,7 @@
 import './style.css';
 import { randomSeed } from './game/rng';
 import { blockCells, initialState, isBridge, layerView, rollPaint, step, swap, tileAt } from './game/rules';
-import { Solution, reachStats, solve } from './game/solver';
+import { Solution, StateKey, reachStats, solve } from './game/solver';
 import { Played, darkRewind, lightingAt } from './game/lights';
 import { Block, DIRS, DIR_DELTA, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
 import { CAMPAIGN, LABS, TUTORIAL, chapterOf, findLevel, lessonUnlocked, nextOnTrack, prevOnTrack, trackOf } from './levels';
@@ -106,7 +106,7 @@ class Game {
   private mapPanel: Panel = {
     show: () => {
       mapSounds(true);
-      this.map.show(this.progress, this.playingId(), this.backLabel());
+      this.map.show(this.progress, this.playingId(), this.backLabel(), this.takeAtWorlds());
     },
     hide: () => {
       this.map.hide();
@@ -118,7 +118,7 @@ class Game {
   private labsPanel: Panel = {
     show: () => {
       mapSounds(true);
-      this.labs.show(this.progress, this.playingId(), this.backLabel());
+      this.labs.show(this.progress, this.playingId(), this.backLabel(), this.takeAtWorlds());
     },
     hide: () => {
       this.labs.hide();
@@ -161,11 +161,14 @@ class Game {
   /** The mechanic How To Play is showing. */
   private shownMechanic: string | null = null;
   private pause = new Menu($('pause'), (action) => this.pauseAction(action), () => {
-    // The Tutorial is self-contained: its Esc menu leads to its own levels, not the sky map.
+    // The Tutorial and the Labs are self-contained: their Esc menus lead to their own levels, not the sky map.
     const button = $('pause-map');
-    button.dataset.action = this.lessonId() ? 'levels' : 'map';
-    button.textContent = this.lessonId() ? 'Levels' : 'Map';
+    const up = this.upFrom();
+    button.dataset.action = up.action;
+    button.innerHTML = `${up.label} <kbd>B</kbd>`;
   });
+  /** The next map or Labs screen opens on its worlds rather than the level's own world. */
+  private atWorlds = false;
   private lessons = new Menu(
     $('lessons'),
     (action) => (action === 'back' ? this.back() : this.load({ kind: 'hand', id: action })),
@@ -223,7 +226,7 @@ class Game {
   /** The `/` prompt's text while it's open; null when closed. */
   private promptText: string | null = null;
   /** Dev mode's stored solution for the level being played, and solves from states off it. */
-  private devFor: { level: Level; sol: Solution; route: Route; solved: Map<number, Solution | null> } | null = null;
+  private devFor: { level: Level; sol: Solution; route: Route; solved: Map<StateKey, Solution | null> } | null = null;
   /** Reachable states and dead ends per level, worked out once a level is shown in dev mode. */
   private devStats = new Map<Level, { states: number; dead: number; truncated: boolean }>();
   private devStatsTimer = 0;
@@ -480,7 +483,8 @@ class Game {
         // Tab between split cubes: the marker hops over, nothing rolls.
         if (dir === 'swap') {
           state = swap(state);
-          this.world.swapCubes(state);
+          if (state.other) this.world.swapCubes(state);
+          else this.world.bombReach(state);
           played.push({ state, roll: false });
           light(played, state);
           continue;
@@ -712,7 +716,13 @@ class Game {
     // A move that ends in a fall plays into it: the roll or slide that goes off keeps its speed.
     this.world.prepareFall(result.outcome === 'fall' && !result.burned && !result.dropped ? this.level : null, result.state);
     await this.showStep(from, result, dir, scene, wait);
-    if (scene === this.scene) this.shown = result.state;
+    if (scene !== this.scene) return;
+    this.shown = result.state;
+    // The mine: a bomb a press dropped falls, and a fresh one drops in at the start; neither holds up the next
+    // move. The reach and the fuse's icon follow the board.
+    if (result.bombSank) void this.world.bombSink();
+    if (result.bombDrop) void this.world.bombDrop(result.bombDrop);
+    if (this.level?.bomb && result.outcome !== 'bump') this.world.bombReach(result.state);
   }
 
   private async showStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait: boolean): Promise<void> {
@@ -725,6 +735,30 @@ class Game {
     // A press that changes the streams can't leave a stone riding one that's been cut.
     if (result.toggled || result.pours) this.world.rushStones();
     if (result.joined) return this.world.joinCubes(result.state);
+    // The mine: the block kicked the bomb.
+    if (result.bombNudged) {
+      // Kicked into a slinger: flung along its line, and a blast where it hits rubble or the block. The user
+      // (2026-12-19): flung into nothing, play goes on at once; flung at something (rubble, the block, a stop
+      // against something standing), the next move waits for it to get there. The blast never holds it up.
+      if (result.fling) {
+        const flown = this.world.bombFling(result.bombNudged, result.fling, result.blast);
+        if (result.fling.end !== 'lost') await flown;
+        else void flown;
+      } else await this.world.bombKick(result.bombNudged);
+      if (scene !== this.scene) return;
+      for (const motion of result.motions) {
+        if (scene !== this.scene) return;
+        await this.world.move(motion);
+        if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
+      }
+      if (scene !== this.scene) return;
+      this.world.pressSwitches(result.pressed);
+      if (result.sank) this.world.sinkStones(result.sank);
+      this.shown = result.state;
+      this.world.setHolds(result.state);
+      await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+      return;
+    }
     // A press by a stone the lava carried off shows when it gets there.
     const poured = (c: { x: number; y: number }) => !!result.pours?.some((p) => p.pressed.some((q) => q.x === c.x && q.y === c.y));
     // The bump's sound comes from the world, at the touch: stone, or a hedge's leaves.
@@ -764,6 +798,19 @@ class Game {
         return;
       }
       if (!riding || !quiet) await effects();
+      // A stone nudged off a fuse sets the bomb off: the blast, and a throw if the block stood in its reach.
+      if (result.blast) {
+        await this.showBlast(result);
+        for (const motion of result.motions) {
+          if (scene !== this.scene) return;
+          await this.world.move(motion);
+          if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
+        }
+        if (scene !== this.scene) return;
+        this.world.pressSwitches(result.pressed);
+        this.world.setHolds(result.state);
+        await Promise.all([result.toggled ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+      }
       return;
     }
     // Stencil gates the block will rest on sink before it gets there.
@@ -791,6 +838,8 @@ class Game {
       // A short beat between chained motions so slide → push → slide reads as three events.
       // Rides round a bend flow straight on.
       if (i > 0 && !(motion.kind === 'ride' && result.motions[i - 1].kind === 'ride')) await new Promise((r) => window.setTimeout(r, CHAIN_BEAT_MS));
+      // The mine: a fuse pressed, the bomb goes off as the throw starts (the user: "at the same time").
+      if (result.blast && i === result.blast.after) await this.showBlast(result);
       // A flight's tip turns the colors like a roll; a standing fling stopped short lands upright, unturned.
       if (motion.kind === 'fly' && !(motion.from.o === 'S' && motion.to.o === 'S')) {
         carried = rollPaint(motion.from, carried, motion.dir);
@@ -803,6 +852,7 @@ class Game {
       await holds(i + 1, motion.to);
     }
     if (scene !== this.scene) return;
+    if (result.blast && result.blast.after >= result.motions.length) await this.showBlast(result);
     if (result.locked) this.world.fizzle(result.state.block);
     // A press where a split cube's ride ends shows when the cube gets there.
     const rideEnd = result.splitRide?.[result.splitRide.length - 1]?.to;
@@ -853,6 +903,12 @@ class Game {
     this.shown = result.state;
     this.world.setHolds(result.state);
     await Promise.all([result.toggled || result.pours ? this.world.setBridges(result.state.bridges) : null, this.world.setWalls(result.state)]);
+  }
+
+  /** The mine's blast, a fuse pressed: it resolves as the throw starts, and the reach goes. */
+  private async showBlast(result: ReturnType<typeof step>): Promise<void> {
+    await this.world.bombBlast(result.blast!);
+    this.world.bombReach(result.state);
   }
 
   /** Wait for a ride the next move depends on; a key already pressed, or pressed meanwhile, hurries it. */
@@ -1083,7 +1139,7 @@ class Game {
     document.querySelectorAll('.next-label').forEach((el) => (el.textContent = this.nextLabel()));
     $('btn-new').hidden = $('fell-next').hidden = this.lessonLocksNext();
     $('btn-prev').hidden = this.mode.kind !== 'hand' || !prevOnTrack(this.mode.id);
-    $('btn-map').textContent = lesson ? 'Levels' : 'Map';
+    $('btn-map').textContent = lesson ? 'Levels' : this.upFrom().action === 'labs' ? 'Labs' : 'Map';
     $('moves').textContent = String(this.moves);
     document.body.classList.toggle('has-splits', !!this.level?.tiles.includes(Tile.Splitter));
     $('par').textContent = this.level && this.status !== 'loading' ? String(this.par) : '–';
@@ -1337,6 +1393,36 @@ class Game {
     else if (this.topPanel !== this.mainMenu) this.back();
   }
 
+  /** Where a level's Esc menu and Map button lead: the Tutorial's lessons, the Labs, or the sky map's worlds. */
+  private upFrom(): { action: 'levels' | 'labs' | 'map'; label: string } {
+    const id = this.playingId();
+    if (this.lessonId()) return { action: 'levels', label: 'Levels' };
+    if (id && trackOf(id) === LABS) return { action: 'labs', label: 'Labs' };
+    return { action: 'map', label: 'Worlds' };
+  }
+
+  private takeAtWorlds(): boolean {
+    const at = this.atWorlds;
+    this.atWorlds = false;
+    return at;
+  }
+
+  /** Open the screen a level leads up to (`upFrom`): from the Esc menu, on the worlds themselves. */
+  private openUp(atWorlds: boolean): void {
+    const up = this.upFrom().action;
+    if (up === 'levels') return this.openLessons();
+    this.atWorlds = atWorlds;
+    this.open(up === 'labs' ? this.labsPanel : this.mapPanel);
+  }
+
+  /** B: back one screen wherever Esc is (the user, 2026-12-19); in the Esc menu, up to the worlds or the Labs. */
+  private backKey(): void {
+    if (this.topPanel === this.pause) {
+      sfx('menuSelect');
+      this.openUp(true);
+    } else this.escape();
+  }
+
   private openPause(): void {
     this.queued = null;
     this.peek(false);
@@ -1467,8 +1553,7 @@ class Game {
 
   private pauseAction(action: string): void {
     if (action === 'resume') this.back();
-    else if (action === 'map') this.open(this.mapPanel);
-    else if (action === 'levels') this.openLessons();
+    else if (action === 'map' || action === 'labs' || action === 'levels') this.openUp(true);
     else if (action === 'settings') this.openSettings();
     else if (action === 'exit') this.load({ kind: 'menu' });
     else if (action === 'restart') {
@@ -1524,7 +1609,7 @@ class Game {
     click('fell-undo', () => this.undo());
     click('fell-retry', () => this.restart());
     click('fell-next', () => this.nextLevel());
-    click('btn-map', () => (this.lessonId() ? this.openLessons() : this.open(this.mapPanel)));
+    click('btn-map', () => this.openUp(false));
     focusKeys(() => this.escape());
 
     // Peeking lasts while Space is held; losing focus ends it too.
@@ -1553,6 +1638,12 @@ class Game {
       }
       if (e.code === 'Escape' || e.code === 'KeyM') {
         if (!e.repeat) this.escape();
+        return;
+      }
+      // B goes back a screen in the menus; during play (no screen open) it does nothing, and on the main menu there's nowhere back.
+      if (e.code === 'KeyB' && this.topPanel && this.topPanel !== this.mainMenu) {
+        e.preventDefault();
+        if (!e.repeat) this.backKey();
         return;
       }
       if (e.code === 'KeyF') {

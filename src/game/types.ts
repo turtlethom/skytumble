@@ -96,6 +96,20 @@ export enum Tile {
    * `State.ash`.
    */
   Ash = 33,
+  /**
+   * A fuse switch (World 10, the mine, reworked 2026-12-19): a press. The move that brings any part of the
+   * block, the idle cube or a stone onto it sets off the bomb. The bomb is never kicked onto one.
+   */
+  Fuse = 34,
+  /** A cracked wall (group = its index in `Level.cracks`): stands like a raised wall until a blast beside it opens it for good. */
+  Cracked = 35,
+  /**
+   * A slinger (World 10 phase 2, 2026-12-19; group = the direction it flings, an index into DIRS): a catapult
+   * arm on a frame. Solid to the block and stones; a bomb kicked into it is flung its way at once, over gaps,
+   * lowered walls and stones, until rubble (a 3×1 blast), the block (a blast that throws it on), anything
+   * standing (it stops on the tile before) or the map's edge (lost).
+   */
+  Slinger = 36,
 }
 
 /**
@@ -104,6 +118,8 @@ export enum Tile {
  */
 export type Paint = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const PAINT_NAMES = ['none', 'red', 'blue', 'yellow', 'purple', 'orange', 'green', 'mud'] as const;
+/** The most cracked walls a level may have: each is a bit in `State.opened`. */
+export const MAX_CRACKS = 12;
 /** How many moves on lava an ash switch's press gives, when the level doesn't say (`ash:`). At most 7. */
 export const ASH_MOVES = 3;
 
@@ -145,6 +161,12 @@ export interface Level {
   stones?: { x: number; y: number }[];
   /** Moves on lava an ash switch's press gives (`ash:` in a chapter file); absent means `ASH_MOVES`. */
   ash?: number;
+  /** Where the bomb starts (the mine), and where a fresh one drops in after a blast or a loss; absent if none. */
+  bomb?: { x: number; y: number };
+  /** Where each cracked wall stands, by its index; absent if there are none. */
+  cracks?: { x: number; y: number }[];
+  /** For the design tools only: no fresh bomb ever drops in (`analyze`'s one-bomb par). */
+  oneBomb?: true;
   /**
    * Optional second layer directly above the ground, same size and coordinates, walked upside
    * down. Bridge groups are shared between layers; the start is always on the ground.
@@ -185,6 +207,13 @@ export interface State {
   stones?: number[];
   /** Water cells where a carried stone lodged, and lava cells where one cooled: floor now, ascending. Absent until one does. */
   lodged?: number[];
+  /**
+   * The bomb (the mine, 2026-12-19): where it stands. Absent while a fresh bomb waits for something to leave
+   * its start. What rests on the fuse switches isn't stored: it's read from positions (a press is a fuse taken up).
+   */
+  bomb?: { x: number; y: number };
+  /** Cracked walls a blast has opened, a bit per index in `Level.cracks`. Absent until one opens. */
+  opened?: number;
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

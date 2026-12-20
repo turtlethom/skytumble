@@ -13,6 +13,7 @@ import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
 import { archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUses, levelColors, lightReport, lightText, waterUses } from './checks';
+import { kicks, mineUses, oneBombPar } from './mine';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -63,6 +64,7 @@ for (const arg of process.argv.slice(2)) {
       if (r.nudged) splitUses.add(r.nudged.lost ? 'stone lost' : r.nudged.lodged ? 'stone lodged' : r.pressed.length ? 'stone presses' : 'nudge');
       waterUses(level, st, r).forEach((u) => splitUses.add(u));
       lavaUses(level, st, r).forEach((u) => splitUses.add(u));
+      mineUses(level, st, r).forEach((u) => splitUses.add(u));
       // Water: rides, a ride ending on a switch or a pad, a flight into a current, a rest half on water.
       if (r.motions.some((m) => m.kind === 'ride')) splitUses.add('ride');
       const lastRide = r.motions.map((m) => m.kind).lastIndexOf('ride');
@@ -92,7 +94,7 @@ for (const arg of process.argv.slice(2)) {
       trace[trace.length - 1] += extra;
       st = r.state;
     }
-    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{_z$E]/g, '#'))), switches, on, level.startShape ?? 2));
+    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{_z$ENFZl]/g, '#'))), switches, on, level.startShape ?? 2));
     // Held switches and their bridges as floor: how many moves keeping a hand on a held switch costs.
     const hf = heldFloor(level);
     const heldPlain = hf && solve(hf);
@@ -115,6 +117,10 @@ for (const arg of process.argv.slice(2)) {
     const af = ashFloor(level);
     const unashed = af && solve(af);
     const ashText = af ? `  ash→floor par: ${unashed ? unashed.moves.length : 'unsolvable'}` : '';
+    // The mine: par with no fresh bombs, and the kicks among the moves (the user's worry: kicking tedium).
+    const ob = oneBombPar(level);
+    const kicked = level.bomb ? kicks(level, sol.steps) : 0;
+    const mineText = ob === undefined ? '' : `  one bomb par: ${ob ?? 'unsolvable'}  kicks ${kicked}/${sol.moves.length}`;
     const backstopText = nb === undefined ? '' : `  backstop→off par: ${nb ?? 'unsolvable'}`;
     const pads = [...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...splitUses];
     // Swaps are free; their share of all actions is the swap-tedium measure.
@@ -125,15 +131,18 @@ for (const arg of process.argv.slice(2)) {
     console.log(
       `par ${sol.moves.length}  states ${sol.explored}  dead ends ${dead}/${ex.nodes.size}  ` +
         `uses [${[...u.uses, ...pads].join(', ')}]  pushes ${u.pushes}  presses [${pressed.join(' ')}]  ` +
-        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${ashText}${backstopText}${stoneText_}${archText}${beltText}${swapText}`,
+        `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${ashText}${mineText}${backstopText}${stoneText_}${archText}${beltText}${swapText}`,
     );
     const seen = touched(level, sol.steps);
     console.log(rows.map((r, y) => [...r].map((c, x) => ('.-'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));
     // Special pieces the solution never touches read as clutter (toy-17's stray cube switch). Raised walls
     // are left out: one the solution never bumps can still be doing its job.
-    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*Bg]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
+    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*BgF]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
     const lights = lightReport(level, sol.steps);
     if (lights) console.log(`lights: ${lightText(lights)}`);
+    // A cracked wall no blast opens is only a wall: say so (it may be meant, as a decoy).
+    const unblasted = (level.cracks ?? []).filter((_, i) => !(((st.opened ?? 0) >> i) & 1));
+    if (unblasted.length) console.log(`never blasted (a plain wall on this route): ${unblasted.map((c) => `Z@${c.x},${c.y}`).join(' ')}`);
     if (unused.length) console.log(`UNUSED specials (the solution never touches them; keep only deliberate decoys): ${unused.join(' ')}`);
     if (env('TRACE')) console.log(`  ${trace.join('\n  ')}`);
     if (env('DIAG')) console.log(diagnose(rows, level, ex).join('\n'));

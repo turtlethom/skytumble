@@ -1,0 +1,232 @@
+// The mine's design checks (World 10, phase 1, reworked 2026-12-19 for the fuse, a press since; phase 2 the slinger): what
+// the bomb, the fuses and the slingers do along a solution, whether the endless supply of bombs matters, and
+// lint for a draft.
+import { initialState, play, StepResult } from '../../src/game/rules';
+import { solve } from '../../src/game/solver';
+import { DIR_DELTA, DIRS, Level, Move, State, Tile } from '../../src/game/types';
+import { tileAt } from '../../src/game/rules';
+
+type Played = ReturnType<typeof play>;
+
+/** What a move did with the bomb and the fuses, for analyze's uses. */
+export function mineUses(level: Level, before: State, r: Played): string[] {
+  if (!level.bomb) return [];
+  const uses: string[] = [];
+  // A fuse pressed: by the block (or the idle cube), or by a stone nudged onto it.
+  // (A stone nudged onto a fuse beside the bomb is shattered by its own blast: go by the nudge.)
+  const stoneOn = (c: { x: number; y: number }) => (r.nudged?.to.x === c.x && r.nudged.to.y === c.y) || !!r.state.stones?.includes(c.y * level.width + c.x);
+  for (const c of r.fused ?? []) uses.push(stoneOn(c) ? 'stone fuse' : 'fuse press');
+  if (r.bombNudged) uses.push(r.bombNudged.lost ? 'bomb lost' : 'kick');
+  // Flung: into rubble (a tunnel), into the block (a throw), stopped by something standing, or off the map.
+  if (r.fling) uses.push({ rubble: 'fling tunnel', block: 'fling hit', stop: 'fling stop', lost: 'fling lost' }[r.fling.end]);
+  const rest = r.fling ? (r.fling.end === 'stop' ? r.fling.to : undefined) : r.bombNudged && !r.bombNudged.lost ? r.bombNudged.to : undefined;
+  if (rest && r.pressed.some((c) => c.x === rest.x && c.y === rest.y)) uses.push('bomb press');
+  const b = r.state.bomb;
+  if (b && tileAt(level, b.x, b.y) === Tile.HoldSwitch && !(before.bomb && before.bomb.x === b.x && before.bomb.y === b.y)) uses.push('bomb hold');
+  if (r.blast) {
+    if (r.blast.opened.length) uses.push(r.blast.tunnel ? 'tunnel' : 'blast wall');
+    if (r.blast.shattered.length) uses.push('shatter');
+    if (r.blast.launch) uses.push('blast throw');
+    if (!r.blast.opened.length && !r.blast.shattered.length && !r.blast.launch) uses.push('wasted blast');
+  }
+  if (r.bombDrop && before.bomb === undefined) uses.push('waited bomb');
+  else if (r.bombDrop) uses.push('new bomb');
+  if (r.bombSank) uses.push('bomb sank');
+  return uses;
+}
+
+/** Every mine use along a solution, once each, for `make`'s report (`wasted blast`: a fuse pressed for nothing). */
+export function mineWork(level: Level, steps: Move[]): string[] {
+  if (!level.bomb) return [];
+  const seen = new Set<string>();
+  let st = initialState(level);
+  for (const m of steps) {
+    const r = play(level, st, m);
+    mineUses(level, st, r).forEach((u) => seen.add(u));
+    st = r.state;
+  }
+  return [...seen];
+}
+
+/** The kicks among a solution's moves (each one a move of par). */
+export function kicks(level: Level, steps: Move[]): number {
+  let st = initialState(level);
+  let n = 0;
+  for (const m of steps) {
+    const r = play(level, st, m);
+    if (r.bombNudged) n++;
+    st = r.state;
+  }
+  return n;
+}
+
+/** Par if a lost or blasted bomb never came back: whether the endless supply matters. */
+export function oneBombPar(level: Level): number | null | undefined {
+  if (!level.bomb) return undefined;
+  return solve({ ...level, oneBomb: true })?.moves.length ?? null;
+}
+
+/** Cells the bomb can be kicked onto, as lint reads the board: switched walls and bridges count as open. */
+function kickable(level: Level, open = false): (x: number, y: number) => boolean {
+  const switched = new Set<number>();
+  level.tiles.forEach((t, i) => {
+    if (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.HoldSwitch || t === Tile.ExtraHeavy) switched.add(level.groups[i]);
+  });
+  const stones = new Set((level.stones ?? []).map((c) => c.y * level.width + c.x));
+  return (x, y) => {
+    if (x < 0 || y < 0 || x >= level.width || y >= level.height) return false;
+    const i = y * level.width + x;
+    if (stones.has(i)) return false;
+    const t = level.tiles[i];
+    if (t === Tile.WallUp) return switched.has(level.groups[i]);
+    if (t === Tile.Cracked) return open;
+    if (t === Tile.Bridge || t === Tile.BridgeReversed) {
+      if (switched.has(level.groups[i])) return true;
+      const on = !!((level.bridgesOn >> level.groups[i]) & 1);
+      return t === Tile.Bridge ? on : !on;
+    }
+    return [Tile.Floor, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.WallDown].includes(t);
+  };
+}
+
+/**
+ * Lint for the bomb (the fuse): where kicks can take it from its start (a kick needs a tile behind the
+ * bomb for the block to stand on), each cracked wall and stone it can be kicked beside and in how many kicks,
+ * walls reached only through another, a bomb no kick moves, fuses no one can stand on, and more kicked
+ * things than the user's limit (two: a bomb and a stone, or two bombs).
+ */
+export function mineLint(level: Level): string[] {
+  if (!level.bomb) return [];
+  const out: string[] = [];
+  const w = level.width;
+  const start = level.bomb;
+  const stand = (open: boolean) => {
+    const can = kickable(level, open);
+    return (x: number, y: number) => can(x, y) || tileAt(level, x, y) === Tile.Fuse || tileAt(level, x, y) === Tile.Goal || (level.start.x === x && level.start.y === y);
+  };
+  const distances = (open: boolean) => {
+    const onto = kickable(level, open);
+    const from = stand(open);
+    const dist = new Map<number, number>([[start.y * w + start.x, 0]]);
+    const queue = [start.y * w + start.x];
+    while (queue.length) {
+      const i = queue.shift()!;
+      const [cx, cy] = [i % w, Math.floor(i / w)];
+      for (const d of DIRS) {
+        const { dx, dy } = DIR_DELTA[d];
+        // The block stands on the far side and kicks: two cells behind are its tip-over room.
+        if (!from(cx - dx, cy - dy) || !onto(cx + dx, cy + dy)) continue;
+        const j = (cy + dy) * w + cx + dx;
+        if (!dist.has(j)) {
+          dist.set(j, dist.get(i)! + 1);
+          queue.push(j);
+        }
+      }
+    }
+    return dist;
+  };
+  const dist = distances(false);
+  const openDist = distances(true);
+  const slingBeside = DIRS.some((k) => tileAt(level, start.x + DIR_DELTA[k].dx, start.y + DIR_DELTA[k].dy) === Tile.Slinger && stand(false)(start.x - DIR_DELTA[k].dx, start.y - DIR_DELTA[k].dy));
+  if (dist.size === 1 && !slingBeside) out.push(`WARN: no kick moves the bomb at ${start.x},${start.y} from its start: only a fuse beside it can use it`);
+  const targets = [...(level.cracks ?? []).map((c) => ({ ...c, what: 'Z' })), ...(level.stones ?? []).map((c) => ({ ...c, what: 'B' }))];
+  const beside = (t: { x: number; y: number }, d: Map<number, number>) => Math.min(...DIRS.map((k) => d.get((t.y + DIR_DELTA[k].dy) * w + t.x + DIR_DELTA[k].dx) ?? Infinity));
+  const slung = new Map<string, string>();
+  level.tiles.forEach((t, i) => {
+    if (t !== Tile.Slinger) return;
+    const s = { x: i % w, y: Math.floor(i / w), dir: DIRS[level.groups[i]] };
+    const end = flightEnd(level, s);
+    for (const c of end.opens) slung.set(c, `l@${s.x},${s.y}'s tunnel`);
+    // Parked by the slinger: a fuse's blast there reaches its four sides.
+    if (end.stop) for (const k of DIRS) slung.set(`${end.stop.x + DIR_DELTA[k].dx},${end.stop.y + DIR_DELTA[k].dy}`, `the reach where l@${s.x},${s.y} parks it`);
+  });
+  for (const t of targets) {
+    if (t.what === 'Z' && slung.has(`${t.x},${t.y}`)) {
+      out.push(`Z@${t.x},${t.y}: in ${slung.get(`${t.x},${t.y}`)}`);
+      continue;
+    }
+    const near = beside(t, dist);
+    if (near < Infinity) {
+      out.push(`${t.what}@${t.x},${t.y}: ${near === 0 ? 'beside the bomb\'s start' : `${near} kick${near === 1 ? '' : 's'} from the bomb's start to beside it`}`);
+      continue;
+    }
+    const opened = beside(t, openDist);
+    if (opened < Infinity) out.push(`${t.what}@${t.x},${t.y}: reached only once a cracked wall in the way is open, ${opened} kicks from the bomb's start then`);
+    else out.push(`${t.what === 'Z' ? 'WARN' : 'note'}: ${t.what}@${t.x},${t.y}: no kick puts the bomb beside it`);
+  }
+  const fuses = level.tiles.flatMap((t, i) => (t === Tile.Fuse ? [{ x: i % w, y: Math.floor(i / w) }] : []));
+  for (const f of fuses) {
+    const gap = Math.abs(f.x - start.x) + Math.abs(f.y - start.y);
+    out.push(`F@${f.x},${f.y}: ${gap} tile${gap === 1 ? '' : 's'} from the bomb's start${gap <= 2 ? ' (the block pressing it can rest in the reach: a throw)' : ''}`);
+  }
+  // Slingers: whether a kick can load one, and where its flight ends as the board starts.
+  const slingers = level.tiles.flatMap((t, i) => (t === Tile.Slinger ? [{ x: i % w, y: Math.floor(i / w), dir: DIRS[level.groups[i]] }] : []));
+  const from = stand(false);
+  for (const s of slingers) {
+    const loads = DIRS.filter((k) => {
+      const { dx, dy } = DIR_DELTA[k];
+      // The bomb on the far side of the slinger's neighbor from it, the block one further: kicked toward it.
+      return dist.has((s.y - dy) * w + s.x - dx) && from(s.x - 2 * dx, s.y - 2 * dy);
+    });
+    const line = flightEnd(level, s).text;
+    const side = (k: (typeof DIRS)[number]) => ({ up: 'south', down: 'north', left: 'east', right: 'west' })[k];
+    const load = loads.length ? `loaded from the ${loads.map(side).join(', ')}` : 'WARN: no kick loads it';
+    // Kicked in against its way, it flies straight back at the block that kicked it: a throw.
+    const back = { up: 'down', down: 'up', left: 'right', right: 'left' }[s.dir];
+    const recoil = loads.includes(back as (typeof DIRS)[number]) ? `; kicked in from the ${side(back as (typeof DIRS)[number])}, it flies back at the block: a recoil throw ${s.dir}` : '';
+    out.push(`l@${s.x},${s.y} flings ${s.dir}: ${load}; ${line}${recoil}`);
+  }
+  const kicked = 1 + (level.stones?.length ?? 0);
+  if (kicked > 2) out.push(`WARN: ${kicked} kicked things (the bomb and ${kicked - 1} stones): the user's limit is two`);
+  return out;
+}
+
+/**
+ * Where a slinger's flight ends on the starting board (walls as they start, no block in the way): rubble it
+ * tunnels (and the 3×1 it opens), the tile it stops on before something standing, or off the map.
+ */
+function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[number] }): { text: string; opens: string[]; stop?: { x: number; y: number } } {
+  const said = (text: string, opens: string[] = [], stop?: { x: number; y: number }) => ({ text, opens, ...(stop ? { stop } : {}) });
+  const { dx, dy } = DIR_DELTA[s.dir];
+  const w = level.width;
+  const stones = new Set((level.stones ?? []).map((c) => c.y * w + c.x));
+  const up = (t: Tile) => t === Tile.WallUp || t === Tile.Slinger || t === Tile.Spring || t === Tile.Vent;
+  let [x, y] = [s.x, s.y];
+  for (;;) {
+    const [nx, ny] = [x + dx, y + dy];
+    if (nx < 0 || ny < 0 || nx >= level.width || ny >= level.height) return said(`flies off the map past ${x},${y} (lost)`);
+    const t = level.tiles[ny * w + nx];
+    if (t === Tile.Cracked) {
+      const hit: string[] = [];
+      for (const side of [-1, 0, 1]) {
+        const [cx, cy] = [nx + dy * side, ny + dx * side];
+        if (tileAt(level, cx, cy) === Tile.Cracked) hit.push(`${cx},${cy}`);
+      }
+      return said(`tunnels the rubble at ${nx},${ny} (opens ${hit.join(' ')})`, hit);
+    }
+    if (up(t)) break;
+    [x, y] = [nx, ny];
+  }
+  if (x === s.x && y === s.y) return said('WARN: something stands right in front of it (every kick into it bumps)');
+  const t = tileAt(level, x, y);
+  if (stones.has(y * w + x)) return said(`WARN: stops over the stone at ${x},${y} (lost)`);
+  if (t === Tile.Empty) return said(`stops at ${x},${y} over nothing (lost)`);
+  if (t === Tile.Bridge || t === Tile.BridgeReversed) return said(`stops at ${x},${y} on a bridge (lost while it is in)`, [], { x, y });
+  if (t === Tile.Goal || t === Tile.Fuse) return said(`WARN: stops on the ${t === Tile.Goal ? 'goal' : 'fuse'} at ${x},${y}`, [], { x, y });
+  return said(`stops at ${x},${y}, against what stands past it: parked for a fuse`, [], { x, y });
+}
+
+/** A move's bomb events (the mine): `KICK(1,0→2,0)`, `FUSE(3,0)`, `BLAST(2,2 opened 3,2 shattered 2,1 threw right)`, `NEW BOMB(0,2)`. */
+export function bombText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling'>>): string {
+  const at = (c: { x: number; y: number }) => `${c.x},${c.y}`;
+  const way = (m: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }) => `${at(m.from)}→${m.lost ? 'LOST' : at(m.to)}`;
+  const b = r.blast;
+  return [
+    r.bombNudged ? `KICK(${way(r.bombNudged)})` : '',
+    r.fling ? `FLING(${at(r.fling.from)}→${at(r.fling.to)} ${r.fling.end})` : '',
+    r.bombSank ? `BOMB SANK(${at(r.bombSank)})` : '',
+    r.fused ? `FUSE(${r.fused.map(at).join(' ')})` : '',
+    b ? `BLAST(${at(b)}${b.tunnel ? ' 3×1' : ''}${b.opened.length ? ` opened ${b.opened.map(at).join(' ')}` : ''}${b.shattered.length ? ` shattered ${b.shattered.map(at).join(' ')}` : ''}${b.launch ? ` threw ${b.launch}` : ''}${b.opened.length || b.shattered.length || b.launch ? '' : ' wasted'})` : '',
+    r.bombDrop ? `NEW BOMB(${at(r.bombDrop)})` : '',
+  ].filter(Boolean).join(' ');
+}

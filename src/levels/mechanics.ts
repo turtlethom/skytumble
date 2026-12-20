@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger';
 
 export interface Mechanic {
   id: MechanicId;
@@ -376,6 +376,26 @@ export const MECHANICS: Mechanic[] = [
     level: parseLevel(['S##g#zzz#G']),
     moves: moves('RRRRRR'),
   },
+  {
+    id: 'bomb',
+    name: 'The bomb',
+    text: 'The powder crate is a bomb, and the four tiles beside it glow: that is how far its blast reaches. A standing block beside it kicks it a tile, as it would nudge a stone. Press a fuse switch, with any part of the block or with a stone nudged onto it, and the bomb goes off at once: a cracked wall beside it falls for good, a stone shatters, and a block in the glow is thrown away from it, as far as a launch pad flies, so a fuse right beside the bomb is a launch. Staying on a fuse does nothing more: come back onto it to set off the next one. A fresh bomb drops in where the first one started, as one does if a bomb is lost over an edge.',
+    basic: false,
+    // Lying across the fuse presses it, and the bomb blasts the cracked wall above it open; the block rolls
+    // through to the goal.
+    level: parseLevel(['SF##Z#G', '....N..']),
+    moves: moves('RRRR'),
+  },
+  {
+    id: 'slinger',
+    name: 'The slinger',
+    text: 'A slinger is a catapult arm, and its flight line is always drawn on the board. Kick the bomb into it, from any side, and it flings the bomb the way its line runs: over gaps, lowered walls and stones. If the bomb hits cracked rubble it blasts a tunnel there, three tiles wide across its flight, breaking only rubble. If it hits your block it blasts beside it and throws the block on along its line. Anything else standing stops it dead on the tile before, a plain bomb again, and off the edge of the board it is lost. The block and stones bump the slinger. Each time, a fresh bomb drops in at the start.',
+    basic: false,
+    // Down beside the bomb, kick it east into the slinger: it flings it north into the rubble across the way,
+    // and the 3×1 opens all three; back up and along to the goal.
+    level: parseLevel(['...SZZZ##G', '...#......', '...#......', '...#Nl....'], [], 0, 2, [], [], parseFlows('^')),
+    moves: moves('DDRUURRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -436,6 +456,9 @@ export function mechanicsIn(level: Level): MechanicId[] {
   const pressed = tiles.some((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy) && sources.has(groups[i]));
   if (pressed && level.stones?.length) found.add('lavaLaunch');
   if (tiles.includes(Tile.Ash)) found.add('ash');
+  // The mine.
+  if (level.bomb) found.add('bomb');
+  if (tiles.includes(Tile.Slinger)) found.add('slinger');
   return [...found];
 }
 
