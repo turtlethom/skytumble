@@ -177,9 +177,10 @@ body[data-theme='crater'] .toast {
 
 /* World 10, Copper Seam (tile sheet stage, 2026-12-20): inside a mine. Daylight down the shaft high up, falling
    through warm lantern haze into the dark of the workings, so the slate board reads against it and every gap is a
-   drop into the dark. Dark timber panels with a copper accent. */
+   drop into the dark. Dark timber panels with a copper accent. Its crest is a pick and hammer crossed (2026-12-20). */
 body[data-theme='mine'],
 .theme-of[data-theme='mine'] {
+  --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' d='M4.5 19.5 16.4 7.6M19.5 19.5 8 8'/%3E%3Cpath d='M11.3 4.3Q21.5 2.5 19.7 12.7Q17.3 6.7 11.3 4.3z'/%3E%3Crect x='3.7' y='5' width='7' height='4.4' rx='0.6' transform='rotate(-45 7.2 7.2)'/%3E%3C/svg%3E");
   --ink: #f1e9df;
   --ink-soft: #c5b6a4;
   --accent: #c98a4b;
