@@ -1263,6 +1263,61 @@ body[data-theme='crater'] .dialog h2::after {
   opacity: 0.9;
 }
 
+/* Copperhill Mines (2026-12-20, "commit it, then build the panels' ornaments"): the arrival falls from the daylight
+   at the top of the shaft into the dark of the workings, a copper vein glinting under the name, lantern glows and
+   dust drifting down past it, bats crossing; a lantern, nuggets and an ore cart at the panel corners, the vein under
+   each title. */
+.arrival[data-theme='mine'] {
+  color: #f6e8d4;
+  text-shadow: 0 2px 0 #2a1a0e, 0 6px 22px rgba(232, 144, 62, 0.45);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath fill='none' stroke='%23e09050' stroke-opacity='0.3' stroke-width='7' stroke-linecap='round' stroke-linejoin='round' vector-effect='non-scaling-stroke' d='M6 13 38 11 60 14 90 10 118 13 150 9 176 12 194 11'/%3E%3Cpath fill='none' stroke='%23c8773a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' vector-effect='non-scaling-stroke' d='M6 13 38 11 60 14 90 10 118 13 150 9 176 12 194 11M90 10 102 4M150 9 160 17'/%3E%3Cpath fill='none' stroke='%23ffd9a0' stroke-width='1.2' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M40 11.2 58 13.6M120 12.6 146 9.4'/%3E%3Cpath fill='none' stroke='%23f2d27a' stroke-width='2.4' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M74 12h.1M134 11h.1M184 11.6h.1'/%3E%3C/svg%3E") center 57% / min(56vw, 600px) clamp(18px, 2.8vw, 30px) no-repeat,
+    radial-gradient(ellipse 38% 30% at 50% 0%, rgba(240, 230, 204, 0.55), rgba(240, 230, 204, 0) 100%),
+    linear-gradient(180deg, #8f7a5c 0%, #5e4a35 12%, #3a2c20 30%, #241b14 50%, #17110d 72%, #0c0906 100%);
+}
+.arrival[data-theme='mine']::before {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3CradialGradient id='h'%3E%3Cstop offset='0' stop-color='%23ffc66a' stop-opacity='0.6'/%3E%3Cstop offset='0.45' stop-color='%23ffa040' stop-opacity='0.22'/%3E%3Cstop offset='1' stop-color='%23ff9030' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='12' cy='13' r='11.5' fill='url(%23h)'/%3E%3Cpath d='M9 5.6a3 3 0 0 1 6 0' fill='none' stroke='%232a1d14' stroke-width='1.4'/%3E%3Cpath d='M7.4 6.2h9.2l-1.1 2.2H8.5z' fill='%233a2a1c'/%3E%3Crect x='8.6' y='8.3' width='6.8' height='9.6' rx='1' fill='%23ffd98a'/%3E%3Cpath d='M12 8.3v9.6M8.6 13.1h6.8' stroke='%233a2a1c' stroke-width='0.9'/%3E%3Cpath d='M7.4 17.8h9.2v2.2H7.4z' fill='%233a2a1c'/%3E%3C/svg%3E") 12% 58% / 9vmin 9vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3CradialGradient id='h'%3E%3Cstop offset='0' stop-color='%23ffc66a' stop-opacity='0.6'/%3E%3Cstop offset='0.45' stop-color='%23ffa040' stop-opacity='0.22'/%3E%3Cstop offset='1' stop-color='%23ff9030' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='12' cy='13' r='11.5' fill='url(%23h)'/%3E%3Cpath d='M9 5.6a3 3 0 0 1 6 0' fill='none' stroke='%232a1d14' stroke-width='1.4'/%3E%3Cpath d='M7.4 6.2h9.2l-1.1 2.2H8.5z' fill='%233a2a1c'/%3E%3Crect x='8.6' y='8.3' width='6.8' height='9.6' rx='1' fill='%23ffd98a'/%3E%3Cpath d='M12 8.3v9.6M8.6 13.1h6.8' stroke='%233a2a1c' stroke-width='0.9'/%3E%3Cpath d='M7.4 17.8h9.2v2.2H7.4z' fill='%233a2a1c'/%3E%3C/svg%3E") 88% 66% / 7vmin 7vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23f4e6c8' fill-opacity='0.35'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23f8eed8' fill-opacity='0.85'/%3E%3C/svg%3E") 40% 14% / 1.6vmin 1.6vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23f4e6c8' fill-opacity='0.35'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23f8eed8' fill-opacity='0.85'/%3E%3C/svg%3E") 58% 22% / 1.2vmin 1.2vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23f4e6c8' fill-opacity='0.35'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23f8eed8' fill-opacity='0.85'/%3E%3C/svg%3E") 47% 34% / 1.4vmin 1.4vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23f4e6c8' fill-opacity='0.35'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23f8eed8' fill-opacity='0.85'/%3E%3C/svg%3E") 63% 8% / 1vmin 1vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23f4e6c8' fill-opacity='0.35'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23f8eed8' fill-opacity='0.85'/%3E%3C/svg%3E") 35% 40% / 1vmin 1vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23f4e6c8' fill-opacity='0.35'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='%23f8eed8' fill-opacity='0.85'/%3E%3C/svg%3E") 54% 76% / 1.3vmin 1.3vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 8.6c1-2.6 3-3.2 4.7-1.7 1.2-2.2 3.9-2.2 5.1 0 1.7-1.1 3.5-.4 4.3 1.7z' fill='%237a746e'/%3E%3Cpath d='M11.2 7.2l1.6-1' stroke='%23e09050' stroke-width='1' stroke-linecap='round'/%3E%3Cpath d='M2.6 8.2h18.8v1.7H2.6z' fill='%23c8773a'/%3E%3Cpath d='M3.2 9.9h17.6l-2.1 7.6H5.3z' fill='%234e3b29'/%3E%3Cpath d='M7 9.9v7.6M12 9.9v7.6M17 9.9v7.6' stroke='%232a1d14' stroke-width='0.8'/%3E%3Ccircle cx='7.8' cy='18.6' r='2.2' fill='%231e1610'/%3E%3Ccircle cx='16.2' cy='18.6' r='2.2' fill='%231e1610'/%3E%3Cpath d='M1 21.2h22' stroke='%238a8078' stroke-width='1.1'/%3E%3C/svg%3E") 20% 86% / 9vmin 9vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(30 12 12)'%3E%3Cpath d='M4.6 14.8c-.5-4 3-8 7.6-8 4 0 7.2 3 6.7 6.7-.4 3.4-3.7 5.4-7.5 5.2-3.6-.1-6.4-1.2-6.8-3.9z' fill='%23b86a32'/%3E%3Cpath d='M7.8 11c1.4-1.9 3.7-2.5 5.8-2.1' fill='none' stroke='%23f4b884' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='15' cy='14.2' r='1' fill='%238a4a22'/%3E%3Ccircle cx='9.4' cy='15.2' r='.7' fill='%238a4a22'/%3E%3C/g%3E%3C/svg%3E") 76% 88% / 3.6vmin 3.6vmin no-repeat;
+}
+.arrival.drift[data-theme='mine']::before {
+  animation: arrival-fall-slow 3s ease-out both;
+}
+.arrival[data-theme='mine']::after {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -12 48 24'%3E%3Cpath fill='%231a120c' d='M0 -3C-4 -7 -10 -9 -22 -6C-18 -3 -18 0 -20 3C-15 1 -12 2 -10 5C-7 2 -4 2 -2 5H2C4 2 7 2 10 5C12 2 15 1 20 3C18 0 18 -3 22 -6C10 -9 4 -7 0 -3Z'/%3E%3Cellipse rx='3' ry='5' fill='%231a120c'/%3E%3Cpath fill='%231a120c' d='M-3 -4l-1 -4 3 2zM3 -4l1 -4 -3 2z'/%3E%3C/svg%3E") 22% 20% / 9vmin 4.5vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -12 48 24'%3E%3Cpath fill='%231a120c' d='M0 -3C-4 -7 -10 -9 -22 -6C-18 -3 -18 0 -20 3C-15 1 -12 2 -10 5C-7 2 -4 2 -2 5H2C4 2 7 2 10 5C12 2 15 1 20 3C18 0 18 -3 22 -6C10 -9 4 -7 0 -3Z'/%3E%3Cellipse rx='3' ry='5' fill='%231a120c'/%3E%3Cpath fill='%231a120c' d='M-3 -4l-1 -4 3 2zM3 -4l1 -4 -3 2z'/%3E%3C/svg%3E") 70% 14% / 6vmin 3vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -12 48 24'%3E%3Cpath fill='%23140e09' d='M0 -3C-4 -7 -10 -9 -22 -6C-18 -3 -18 0 -20 3C-15 1 -12 2 -10 5C-7 2 -4 2 -2 5H2C4 2 7 2 10 5C12 2 15 1 20 3C18 0 18 -3 22 -6C10 -9 4 -7 0 -3Z'/%3E%3Cellipse rx='3' ry='5' fill='%23140e09'/%3E%3Cpath fill='%23140e09' d='M-3 -4l-1 -4 3 2zM3 -4l1 -4 -3 2z'/%3E%3C/svg%3E") 82% 34% / 7vmin 3.5vmin no-repeat;
+}
+.arrival.drift[data-theme='mine']::after {
+  animation: arrival-wind 2.8s ease-out both;
+}
+body[data-theme='mine'] .dialog {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3CradialGradient id='h'%3E%3Cstop offset='0' stop-color='%23ffc66a' stop-opacity='0.6'/%3E%3Cstop offset='0.45' stop-color='%23ffa040' stop-opacity='0.22'/%3E%3Cstop offset='1' stop-color='%23ff9030' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='12' cy='13' r='11.5' fill='url(%23h)'/%3E%3Cpath d='M9 5.6a3 3 0 0 1 6 0' fill='none' stroke='%232a1d14' stroke-width='1.4'/%3E%3Cpath d='M7.4 6.2h9.2l-1.1 2.2H8.5z' fill='%233a2a1c'/%3E%3Crect x='8.6' y='8.3' width='6.8' height='9.6' rx='1' fill='%23ffd98a'/%3E%3Cpath d='M12 8.3v9.6M8.6 13.1h6.8' stroke='%233a2a1c' stroke-width='0.9'/%3E%3Cpath d='M7.4 17.8h9.2v2.2H7.4z' fill='%233a2a1c'/%3E%3C/svg%3E") left 8px top 6px / 22px 22px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(-14 12 12)'%3E%3Cpath d='M4.6 14.8c-.5-4 3-8 7.6-8 4 0 7.2 3 6.7 6.7-.4 3.4-3.7 5.4-7.5 5.2-3.6-.1-6.4-1.2-6.8-3.9z' fill='%23c8773a'/%3E%3Cpath d='M7.8 11c1.4-1.9 3.7-2.5 5.8-2.1' fill='none' stroke='%23f4b884' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='15' cy='14.2' r='1' fill='%238a4a22'/%3E%3Ccircle cx='9.4' cy='15.2' r='.7' fill='%238a4a22'/%3E%3C/g%3E%3C/svg%3E") left 31px top 14px / 12px 12px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 8.6c1-2.6 3-3.2 4.7-1.7 1.2-2.2 3.9-2.2 5.1 0 1.7-1.1 3.5-.4 4.3 1.7z' fill='%237a746e'/%3E%3Cpath d='M11.2 7.2l1.6-1' stroke='%23e09050' stroke-width='1' stroke-linecap='round'/%3E%3Cpath d='M2.6 8.2h18.8v1.7H2.6z' fill='%23c8773a'/%3E%3Cpath d='M3.2 9.9h17.6l-2.1 7.6H5.3z' fill='%234e3b29'/%3E%3Cpath d='M7 9.9v7.6M12 9.9v7.6M17 9.9v7.6' stroke='%232a1d14' stroke-width='0.8'/%3E%3Ccircle cx='7.8' cy='18.6' r='2.2' fill='%231e1610'/%3E%3Ccircle cx='16.2' cy='18.6' r='2.2' fill='%231e1610'/%3E%3Cpath d='M1 21.2h22' stroke='%238a8078' stroke-width='1.1'/%3E%3C/svg%3E") right 9px bottom 7px / 24px 24px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(20 12 12)'%3E%3Cpath d='M4.6 14.8c-.5-4 3-8 7.6-8 4 0 7.2 3 6.7 6.7-.4 3.4-3.7 5.4-7.5 5.2-3.6-.1-6.4-1.2-6.8-3.9z' fill='%23c8773a'/%3E%3Cpath d='M7.8 11c1.4-1.9 3.7-2.5 5.8-2.1' fill='none' stroke='%23f4b884' stroke-width='1.3' stroke-linecap='round'/%3E%3Ccircle cx='15' cy='14.2' r='1' fill='%238a4a22'/%3E%3Ccircle cx='9.4' cy='15.2' r='.7' fill='%238a4a22'/%3E%3C/g%3E%3C/svg%3E") right 35px bottom 8px / 13px 13px no-repeat,
+    var(--panel);
+}
+body[data-theme='mine'] .dialog h2::after {
+  content: '';
+  display: block;
+  width: min(70%, 220px);
+  height: 10px;
+  margin: 2px auto 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath fill='none' stroke='%23e09050' stroke-opacity='0.3' stroke-width='7' stroke-linecap='round' stroke-linejoin='round' vector-effect='non-scaling-stroke' d='M6 13 38 11 60 14 90 10 118 13 150 9 176 12 194 11'/%3E%3Cpath fill='none' stroke='%23c8773a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' vector-effect='non-scaling-stroke' d='M6 13 38 11 60 14 90 10 118 13 150 9 176 12 194 11M90 10 102 4M150 9 160 17'/%3E%3Cpath fill='none' stroke='%23ffd9a0' stroke-width='1.2' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M40 11.2 58 13.6M120 12.6 146 9.4'/%3E%3Cpath fill='none' stroke='%23f2d27a' stroke-width='2.4' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M74 12h.1M134 11h.1M184 11.6h.1'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  opacity: 0.9;
+}
+
 /* The Hollow Deep's island: dark stone with a teal rim, the rock beneath split by a glowing crack with a
    tiny bridge across it. */
 .sm-island.hollow,
