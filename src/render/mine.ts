@@ -441,12 +441,13 @@ export function makeCrackedWall(jitter: number, mark?: BuriedMark): THREE.Group 
     }
     y += h;
   });
-  // The dark core between the stones, its top under the top course's: over a buried switch, its color, glowing.
+  // The dark core between the stones, its top under the top course's. Over a buried switch it takes only a hint
+  // of the switch's color, unlit (the user, 2026-12-20: the all-glowing core made the wall "so orange"; it should
+  // look like the wall, with the crack and the inlay saying something is underneath).
   const glows = mark && mark.kind !== 'fuse';
   const glow: THREE.BufferGeometry[] = [];
   const core = new THREE.BoxGeometry(W - 0.06, WALL_H - 0.06, W - 0.06).translate(0, (WALL_H - 0.06) / 2, 0);
-  if (glows) glow.push(core);
-  else parts.push(paint(core, MORTAR, 0, 0));
+  parts.push(paint(core, glows ? new THREE.Color(MORTAR).lerp(new THREE.Color(mark.color), 0.22).getHex() : MORTAR, 0, 0));
   // A jagged crack down the faces, zigzagging through the stones: thin dark slivers just proud of them.
   for (const face of [0, 1, 2, 3]) {
     let cx = (rand() - 0.5) * 0.4;
@@ -524,7 +525,7 @@ function buriedFace(mark: BuriedMark, glow: THREE.BufferGeometry[]): THREE.Objec
     return g;
   }
   const color = new THREE.Color(mark.color);
-  const lit = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9, roughness: 0.5 });
+  const lit = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.5 });
   // The inlay on top: the switch's own shape, in its color, set in a dark bed.
   const inlay: THREE.BufferGeometry[] = [];
   const top = WALL_H + 0.025;
