@@ -216,6 +216,8 @@ class Game {
   private scene = 0;
   /** The block's animation in progress, which must finish before the world is rebuilt. */
   private animating: Promise<unknown> = Promise.resolve();
+  /** A crate rising out of its hatch: a level's next move never waits for it, a How To Play scene does. */
+  private rising: Promise<void> = Promise.resolve();
   /** A theme forced from the URL, to preview it on any level. */
   private themeOverride: Theme | null = null;
   /**
@@ -494,6 +496,7 @@ class Game {
         await this.animating;
         // A scene has nobody in a hurry: a stone's whole ride is part of what it shows.
         if (result.nudged) await this.world.stoneArrival();
+        if (result.bombDrop) await this.rising;
         if (scene !== this.scene) return;
         // A scene can show a burn: the block goes up in flames, then the move is taken back, as in play.
         if (result.burned) {
@@ -718,11 +721,11 @@ class Game {
     await this.showStep(from, result, dir, scene, wait);
     if (scene !== this.scene) return;
     this.shown = result.state;
-    // The mine: a bomb a press dropped falls, and a fresh one drops in at the start; neither holds up the next
-    // move. The reach and the fuse's icon follow the board.
+    // The mine: a bomb a press dropped falls, and a fresh one a dispense button raised comes up out of the
+    // hatch; neither holds up the next move. The reach and the fuse's icon follow the board.
     if (result.bombSank) void this.world.bombSink();
-    if (result.bombDrop) void this.world.bombDrop(result.bombDrop);
-    if (this.level?.bomb && result.outcome !== 'bump') this.world.bombReach(result.state);
+    if (result.bombDrop) this.rising = this.world.bombDrop(result.bombDrop, !!(result.blast || result.mines || result.fused));
+    if ((this.level?.bomb || this.level?.mines) && result.outcome !== 'bump') this.world.bombReach(result.state);
   }
 
   private async showStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait: boolean): Promise<void> {
@@ -746,6 +749,9 @@ class Game {
         else void flown;
       } else await this.world.bombKick(result.bombNudged);
       if (scene !== this.scene) return;
+      // Kicked onto a mine, or flung into a blast that reached one: the chain goes off before any throw.
+      if (result.mines) await this.world.mineBlasts(result.mines);
+      if (scene !== this.scene) return;
       for (const motion of result.motions) {
         if (scene !== this.scene) return;
         await this.world.move(motion);
@@ -768,6 +774,9 @@ class Game {
       // Standing on lava to nudge costs a move of ash, as any move ending there does.
       if (result.spent) this.world.spendAsh(result.state, result.spent);
       const effects = async () => {
+        if (scene !== this.scene) return;
+        // A stone nudged onto a mine sets it off where it stops.
+        if (result.mines && !result.blast) await this.world.mineBlasts(result.mines);
         if (scene !== this.scene) return;
         this.world.pressSwitches(result.pressed.filter((c) => !poured(c)));
         if (result.sank) this.world.sinkStones(result.sank);
@@ -801,6 +810,7 @@ class Game {
       // A stone nudged off a fuse sets the bomb off: the blast, and a throw if the block stood in its reach.
       if (result.blast) {
         await this.showBlast(result);
+        if (result.mines) await this.world.mineBlasts(result.mines);
         for (const motion of result.motions) {
           if (scene !== this.scene) return;
           await this.world.move(motion);
@@ -840,6 +850,8 @@ class Game {
       if (i > 0 && !(motion.kind === 'ride' && result.motions[i - 1].kind === 'ride')) await new Promise((r) => window.setTimeout(r, CHAIN_BEAT_MS));
       // The mine: a fuse pressed, the bomb goes off as the throw starts (the user: "at the same time").
       if (result.blast && i === result.blast.after) await this.showBlast(result);
+      // The minefield: mines going off, the chain played before the throw it ends in.
+      if (result.mines && i === result.mines[0].after) await this.world.mineBlasts(result.mines);
       // A flight's tip turns the colors like a roll; a standing fling stopped short lands upright, unturned.
       if (motion.kind === 'fly' && !(motion.from.o === 'S' && motion.to.o === 'S')) {
         carried = rollPaint(motion.from, carried, motion.dir);
@@ -853,6 +865,7 @@ class Game {
     }
     if (scene !== this.scene) return;
     if (result.blast && result.blast.after >= result.motions.length) await this.showBlast(result);
+    if (result.mines && result.mines[0].after >= result.motions.length) await this.world.mineBlasts(result.mines);
     if (result.locked) this.world.fizzle(result.state.block);
     // A press where a split cube's ride ends shows when the cube gets there.
     const rideEnd = result.splitRide?.[result.splitRide.length - 1]?.to;

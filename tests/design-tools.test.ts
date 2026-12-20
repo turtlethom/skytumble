@@ -470,8 +470,25 @@ describe('lava in the tools', () => {
     expect(mineLint(build(['SNlH#G'], [], [], 2, undefined, [], [], parseFlows('>'))).join('\n')).toMatch(/WARN: something stands right in front of it/);
     const tunnel = findLevel('minelab-06')!.level;
     const r = play(tunnel, initialState(tunnel), 'right');
-    expect(mineUses(tunnel, initialState(tunnel), r)).toEqual(expect.arrayContaining(['kick', 'fling tunnel', 'tunnel', 'new bomb']));
+    expect(mineUses(tunnel, initialState(tunnel), r)).toEqual(expect.arrayContaining(['kick', 'fling tunnel', 'tunnel']));
     expect(bombText(r)).toMatch(/^KICK\(3,3→4,3\) FLING\(4,3→4,1 rubble\) BLAST\(4,1 3×1 opened /);
+  });
+
+  it('read the minefield: what each mine blows out, opens, shatters and sets off, and its blasts in uses and traces', () => {
+    const sapper = findLevel('minelab-10')!.level;
+    const text = mineLint(sapper).join('\n');
+    expect(text).toContain('(@2,1: blows out 3 tiles, opens Z 3,1');
+    expect(text).toContain('(@4,1: blows out 3 tiles, opens Z 3,1, shatters B 4,2');
+    const line = mineLint(findLevel('minelab-11')!.level).join('\n');
+    expect(line).toMatch(/\(@2,1: .*chains to the mine at 3,1, sets off a crate in the dispenser/);
+    // A stone nudged onto a mine beside a cracked wall: named in uses, and the trace prints the mine.
+    const stone = toLevel({ rows: ['.SB(', '.##Z', '.###', '...G'], switches: [], on: [], shape: 2 });
+    const r = play(stone, initialState(stone), 'right');
+    expect(mineUses(stone, initialState(stone), r)).toEqual(expect.arrayContaining(['mine stone', 'mine wall']));
+    expect(bombText(r)).toContain('MINE(3,0 holes 2 opened 3,1)');
+    // Fuse Line's chain ends in a throw.
+    const fuse = findLevel('minelab-11')!.level;
+    expect(mineWork(fuse, solve(fuse)!.steps)).toEqual(expect.arrayContaining(['mine chain', 'mine throw', 'fuse press']));
   });
 
   it('read the powder crate: kicks to each wall, fuses near it, the uses along a route, and its trace', () => {
@@ -482,7 +499,7 @@ describe('lava in the tools', () => {
     expect(lintText).toMatch(/F@5,3: 2 tiles .* a throw/);
     const sol = solve(kick)!;
     expect(kicks(kick, sol.steps)).toBe(1);
-    expect(mineWork(kick, sol.steps)).toEqual(expect.arrayContaining(['kick', 'fuse press', 'blast wall', 'new bomb']));
+    expect(mineWork(kick, sol.steps)).toEqual(expect.arrayContaining(['kick', 'fuse press', 'blast wall']));
     expect(oneBombPar(kick)).toBe(sol.moves.length);
     // Walls behind walls, a stone to shatter, and a crate no kick moves.
     const behind = mineLint(toLevel({ rows: ['S#F#ZZ#G', '....N...', '....#...'], switches: [], on: [], shape: 2 })).join('\n');
@@ -505,7 +522,17 @@ describe('lava in the tools', () => {
       said.push(bombText(r));
       st = r.state;
     }
-    expect(said.join(' ')).toMatch(/FUSE\(2,0\) BLAST\(5,1 opened 5,0\) NEW BOMB\(5,1\)/);
+    expect(said.join(' ')).toMatch(/FUSE\(2,0\) BLAST\(5,1 opened 5,0\)/);
+    // A dispense button: the trace names it and what rose, and analyze names the use.
+    const hatch = toLevel({ rows: ['S#}', ')##', '###'], switches: [], on: [], shape: 2 });
+    const rose = play(hatch, initialState(hatch), 'down');
+    expect(bombText(rose)).toBe('DISPENSE(0,1→2,0)');
+    expect(mineUses(hatch, initialState(hatch), rose)).toContain('dispense');
+    expect(mineUses(hatch, rose.state, play(hatch, play(hatch, rose.state, 'up').state, 'down'))).toContain('wasted dispense');
+    const lintHatch = mineLint(toLevel({ rows: ['S#}', ')##', '#F#'], switches: [], on: [], shape: 2 })).join('\n');
+    expect(lintHatch).toContain('}@2,0: the hatch starts empty');
+    expect(lintHatch).toContain(')@0,1: dispense button, 3 tiles from the hatch');
+    expect(mineLint(kick).join('\n')).toContain('one crate only');
   });
 });
 

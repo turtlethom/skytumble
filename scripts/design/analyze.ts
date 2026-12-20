@@ -94,7 +94,7 @@ for (const arg of process.argv.slice(2)) {
       trace[trace.length - 1] += extra;
       st = r.state;
     }
-    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{_z$ENFZl]/g, '#'))), switches, on, level.startShape ?? 2));
+    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{_z$ENFZl()}]/g, '#'))), switches, on, level.startShape ?? 2));
     // Held switches and their bridges as floor: how many moves keeping a hand on a held switch costs.
     const hf = heldFloor(level);
     const heldPlain = hf && solve(hf);

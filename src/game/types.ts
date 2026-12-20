@@ -110,6 +110,18 @@ export enum Tile {
    * standing (it stops on the tile before) or the map's edge (lost).
    */
   Slinger = 36,
+  /**
+   * A mine (World 10, the minefield, settled 2026-12-20; group = its index in `Level.mines`): a crate buried in
+   * the floor, its lid showing. Anything coming onto it sets it off: its cross (it and the four tiles beside it)
+   * blows out for good where it's plain floor, and it blasts as the crate does. Blasts chain through mines.
+   */
+  Mine = 37,
+  /**
+   * A dispense button (the user, 2026-12-20: "what happened to the idea of hitting a button to dispense the
+   * bomb"): a press. Anything coming onto it with no crate on the board raises a fresh one out of the hatch at
+   * the crate's start, if nothing rests there. Crates come back only this way.
+   */
+  Dispenser = 38,
 }
 
 /**
@@ -120,6 +132,8 @@ export type Paint = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const PAINT_NAMES = ['none', 'red', 'blue', 'yellow', 'purple', 'orange', 'green', 'mud'] as const;
 /** The most cracked walls a level may have: each is a bit in `State.opened`. */
 export const MAX_CRACKS = 12;
+/** The most mines a level may have: each is a bit in `State.blown`. */
+export const MAX_MINES = 24;
 /** How many moves on lava an ash switch's press gives, when the level doesn't say (`ash:`). At most 7. */
 export const ASH_MOVES = 3;
 
@@ -165,7 +179,11 @@ export interface Level {
   bomb?: { x: number; y: number };
   /** Where each cracked wall stands, by its index; absent if there are none. */
   cracks?: { x: number; y: number }[];
-  /** For the design tools only: no fresh bomb ever drops in (`analyze`'s one-bomb par). */
+  /** Where each mine is buried, by its index; absent if there are none. */
+  mines?: { x: number; y: number }[];
+  /** The hatch at `bomb` starts empty (`}` in the grid): the first crate needs a dispense button. */
+  bombEmpty?: true;
+  /** For the design tools only: dispense buttons raise nothing (`analyze`'s one-bomb par). */
   oneBomb?: true;
   /**
    * Optional second layer directly above the ground, same size and coordinates, walked upside
@@ -214,6 +232,11 @@ export interface State {
   bomb?: { x: number; y: number };
   /** Cracked walls a blast has opened, a bit per index in `Level.cracks`. Absent until one opens. */
   opened?: number;
+  /**
+   * Mines gone off, a bit per index in `Level.mines`: the plain floor in each one's cross is a hole for good
+   * (`holed`). Absent until one goes off.
+   */
+  blown?: number;
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

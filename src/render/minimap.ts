@@ -33,6 +33,8 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.Fuse]: '#86d07a',
   [Tile.Cracked]: '#86d07a',
   [Tile.Slinger]: '#86d07a',
+  [Tile.Mine]: '#86d07a',
+  [Tile.Dispenser]: '#86d07a',
 };
 export const PAD_ARROW = '#2fa8e8';
 /** Arrow glyph rotation per DIRS entry (up, down, left, right), for a "→" drawn pointing right. */
@@ -124,6 +126,12 @@ export function miniMap(level: Level): string {
       } else if (t === Tile.Fuse) {
         // A fuse switch: a dark plate with a flame on it.
         parts.push(`<circle cx="${cx}" cy="${cy}" r="5" fill="#3a2a1e" stroke="#e0913a" stroke-width="1.2"/><path d="M${cx} ${cy - 3}C${cx + 3} ${cy},${cx + 2} ${cy + 3},${cx} ${cy + 3}C${cx - 2} ${cy + 3},${cx - 3} ${cy},${cx} ${cy - 3}Z" fill="#ffb347"/>`);
+      } else if (t === Tile.Dispenser) {
+        // A dispense button: a square iron plate with a chevron rising.
+        parts.push(`<rect x="${px + 2}" y="${py + 2}" width="${CELL - 4}" height="${CELL - 4}" fill="#3a3632" stroke="#c8c0b2" stroke-width="1"/><path d="M${cx - 3} ${cy + 1.5}L${cx} ${cy - 2}L${cx + 3} ${cy + 1.5}" stroke="#ffcf6a" stroke-width="1.5" fill="none"/>`);
+      } else if (t === Tile.Mine) {
+        // A mine: a dark domed lid in a pale steel ring, with a cap in the middle.
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.5" fill="#34302c" stroke="#c8c0b2" stroke-width="1.4"/><circle cx="${cx}" cy="${cy}" r="1.3" fill="#c8c0b2"/>`);
       } else if (t === Tile.Slinger) {
         // A slinger: a timber frame with an arrow its way.
         parts.push(`<rect x="${px + 2}" y="${py + 2}" width="${CELL - 4}" height="${CELL - 4}" rx="1" fill="#7a5232" stroke="#4a3220" stroke-width="1"/><path d="M${cx - 3} ${cy}H${cx + 2}M${cx} ${cy - 2.5}L${cx + 3} ${cy}L${cx} ${cy + 2.5}" stroke="#ffc46b" stroke-width="1.5" fill="none" transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`);
@@ -141,7 +149,11 @@ export function miniMap(level: Level): string {
   // Pushable stones: a grey block, smaller than its tile.
   for (const c of level.stones ?? []) parts.push(`<rect x="${c.x * CELL + 1.5}" y="${c.y * CELL + 1.5}" width="${CELL - 3}" height="${CELL - 3}" rx="1" fill="#8d877d" stroke="#5e5850" stroke-width="1.2"/>`);
   // The powder crate's start: a brown crate with a dark band.
-  if (level.bomb) {
+  if (level.bomb && level.bombEmpty) {
+    // An empty hatch: a dark square in a timber frame.
+    const b = level.bomb;
+    parts.push(`<rect x="${b.x * CELL + 2.5}" y="${b.y * CELL + 2.5}" width="${CELL - 5}" height="${CELL - 5}" fill="#1a120c" stroke="#5c3a20" stroke-width="1.5"/>`);
+  } else if (level.bomb) {
     const b = level.bomb;
     parts.push(`<rect x="${b.x * CELL + 3}" y="${b.y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="1" fill="#8a5a32" stroke="#3a2614" stroke-width="1.2"/><path d="M${b.x * CELL + 3} ${b.y * CELL + CELL / 2}H${b.x * CELL + CELL - 3}" stroke="#3a2614" stroke-width="1.2"/>`);
   }

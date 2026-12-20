@@ -1,4 +1,4 @@
-import { DIRS, Dir, Level, MAX_CRACKS, Tile } from './types';
+import { DIRS, Dir, Level, MAX_CRACKS, MAX_MINES, Tile } from './types';
 
 
 const CONVEYOR_CHARS: Record<Dir, string> = { up: '^', down: 'v', left: '<', right: '>' };
@@ -53,7 +53,11 @@ const MAX_HEDGES = 9;
  *   , ; ' "  dark floor in light color 0 / 1 / 2 / 3: unseen until lit, floor to the rules
  *   *  light switch: color and timer from `lamps` in reading order (`6` lights color 0 for six
  *      moves after a press, `held/1` lights color 1 while anything rests on it)
- *   N  the bomb's start, on floor (the mine): kicked like a stone, set off by a fuse switch pressed
+ *   N  the bomb's start, on floor (the mine): a hatch with a crate in it, kicked like a stone, set off by a
+ *      fuse switch pressed; `}` the hatch starting empty
+ *   )  dispense button: a press; with no crate on the board, a fresh one rises out of the hatch
+ *   (  a mine (the minefield): anything coming onto it sets it off; the plain floor in its cross blows out
+ *      for good, it opens cracked walls and shatters stones beside it, and its blast sets off mines it reaches
  *   F  fuse switch: a press; the block or a stone coming to rest on it sets off the bomb
  *   Z  cracked wall: stands until a blast beside it opens it
  *   l  slinger: flings a bomb kicked into it the way its entry in `flows` points (`>` `v` `<` `^`, in
@@ -77,7 +81,9 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
   const hedgeCells: { x: number; y: number }[] = [];
   const stones: { x: number; y: number }[] = [];
   const cracks: { x: number; y: number }[] = [];
+  const mines: { x: number; y: number }[] = [];
   let bomb: { x: number; y: number } | undefined;
+  let bombEmpty = false;
 
   const grid = (lines: string[], ground: boolean) => {
     const tiles: Tile[] = [];
@@ -102,11 +108,14 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           tile = Tile.Floor;
           stones.push({ x, y });
         }
-        else if (c === 'N') {
+        else if (c === 'N' || c === '}') {
           if (!ground) throw new Error(`The bomb goes on the ground, not the ceiling (${x},${y})`);
           if (bomb) throw new Error(`a second bomb at ${x},${y}: a level has one`);
           tile = Tile.Floor;
           bomb = { x, y };
+          if (c === '}') bombEmpty = true;
+        } else if (c === ')') {
+          tile = Tile.Dispenser;
         } else if (c === 'F') {
           tile = Tile.Fuse;
         } else if (c === 'l') {
@@ -114,6 +123,12 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           if (!f || f.vent || f.sluice || f.arch || f.rest || f.dir > 3) throw new Error(`the slinger at ${x},${y} needs an arrow in the flow line (reading order)`);
           tile = Tile.Slinger;
           group = f.dir;
+        } else if (c === '(') {
+          if (!ground) throw new Error(`Mines go in the ground, not the ceiling (${x},${y})`);
+          if (mines.length === MAX_MINES) throw new Error(`More than ${MAX_MINES} mines`);
+          tile = Tile.Mine;
+          group = mines.length;
+          mines.push({ x, y });
         } else if (c === 'Z') {
           if (cracks.length === MAX_CRACKS) throw new Error(`More than ${MAX_CRACKS} cracked walls`);
           tile = Tile.Cracked;
@@ -260,6 +275,8 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
     ...(stones.length ? { stones } : {}),
     ...(bomb ? { bomb } : {}),
     ...(cracks.length ? { cracks } : {}),
+    ...(mines.length ? { mines } : {}),
+    ...(bombEmpty ? { bombEmpty: true as const } : {}),
     ...(startShape !== 2 ? { startShape: startShape as 1 | 3 } : {}),
   };
 }
@@ -421,6 +438,8 @@ const CHARS: Record<Tile, string> = {
   [Tile.Ash]: 'g',
   [Tile.Fuse]: 'F',
   [Tile.Cracked]: 'Z',
+  [Tile.Mine]: '(',
+  [Tile.Dispenser]: ')',
   [Tile.Slinger]: 'l',
 };
 
@@ -437,7 +456,7 @@ export function formatLevel(level: Level): string {
         const t = l.tiles[i];
         if (layer === 0 && x === level.start.x && y === level.start.y) row += 'S';
         else if (layer === 0 && t === Tile.Floor && level.stones?.some((c) => c.x === x && c.y === y)) row += 'B';
-        else if (layer === 0 && t === Tile.Floor && level.bomb?.x === x && level.bomb.y === y) row += 'N';
+        else if (layer === 0 && t === Tile.Floor && level.bomb?.x === x && level.bomb.y === y) row += level.bombEmpty ? '}' : 'N';
         else if (t === Tile.Bridge) row += String(l.groups[i]);
         else if (t === Tile.BridgeReversed) row += BRIDGES_REVERSED[l.groups[i]];
         else if (t === Tile.WallUp) row += WALLS_UP[l.groups[i]];

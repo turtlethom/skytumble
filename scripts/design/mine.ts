@@ -4,14 +4,29 @@
 import { initialState, play, StepResult } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { DIR_DELTA, DIRS, Level, Move, State, Tile } from '../../src/game/types';
-import { tileAt } from '../../src/game/rules';
+import { crossOf, tileAt } from '../../src/game/rules';
 
 type Played = ReturnType<typeof play>;
 
 /** What a move did with the bomb and the fuses, for analyze's uses. */
 export function mineUses(level: Level, before: State, r: Played): string[] {
-  if (!level.bomb) return [];
+  if (!level.bomb && !level.mines) return [];
   const uses: string[] = [];
+  // The minefield: what set each mine off, and what its blast did.
+  (r.mines ?? []).forEach((b, i) => {
+    if (!b.holes) {
+      uses.push('crate chain');
+      return;
+    }
+    const at = (c?: { x: number; y: number }) => !!c && c.x === b.x && c.y === b.y;
+    if (i > 0 || r.blast) uses.push('mine chain');
+    else if (at(r.nudged?.to)) uses.push('mine stone');
+    else if (at(r.bombNudged?.to) || at(r.fling?.end === 'stop' ? r.fling.to : undefined)) uses.push('mine kick');
+    else uses.push('mine step');
+    if (b.opened.length) uses.push('mine wall');
+    if (b.shattered.length) uses.push('mine shatter');
+    if (b.launch) uses.push('mine throw');
+  });
   // A fuse pressed: by the block (or the idle cube), or by a stone nudged onto it.
   // (A stone nudged onto a fuse beside the bomb is shattered by its own blast: go by the nudge.)
   const stoneOn = (c: { x: number; y: number }) => (r.nudged?.to.x === c.x && r.nudged.to.y === c.y) || !!r.state.stones?.includes(c.y * level.width + c.x);
@@ -27,17 +42,17 @@ export function mineUses(level: Level, before: State, r: Played): string[] {
     if (r.blast.opened.length) uses.push(r.blast.tunnel ? 'tunnel' : 'blast wall');
     if (r.blast.shattered.length) uses.push('shatter');
     if (r.blast.launch) uses.push('blast throw');
-    if (!r.blast.opened.length && !r.blast.shattered.length && !r.blast.launch) uses.push('wasted blast');
+    if (!r.blast.opened.length && !r.blast.shattered.length && !r.blast.launch && !r.mines?.length) uses.push('wasted blast');
   }
-  if (r.bombDrop && before.bomb === undefined) uses.push('waited bomb');
-  else if (r.bombDrop) uses.push('new bomb');
+  if (r.bombDrop) uses.push('dispense');
+  else if (r.dispensed) uses.push('wasted dispense');
   if (r.bombSank) uses.push('bomb sank');
   return uses;
 }
 
 /** Every mine use along a solution, once each, for `make`'s report (`wasted blast`: a fuse pressed for nothing). */
 export function mineWork(level: Level, steps: Move[]): string[] {
-  if (!level.bomb) return [];
+  if (!level.bomb && !level.mines) return [];
   const seen = new Set<string>();
   let st = initialState(level);
   for (const m of steps) {
@@ -96,10 +111,15 @@ function kickable(level: Level, open = false): (x: number, y: number) => boolean
  * things than the user's limit (two: a bomb and a stone, or two bombs).
  */
 export function mineLint(level: Level): string[] {
-  if (!level.bomb) return [];
-  const out: string[] = [];
+  const out: string[] = [...minefieldLint(level)];
+  if (!level.bomb) return out;
   const w = level.width;
   const start = level.bomb;
+  // Dispense buttons (2026-12-20): where each is from the hatch, and a hatch that starts empty with none.
+  const buttons = level.tiles.flatMap((t, i) => (t === Tile.Dispenser ? [{ x: i % w, y: Math.floor(i / w) }] : []));
+  if (level.bombEmpty) out.push(`}@${start.x},${start.y}: the hatch starts empty, so the first crate needs a button`);
+  for (const b of buttons) out.push(`)@${b.x},${b.y}: dispense button, ${Math.abs(b.x - start.x) + Math.abs(b.y - start.y)} tiles from the hatch`);
+  if (!buttons.length) out.push('one crate only: no dispense button, so a crate lost or spent is gone for good');
   const stand = (open: boolean) => {
     const can = kickable(level, open);
     return (x: number, y: number) => can(x, y) || tileAt(level, x, y) === Tile.Fuse || tileAt(level, x, y) === Tile.Goal || (level.start.x === x && level.start.y === y);
@@ -216,8 +236,36 @@ function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[n
   return said(`stops at ${x},${y}, against what stands past it: parked for a fuse`, [], { x, y });
 }
 
-/** A move's bomb events (the mine): `KICK(1,0→2,0)`, `FUSE(3,0)`, `BLAST(2,2 opened 3,2 shattered 2,1 threw right)`, `NEW BOMB(0,2)`. */
-export function bombText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling'>>): string {
+/**
+ * Lint for the minefield (2026-12-20): per mine, what its cross holds (cracked walls it opens, stones it
+ * shatters, the floor it blows out, the start, the goal or the crate's dispenser), and the mines and the
+ * crate a blast of it would set off in a chain.
+ */
+function minefieldLint(level: Level): string[] {
+  const out: string[] = [];
+  const w = level.width;
+  for (const m of level.mines ?? []) {
+    const cross = crossOf(m).filter(([x, y]) => x >= 0 && y >= 0 && x < w && y < level.height);
+    const beside = cross.slice(1);
+    const named = (t: Tile) => beside.filter(([x, y]) => tileAt(level, x, y) === t).map(([x, y]) => `${x},${y}`);
+    const holes = cross.filter(([x, y]) => (tileAt(level, x, y) === Tile.Floor && !(level.bomb?.x === x && level.bomb.y === y)) || tileAt(level, x, y) === Tile.Mine).length;
+    const stones = beside.filter(([x, y]) => level.stones?.some((c) => c.x === x && c.y === y)).map(([x, y]) => `${x},${y}`);
+    const parts = [
+      `blows out ${holes} tile${holes === 1 ? '' : 's'}`,
+      named(Tile.Cracked).length ? `opens Z ${named(Tile.Cracked).join(' ')}` : '',
+      stones.length ? `shatters B ${stones.join(' ')}` : '',
+      named(Tile.Mine).length ? `chains to the mine${named(Tile.Mine).length === 1 ? '' : 's'} at ${named(Tile.Mine).join(' ')}` : '',
+      level.bomb && beside.some(([x, y]) => x === level.bomb!.x && y === level.bomb!.y) ? 'sets off a crate in the dispenser (a fresh one rises)' : '',
+      beside.some(([x, y]) => x === level.start.x && y === level.start.y) ? 'WARN: the start is beside it' : '',
+      named(Tile.Goal).length ? 'note: the goal is beside it (it stays)' : '',
+    ].filter(Boolean);
+    out.push(`(@${m.x},${m.y}: ${parts.join(', ')}`);
+  }
+  return out;
+}
+
+/** A move's bomb events (the mine): `KICK(1,0→2,0)`, `FUSE(3,0)`, `BLAST(2,2 opened 3,2 shattered 2,1 threw right)`, `MINE(3,0 holes 3 opened 4,0)`, `DISPENSE(1,1→0,2)` (or `DISPENSE(1,1 nothing)`). */
+export function bombText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling' | 'mines' | 'dispensed'>>): string {
   const at = (c: { x: number; y: number }) => `${c.x},${c.y}`;
   const way = (m: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean }) => `${at(m.from)}→${m.lost ? 'LOST' : at(m.to)}`;
   const b = r.blast;
@@ -226,7 +274,10 @@ export function bombText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'b
     r.fling ? `FLING(${at(r.fling.from)}→${at(r.fling.to)} ${r.fling.end})` : '',
     r.bombSank ? `BOMB SANK(${at(r.bombSank)})` : '',
     r.fused ? `FUSE(${r.fused.map(at).join(' ')})` : '',
-    b ? `BLAST(${at(b)}${b.tunnel ? ' 3×1' : ''}${b.opened.length ? ` opened ${b.opened.map(at).join(' ')}` : ''}${b.shattered.length ? ` shattered ${b.shattered.map(at).join(' ')}` : ''}${b.launch ? ` threw ${b.launch}` : ''}${b.opened.length || b.shattered.length || b.launch ? '' : ' wasted'})` : '',
-    r.bombDrop ? `NEW BOMB(${at(r.bombDrop)})` : '',
+    b ? `BLAST(${at(b)}${b.tunnel ? ' 3×1' : ''}${b.opened.length ? ` opened ${b.opened.map(at).join(' ')}` : ''}${b.shattered.length ? ` shattered ${b.shattered.map(at).join(' ')}` : ''}${b.launch ? ` threw ${b.launch}` : ''}${b.opened.length || b.shattered.length || b.launch || r.mines?.length ? '' : ' wasted'})` : '',
+    ...(r.mines ?? []).map(
+      (m) => `${m.holes ? 'MINE' : 'CRATE'}(${at(m)}${m.holes ? ` holes ${m.holes.length}` : ''}${m.opened.length ? ` opened ${m.opened.map(at).join(' ')}` : ''}${m.shattered.length ? ` shattered ${m.shattered.map(at).join(' ')}` : ''}${m.launch ? ` threw ${m.launch}` : ''})`,
+    ),
+    r.dispensed ? `DISPENSE(${r.dispensed.map(at).join(' ')}${r.bombDrop ? `→${at(r.bombDrop)}` : ' nothing'})` : '',
   ].filter(Boolean).join(' ');
 }

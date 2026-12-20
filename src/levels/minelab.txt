@@ -65,8 +65,37 @@ G##...#Nl
 === minelab-08
 par: 15
 name: Parked
-idea: Kicked into the slinger, the crate flies over the gap and stops dead against the low wall, right beside the rubble. It sits there until you lie up onto the fuse in the corner: the parked crate blasts the rubble open, and the way east is clear.
+idea: Kicked into the slinger, the crate flies over the gap and stops dead against the low wall, right beside the rubble. It sits there until you lie down onto the fuse in the corner: the parked crate blasts the rubble open, and the way east is clear.
 flow: >
 F##
 ########Z##G
 #SNl...##K..
+
+=== minelab-09
+par: 21
+name: Minefield
+idea: Each lid in the floor is a powder mine: any part of the block coming onto one sets it off under you. Read the field before you roll: east off the start, a few turns in the west half to come round standing, up to the top edge and east along it, then down the far side and round onto the goal.
+(##((#####
+######(###
+S#####(##G
+#(###(####
+
+=== minelab-10
+par: 35
+name: Sapper
+idea: Two mines flank the cracked wall, and a stone sits right under the east one: nudge it up and the wall opens, but the east mine blows out the lane beyond it too, and you're stuck at the gap. Walk the stone two tiles west instead and nudge it up onto the west mine: the wall opens, the lane east survives, and you go up through the gap and along it to the goal.
+..#######G
+KK(Z(KKK..
+.###B##...
+.######...
+S######...
+
+=== minelab-11
+par: 20
+name: Fuse Line
+idea: The fuse sits at the far end of the line of mines, beside the last one. Get lying upright just below it and stand up onto it: the crate goes off, its blast lights the first mine, the chain runs down the line, and the last mine throws you east over the gap, landing lying, one roll from the goal. Kick the crate into the line early and the chain goes off without you.
+###.............
+#N(((((((F...##G
+####...###......
+S##########.....
+####....###.....

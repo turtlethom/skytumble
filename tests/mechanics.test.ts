@@ -209,7 +209,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'mines', 'dispenser'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -265,7 +265,7 @@ describe('How To Play unlocks', () => {
     const bomb = run(entry('bomb'));
     expect(bomb[0].fused).toEqual([{ x: 1, y: 0 }]);
     expect(bomb[0].blast?.opened).toEqual([{ x: 4, y: 0 }]);
-    expect(bomb[0].bombDrop).toEqual({ x: 4, y: 1 });
+    expect(bomb[0].state.bomb).toBeUndefined();
     expect(bomb[1].blast).toBeUndefined();
     expect(bomb[3].outcome).toBe('win');
     expect(mechanicsIn(entry('bomb').level)).toContain('bomb');
@@ -277,6 +277,26 @@ describe('How To Play unlocks', () => {
     expect(sling[2].blast?.opened.map((c) => c.x).sort()).toEqual([4, 5, 6]);
     expect(sling[8].outcome).toBe('win');
     expect(mechanicsIn(entry('slinger').level)).toEqual(['bomb', 'slinger']);
+  });
+
+  it('show a stone nudged onto a mine: the cracked wall falls, the floor behind it is gone for good', () => {
+    const mines = run(entry('mines'));
+    expect(mines[0].mines?.[0]).toMatchObject({ x: 3, y: 0, opened: [{ x: 3, y: 1 }], holes: [{ x: 3, y: 0 }, { x: 2, y: 0 }] });
+    expect(mines[0].sank).toEqual([{ x: 3, y: 0 }]);
+    expect(mines[1].state.blown).toBe(1);
+    expect(mines[4].outcome).toBe('win');
+    expect(mechanicsIn(entry('mines').level)).toEqual(['stones', 'mines']);
+    expect(mechanicsIn(findLevel('minelab-09')!.level)).toEqual(['mines']);
+  });
+
+  it('show the button raising a bomb out of the empty hatch, then the fuse blasting the wall above it', () => {
+    const d = entry('dispenser');
+    expect(d.level.bombEmpty).toBe(true);
+    const rolls = run(d);
+    expect(rolls[0].bombDrop).toEqual({ x: 5, y: 1 });
+    expect(rolls[1].blast?.opened).toEqual([{ x: 5, y: 0 }]);
+    expect(rolls[5].outcome).toBe('win');
+    expect(mechanicsIn(d.level)).toEqual(['bomb', 'dispenser']);
   });
 
   it('show the ash switch coating a standing block, then three moves on lava counting it down', () => {

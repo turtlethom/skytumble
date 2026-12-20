@@ -36,6 +36,8 @@ export function touched(level: Level, moves: Move[]): Set<string> {
     for (const c of r.fused ?? []) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     for (const m of [r.bombNudged]) if (m) for (const c of [m.from, m.to]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     for (const c of [...(r.blast?.opened ?? []), ...(r.blast?.shattered ?? [])]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
+    // A mine gone off uses itself and what it breaks (the minefield).
+    for (const b of r.mines ?? []) for (const c of [b, ...b.opened, ...b.shattered]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     // A flung bomb passes over everything: only where it stops uses a tile.
     if (r.fling?.end === 'stop') seen.add(`${r.fling.to.x},${textRow(level, layer, r.fling.to.y)}`);
     // Stones lava carried off use the tiles they passed.
@@ -147,7 +149,7 @@ export function paintText(s: { block: Block; paint?: [Paint, Paint]; other?: unk
 /** Short text for a step's motions: `push-left→(9,4) fly-left→(3,4)`. */
 
 /** A move's stone events for traces: `NUDGE(3,1→3,2)`, `NUDGE(3,1→LOST)`, `SANK(5,2)`. */
-export function stoneText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling'>> & { nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean; ride?: unknown[]; lodged?: boolean }; sank?: { x: number; y: number }[]; burned?: { x: number; y: number }[]; pours?: Pour[] }): string {
+export function stoneText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling' | 'dispensed'>> & { nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean; ride?: unknown[]; lodged?: boolean }; sank?: { x: number; y: number }[]; burned?: { x: number; y: number }[]; pours?: Pour[] }): string {
   const n = r.nudged
     ? `NUDGE(${r.nudged.from.x},${r.nudged.from.y}→${r.nudged.lost ? 'LOST' : `${r.nudged.to.x},${r.nudged.to.y}`}${r.nudged.ride ? ' rode' : ''}${r.nudged.lodged ? ' LODGED' : ''})`
     : '';

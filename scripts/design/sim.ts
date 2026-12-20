@@ -6,7 +6,7 @@
 //   lava stream's dry bed as '_'. SHOW=1 draws the board after
 //   every move. Stops at the first fall or win. Use it to check a route you have in mind, or to replay
 //   a playtester's moves.
-import { blockCells, hedgeFell, initialState, isBridge, isBridged, isSolid, isWall, lavaAt, layerView, play, stoneAt, tileAt, wallUp } from '../../src/game/rules';
+import { blockCells, crackStands, hedgeFell, holed, initialState, isBridge, isBridged, isSolid, isWall, lavaAt, layerView, play, stoneAt, tileAt, wallUp } from '../../src/game/rules';
 import { Level, State, Tile } from '../../src/game/types';
 import { describeMotions, loadDesigns, paintText, parseMoves, stoneText } from './lib';
 
@@ -36,6 +36,9 @@ function board(rows: string[], full: Level, s: State): string {
           if (layer === 0 && stoneAt(level, s, x, y)) return 'B';
           if (c === 'B') return '#';
           if (layer === 0 && s.lodged?.includes(y * full.width + x)) return 'L';
+          // The minefield: floor a mine blew out, and a mine gone off.
+          if (layer === 0 && s.blown && tileAt(holed(full, s.blown), x, y) === Tile.Empty && tileAt(level, x, y) !== Tile.Empty) return ' ';
+          if (c === 'Z' && layer === 0 && !crackStands(level, s, x, y)) return '_';
           const t = tileAt(level, x, y);
           // A cut stream's dry bed.
           if (t === Tile.Lava && !lavaAt(level, s, x, y)) return '_';

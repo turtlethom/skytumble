@@ -364,7 +364,7 @@ export function stoneErrors(level: Level): string[] {
   // Walls, moving or not (Coral Cay, 2026-11-27): a raised wall stops a stone like anything standing, and
   // a wall that comes up under a resting stone waits until the stone is nudged off, as under the block.
   // Fuse switches and cracked walls (the mine, 2026-12-19): a blast shatters a stone beside it.
-  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown && t !== Tile.Fuse && t !== Tile.Cracked && t !== Tile.Slinger)) errors.push('stones only mix with the basics (floor, switches, bridges), held switches, walls, water, lava, sluices, pads and splitters, until their other meetings are settled');
+  if (level.tiles.some((t) => !STONE_TILES.has(t) && t !== Tile.WallUp && t !== Tile.WallDown && t !== Tile.Fuse && t !== Tile.Cracked && t !== Tile.Slinger && t !== Tile.Mine)) errors.push('stones only mix with the basics (floor, switches, bridges), held switches, walls, water, lava, sluices, pads and splitters, until their other meetings are settled');
   return errors;
 }
 
@@ -373,18 +373,27 @@ export function stoneErrors(level: Level): string[] {
  * one floor; one bomb, with a fuse switch to set it off or a slinger to fling it; fuse switches, slingers and
  * cracked walls only with a bomb.
  */
-const BOMB_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Fuse, Tile.Cracked, Tile.Slinger]);
+const BOMB_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Fuse, Tile.Cracked, Tile.Slinger, Tile.Mine, Tile.Dispenser]);
 
 export function bombErrors(level: Level): string[] {
   const fuses = level.tiles.includes(Tile.Fuse) || !!level.ceiling?.tiles.includes(Tile.Fuse);
   const cracks = level.tiles.includes(Tile.Cracked) || !!level.ceiling?.tiles.includes(Tile.Cracked);
   const slingers = level.tiles.includes(Tile.Slinger) || !!level.ceiling?.tiles.includes(Tile.Slinger);
-  if (!level.bomb) return [...(fuses ? ['fuse switches with no bomb to set off'] : []), ...(slingers ? ['slingers with no bomb to fling'] : []), ...(cracks ? ['cracked walls with no bomb to open them'] : [])];
+  const mines = !!level.mines?.length || !!level.ceiling?.tiles.includes(Tile.Mine);
+  const buttons = level.tiles.includes(Tile.Dispenser) || !!level.ceiling?.tiles.includes(Tile.Dispenser);
   const errors: string[] = [];
+  // The minefield (2026-12-20): mines go off without a crate, so they can stand alone, with cracked walls to open.
+  if (mines) {
+    if (level.ceiling) errors.push('mines stay on one floor');
+    if (level.startShape) errors.push('mines only meet the normal block, until shapes with them are settled');
+    if (level.tiles.some((t) => !BOMB_TILES.has(t))) errors.push('mines only mix with the basics (floor, switches, bridges), walls, stones, held switches and the crate, until their other meetings are settled');
+  }
+  if (!level.bomb) return [...errors, ...(buttons ? ['dispense buttons with no hatch for a crate (N or })'] : []), ...(fuses ? ['fuse switches with no bomb to set off'] : []), ...(slingers ? ['slingers with no bomb to fling'] : []), ...(cracks && !mines ? ['cracked walls with no bomb or mine to open them'] : [])];
   if (level.ceiling) errors.push('the bomb stays on one floor');
   if (level.startShape) errors.push('the bomb only meets the normal block, until shapes with it are settled');
   if (!fuses && !slingers) errors.push('a bomb with no fuse switch to set it off and no slinger to fling it');
-  if (level.tiles.some((t) => !BOMB_TILES.has(t))) errors.push('the bomb only mixes with the basics (floor, switches, bridges), walls, stones and held switches, until its other meetings are settled');
+  if (level.bombEmpty && !buttons) errors.push('an empty hatch with no dispense button: no crate ever comes');
+  if (!mines && level.tiles.some((t) => !BOMB_TILES.has(t))) errors.push('the bomb only mixes with the basics (floor, switches, bridges), walls, stones and held switches, until its other meetings are settled');
   return errors;
 }
 

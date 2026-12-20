@@ -5,7 +5,7 @@
 // with its flight line always drawn, the fling, and the 3×1 tunnel blast through rubble.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Blast, Fling, flingPath } from '../game/rules';
+import { Blast, Fling, flingPath, holed, tileAt } from '../game/rules';
 import { DIR_DELTA, DIRS, Dir, Level, State, Tile } from '../game/types';
 import type { SoundId } from '../audio/sfx';
 
@@ -14,25 +14,25 @@ const CRATE = 0.88;
 const WALL_H = 1.6;
 const CRATE_Y = CRATE / 2;
 const KICK_MS = 300;
-const DROP_MS = 520;
 const FALL_MS = 800;
 const BLAST_MS = 900;
 const CRUMBLE_MS = 900;
 const WOOD = 0x8a5a32;
 const STRAP = 0x3b2a1c;
 const REACH = 0xff8a2a;
+/** Between one mine of a chain and the next. */
+const CHAIN_MS = 130;
+const HOLE_MS = 900;
+/**
+ * A fresh crate waits in the shaft until the blast has cleared, then rises slowly enough to watch (the user,
+ * 2026-12-20: at 620 ms with no wait, "you can't even see the bomb popping out animation").
+ */
+const RISE_DELAY_MS = 750;
+const RISE_MS = 1300;
 
 type Tween = (ms: number, update: (t: number) => void) => Promise<void>;
 
 const easeOut = (t: number) => 1 - (1 - t) ** 2;
-function bounce(t: number): number {
-  const [n, d] = [7.5625, 2.75];
-  if (t < 1 / d) return n * t * t;
-  if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75;
-  if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375;
-  return n * (t -= 2.625 / d) * t + 0.984375;
-}
-
 /**
  * The crate's sides (the user, 2026-12-19: not "a solid brown square"): planks with seams and grain, a darker
  * frame of battens round the edge, a diagonal brace, nail heads and a stenciled warning band.
@@ -154,6 +154,52 @@ class Face {
   }
 }
 
+/**
+ * A dispense button's plate (2026-12-20): a square iron plate, apart from the fuse's round one, with a crate
+ * stenciled on it and a chevron rising out of it.
+ */
+export function makeDispenseButton(): THREE.Object3D {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#3a3632';
+  g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#c8c0b2';
+  g.lineWidth = 6;
+  g.strokeRect(6, 6, 116, 116);
+  // The crate: a box with a brace.
+  g.fillStyle = '#b07a44';
+  g.fillRect(40, 58, 48, 44);
+  g.strokeStyle = '#3b2a1c';
+  g.lineWidth = 4;
+  g.strokeRect(40, 58, 48, 44);
+  g.beginPath();
+  g.moveTo(42, 100);
+  g.lineTo(86, 60);
+  g.stroke();
+  // Up out of the ground.
+  g.strokeStyle = '#ffcf6a';
+  g.lineWidth = 8;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(44, 44);
+  g.lineTo(64, 24);
+  g.lineTo(84, 44);
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const group = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.07, 0.76), new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.6, metalness: 0.4 }));
+  base.position.y = 0.035;
+  base.receiveShadow = true;
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }));
+  top.rotation.x = -Math.PI / 2;
+  top.position.y = 0.072;
+  group.add(base, top);
+  return group;
+}
+
 /** The powder flame, drawn on a 128-pixel face. */
 function flame(g: CanvasRenderingContext2D, color: string): void {
   g.fillStyle = color;
@@ -180,6 +226,88 @@ export function makeFusePlate(): THREE.Object3D {
   top.position.y = 0.072;
   g.add(base, top);
   return g;
+}
+
+/**
+ * A buried mine (the minefield, 2026-12-20; a stand-in until the mine's tile sheet): a domed iron lid flush with
+ * the floor, ringed in pale steel, with four bolts and a pressure cap in the middle. It reads apart from a fuse
+ * plate (a dark disc with a bright coil and flame) by its pale ring and bolts, in gray too.
+ */
+export function makeMineLid(): THREE.Object3D {
+  const g = new THREE.Group();
+  const iron = new THREE.MeshStandardMaterial({ color: 0x34302c, roughness: 0.55, metalness: 0.5 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb8b0a2, roughness: 0.45, metalness: 0.6 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.035, 8, 32), steel);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.012;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2), iron);
+  dome.scale.y = 0.18;
+  dome.position.y = 0.0;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.05, 14), steel);
+  cap.position.y = 0.075;
+  g.add(rim, dome, cap);
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 8), steel);
+    bolt.position.set(Math.cos(a) * 0.2, 0.05, Math.sin(a) * 0.2);
+    g.add(bolt);
+  }
+  g.traverse((o) => ((o as THREE.Mesh).receiveShadow = true));
+  return g;
+}
+
+/**
+ * The crate's dispenser (the user, 2026-12-20: a fresh crate "dropping in from a ground dispenser" in place of
+ * one falling from the sky): a hatch in place of the floor tile at the crate's start, a timber frame round an
+ * open shaft, and two iron shutters that roll back into the frame as a crate rises. `shutters` are scaled along
+ * x from their outer edges.
+ */
+export function makeHatch(floorColor: number): { group: THREE.Group; shutters: THREE.Object3D[] } {
+  const g = new THREE.Group();
+  const frame = new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.9 });
+  const timber = new THREE.MeshStandardMaterial({ color: 0x5c3a20, roughness: 0.85 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3e3a36, roughness: 0.6, metalness: 0.45 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x120c08, roughness: 1 });
+  const none = new THREE.MeshBasicMaterial({ visible: false });
+  // The floor's rim round the shaft, a timber lip inside it.
+  for (const [w, d, x, z] of [[0.98, 0.04, 0, -0.47], [0.98, 0.04, 0, 0.47], [0.04, 0.9, -0.47, 0], [0.04, 0.9, 0.47, 0]] as const) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, d), frame);
+    b.position.set(x, -0.09, z);
+    b.receiveShadow = true;
+    g.add(b);
+  }
+  for (const [w, d, x, z] of [[0.9, 0.05, 0, -0.425], [0.9, 0.05, 0, 0.425], [0.05, 0.8, -0.425, 0], [0.05, 0.8, 0.425, 0]] as const) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), timber);
+    b.position.set(x, 0.0, z);
+    b.receiveShadow = true;
+    g.add(b);
+  }
+  // The shaft, open at the top: its walls hide a crate on its way up.
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.0, 0.94), [dark, dark, none, dark, dark, dark]);
+  shaft.material.forEach((m) => (m.side = THREE.BackSide));
+  shaft.position.y = -0.5;
+  g.add(shaft);
+  const outside = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.8, 0.95), [timber, timber, none, timber, timber, timber]);
+  outside.position.y = -0.58;
+  g.add(outside);
+  const shutters: THREE.Object3D[] = [];
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.4, -0.015, 0);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.03, 0.8), iron);
+    leaf.position.x = -side * 0.2;
+    leaf.receiveShadow = true;
+    pivot.add(leaf);
+    // Slats across it.
+    for (const z of [-0.26, 0, 0.26]) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.012, 0.04), timber);
+      slat.position.set(-side * 0.2, 0.02, z);
+      pivot.add(slat);
+    }
+    g.add(pivot);
+    shutters.push(pivot);
+  }
+  return { group: g, shutters };
 }
 
 /** Rubble's stone tones: warm greys and browns, mixed stone by stone. */
@@ -390,6 +518,13 @@ export class MineView {
   private shown: State['bomb'];
   /** A crate flung to a stop, still in the air: its stand-in, until it lands. */
   private parking: { ghost: THREE.Object3D } | null = null;
+  /** The minefield: each mine's lid, and the tiles a blast can blow out, by cell. */
+  private mines: { index: number; x: number; y: number; lid: THREE.Object3D }[] = [];
+  private cells = new Map<number, THREE.Object3D>();
+  private shutters: THREE.Object3D[] = [];
+  /** Bumped when anything else takes the crate over (a kick, a blast, a fall), so a rise in progress stops. */
+  private riseId = 0;
+  private introRose = false;
 
   constructor(
     private level: Level,
@@ -444,7 +579,7 @@ export class MineView {
     const { bomb: _b, ...board } = state;
     for (const s of this.slingers) {
       s.arm.rotation.z = ARM_COCKED;
-      const f = flingPath(this.level, board, s);
+      const f = flingPath(holed(this.level, state.blown), board, s);
       const key = f ? `${f.to.x},${f.to.y},${f.end}` : '-';
       if (key === s.key) continue;
       s.key = key;
@@ -501,6 +636,7 @@ export class MineView {
    */
   async fling(kick: { from: { x: number; y: number }; to: { x: number; y: number } }, f: Fling, atEnd?: () => void): Promise<void> {
     const epoch = this.epoch;
+    this.stopRise();
     const ghost = this.crate.clone();
     ghost.visible = true;
     ghost.scale.setScalar(1);
@@ -562,6 +698,35 @@ export class MineView {
     this.cracks.push({ index, x, y, wall, tile });
   }
 
+  /** A mine built with its tile: its lid. */
+  addMine(index: number, x: number, y: number, lid: THREE.Object3D): void {
+    this.mines.push({ index, x, y, lid });
+  }
+
+  /**
+   * A tile in some mine's cross, which a blast blows out. Nothing marks it (the user, 2026-12-20: marks on the
+   * tiles a mine would take were "way too obvious and too physical"; a full outline of each cross before them
+   * was a lattice): the lid alone shows a mine, and How To Play teaches its cross.
+   */
+  addCell(x: number, y: number, tile: THREE.Object3D): void {
+    this.cells.set(y * this.level.width + x, tile);
+  }
+
+  /** The dispenser's shutters, built with its tile. */
+  addHatch(shutters: THREE.Object3D[]): void {
+    this.shutters = shutters;
+  }
+
+  /** The tiles blown out and the mines gone off, as a state has them. */
+  private showField(state: State): void {
+    const board = holed(this.level, state.blown);
+    for (const [i, obj] of this.cells) {
+      obj.visible = tileAt(board, i % this.level.width, Math.floor(i / this.level.width)) !== Tile.Empty;
+      obj.rotation.set(0, 0, 0);
+    }
+    for (const m of this.mines) m.lid.visible = !(((state.blown ?? 0) >> m.index) & 1);
+  }
+
   /** The board as a state has it: the crate, the open walls, the reach. No animation. */
   sync(state: State): void {
     this.epoch++;
@@ -575,7 +740,10 @@ export class MineView {
     }
     // Craters are only for show: they go when the board is back to its start (a restart).
     if (!state.opened && (state.stones?.length ?? 0) === (this.level.stones?.length ?? 0) && state.bomb?.x === this.level.bomb?.x && state.bomb?.y === this.level.bomb?.y) this.clearCraters();
+    this.riseId++;
     this.place(state.bomb);
+    this.showField(state);
+    this.openShutters(0);
     this.showReach(state);
   }
 
@@ -596,13 +764,14 @@ export class MineView {
   showReach(state: State): void {
     this.showLines(state);
     const b = state.bomb;
+    const board = holed(this.level, state.blown);
     DIRS.forEach((d, i) => {
       const q = this.reach[i];
       const ring = this.outlines[i];
       q.visible = ring.visible = false;
       if (!b) return;
       const [x, y] = [b.x + DIR_DELTA[d].dx, b.y + DIR_DELTA[d].dy];
-      const t = x >= 0 && y >= 0 && x < this.level.width && y < this.level.height ? this.level.tiles[y * this.level.width + x] : Tile.Empty;
+      const t = x >= 0 && y >= 0 && x < this.level.width && y < this.level.height ? board.tiles[y * this.level.width + x] : Tile.Empty;
       const crack = t === Tile.Cracked && !(((state.opened ?? 0) >> this.level.groups[y * this.level.width + x]) & 1);
       const stone = !!state.stones?.includes(y * this.level.width + x);
       q.visible = t !== Tile.Empty || crack;
@@ -619,16 +788,38 @@ export class MineView {
     for (const q of [...this.reach, ...this.outlines]) q.visible = false;
   }
 
-  /** The crate drops in with the block at the level's start (`intro`), `t` from 0 to 1. */
+  /**
+   * The crate rises out of its dispenser as the block drops in at the level's start (`intro`), `t` from 0 to 1:
+   * the shutters roll back, it comes up, and they close under it.
+   */
   introDrop(t: number): void {
     if (!this.shown) return;
-    this.crate.position.y = CRATE_Y + 8 * (1 - bounce(t));
+    if (t === 0) this.introRose = false;
+    if (t < 1) return this.rise(0);
+    // Once the block has landed, the crate comes up out of the ground.
+    if (!this.introRose) (this.introRose = true), void this.drop(this.shown, 150);
+  }
+
+  /** The shutters open by `k`, 0 shut to 1 rolled back into the frame. */
+  private openShutters(k: number): void {
+    for (const s of this.shutters) s.scale.x = 1 - 0.92 * k;
+  }
+
+  /** The crate on its way up out of the shaft, `k` from 0 (shut, the crate below) to 1 (up, shut under it). */
+  private rise(k: number): void {
+    const open = k < 0.2 ? k / 0.2 : k > 0.85 ? (1 - k) / 0.15 : 1;
+    this.openShutters(open);
+    const up = Math.min(Math.max((k - 0.15) / 0.65, 0), 1);
+    // Up past the floor with a little overshoot, then settling onto the shut shutters.
+    const e = up < 1 ? 1 - (1 - up) ** 3 : 1;
+    this.crate.position.y = CRATE_Y - (CRATE + 0.05) * (1 - e) + Math.sin(up * Math.PI) * 0.06;
   }
 
   /** The bomb, kicked: it slides a tile, as a stone does; lost, it slides on and falls. */
   async kick(from: { x: number; y: number }, to: { x: number; y: number }, lost: boolean): Promise<void> {
     const epoch = this.epoch;
     const [dx, dy] = [to.x - from.x, to.y - from.y];
+    this.stopRise();
     this.sound('stoneNudge');
     await this.tween(KICK_MS, (t) => {
       if (epoch !== this.epoch) return;
@@ -644,6 +835,7 @@ export class MineView {
    * itself is free at once, for the fresh one that drops in).
    */
   private fallAway(dx: number, dy: number): Promise<void> {
+    this.stopRise();
     const ghost = this.crate.clone();
     this.group.add(ghost);
     this.shards.push(ghost);
@@ -671,15 +863,72 @@ export class MineView {
     return this.fallAway(0, 0);
   }
 
-  /** A fresh bomb drops in at its start, bouncing as the block does. */
-  async drop(at: { x: number; y: number }): Promise<void> {
+  /**
+   * A fresh bomb rises out of the dispenser at its start (2026-12-20: it used to drop in from the sky). After a
+   * blast it waits for the smoke to clear; a button pressed with the board quiet raises it almost at once.
+   */
+  async drop(at: { x: number; y: number }, delay = RISE_DELAY_MS): Promise<void> {
     const epoch = this.epoch;
+    const id = ++this.riseId;
     this.place({ ...at });
+    this.rise(0);
+    await new Promise((r) => window.setTimeout(r, delay));
+    if (epoch !== this.epoch || id !== this.riseId) return;
     let landed = false;
-    await this.tween(DROP_MS, (t) => {
+    await this.tween(RISE_MS, (t) => {
+      if (epoch !== this.epoch || id !== this.riseId) return;
+      this.rise(t);
+      if (!landed && t > 0.8) (landed = true), this.sound('stoneNudge');
+    });
+  }
+
+  /** Something else takes the crate over: a rise in progress stops, and it's up, the shutters shut under it. */
+  private stopRise(): void {
+    this.riseId++;
+    this.openShutters(0);
+    this.crate.position.y = CRATE_Y;
+  }
+
+  /**
+   * The minefield's part of a move: each mine that went off, in the order the chain reached them, a beat apart.
+   * A mine's lid goes up in a blast as the crate's does (without a crater: its cross drops away, tile by tile);
+   * a crate the chain reached goes off where it stands. Resolves as the blast that throws the block fires, or as
+   * the last one does: the throw or the fall starts then, and the rest plays on.
+   */
+  async mineBlasts(blasts: Blast[], stoneShattered: (c: { x: number; y: number }) => void): Promise<void> {
+    const epoch = this.epoch;
+    for (const [k, b] of blasts.entries()) {
       if (epoch !== this.epoch) return;
-      this.crate.position.y = CRATE_Y + 8 * (1 - bounce(t));
-      if (!landed && t > 0.36) (landed = true), this.sound('arrive');
+      if (k) await new Promise((r) => window.setTimeout(r, CHAIN_MS));
+      if (epoch !== this.epoch) return;
+      if (b.holes) {
+        const m = this.mines.find((n) => n.x === b.x && n.y === b.y);
+        if (m) m.lid.visible = false;
+        void this.blast(b, stoneShattered, false);
+        for (const h of b.holes) this.blowOut(h.x, h.y, b);
+      } else void this.blast(b, stoneShattered, true);
+      if (b.launch) return;
+    }
+  }
+
+  /** A tile in a mine's cross blown out: it drops away tumbling, away from the mine, and is gone. */
+  private blowOut(x: number, y: number, from: { x: number; y: number }): void {
+    const obj = this.cells.get(y * this.level.width + x);
+    this.craters = this.craters.filter((c) => (Math.round(c.position.x) === x && Math.round(c.position.z) === y ? (c.removeFromParent(), false) : true));
+    if (!obj) return;
+    const epoch = this.epoch;
+    const [dx, dy] = [Math.sign(x - from.x), Math.sign(y - from.y)];
+    const y0 = obj.position.y;
+    const spin = (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) - 0.5;
+    void this.tween(HOLE_MS, (t) => {
+      if (epoch !== this.epoch) return;
+      obj.position.y = y0 + 1.2 * t - 14 * t * t;
+      obj.rotation.set(dy * t * 2 + spin * t, 0, -dx * t * 2 + spin * t);
+      if (t === 1) {
+        obj.visible = false;
+        obj.position.y = y0;
+        obj.rotation.set(0, 0, 0);
+      }
     });
   }
 
@@ -692,6 +941,7 @@ export class MineView {
     const epoch = this.epoch;
     // A flung crate's blast (`own` false) is its stand-in's: the crate on the board may be a fresh one by now.
     if (own) {
+      this.stopRise();
       this.hideReach();
       this.crate.visible = false;
       this.shown = undefined;
@@ -741,7 +991,9 @@ export class MineView {
       stoneShattered(c);
       spray(c.x, c.y, 9, rock, 0.18, 2.5);
     }
-    if (!b.tunnel) this.crater(b.x, b.y);
+    // No scorch on the hatch: its iron shutters, scorched, read as an open pit.
+    const hatch = this.level.bomb && b.x === this.level.bomb.x && b.y === this.level.bomb.y;
+    if (!b.tunnel && !b.holes && !hatch) this.crater(b.x, b.y);
     const g = 14;
     let last = 0;
     const flying = this.tween(BLAST_MS + CRUMBLE_MS, (t) => {

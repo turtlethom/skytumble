@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'mines' | 'dispenser';
 
 export interface Mechanic {
   id: MechanicId;
@@ -379,7 +379,7 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'bomb',
     name: 'The bomb',
-    text: 'The powder crate is a bomb, and the four tiles beside it glow: that is how far its blast reaches. A standing block beside it kicks it a tile, as it would nudge a stone. Press a fuse switch, with any part of the block or with a stone nudged onto it, and the bomb goes off at once: a cracked wall beside it falls for good, a stone shatters, and a block in the glow is thrown away from it, as far as a launch pad flies, so a fuse right beside the bomb is a launch. Staying on a fuse does nothing more: come back onto it to set off the next one. A fresh bomb drops in where the first one started, as one does if a bomb is lost over an edge.',
+    text: 'The powder crate is a bomb, and the four tiles beside it glow: that is how far its blast reaches. A standing block beside it kicks it a tile, as it would nudge a stone. Press a fuse switch, with any part of the block or with a stone nudged onto it, and the bomb goes off at once: a cracked wall beside it falls for good, a stone shatters, and a block in the glow is thrown away from it, as far as a launch pad flies, so a fuse right beside the bomb is a launch. Staying on a fuse does nothing more. A bomb spent or lost over an edge is gone: some levels have a dispense button for another.',
     basic: false,
     // Lying across the fuse presses it, and the bomb blasts the cracked wall above it open; the block rolls
     // through to the goal.
@@ -389,12 +389,32 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'slinger',
     name: 'The slinger',
-    text: 'A slinger is a catapult arm, and its flight line is always drawn on the board. Kick the bomb into it, from any side, and it flings the bomb the way its line runs: over gaps, lowered walls and stones. If the bomb hits cracked rubble it blasts a tunnel there, three tiles wide across its flight, breaking only rubble. If it hits your block it blasts beside it and throws the block on along its line. Anything else standing stops it dead on the tile before, a plain bomb again, and off the edge of the board it is lost. The block and stones bump the slinger. Each time, a fresh bomb drops in at the start.',
+    text: 'A slinger is a catapult arm, and its flight line is always drawn on the board. Kick the bomb into it, from any side, and it flings the bomb the way its line runs: over gaps, lowered walls and stones. If the bomb hits cracked rubble it blasts a tunnel there, three tiles wide across its flight, breaking only rubble. If it hits your block it blasts beside it and throws the block on along its line. Anything else standing stops it dead on the tile before, a plain bomb again, and off the edge of the board it is lost. The block and stones bump the slinger. Either way that bomb is spent.',
     basic: false,
     // Down beside the bomb, kick it east into the slinger: it flings it north into the rubble across the way,
     // and the 3×1 opens all three; back up and along to the goal.
     level: parseLevel(['...SZZZ##G', '...#......', '...#......', '...#Nl....'], [], 0, 2, [], [], parseFlows('^')),
     moves: moves('DDRUURRRR'),
+  },
+  {
+    id: 'mines',
+    name: 'Mines',
+    text: 'An iron lid in the floor is a buried mine. It blows out its own tile and the four beside it, a cross. Anything coming to rest on it sets it off: any part of the block (which falls with it), a stone nudged onto it, the bomb kicked there. It blasts as the bomb does: cracked walls beside it fall, stones shatter, and a block beside it is thrown away from it. The plain floor in its cross is gone for good; the goal, switches, fuses, slingers and the hatch stay. A blast reaching another mine sets that one off too, and the bomb as well.',
+    basic: false,
+    // Nudged east, the stone sets off the mine beside the cracked wall: the wall falls and the floor where the
+    // stone stood is gone, so the block goes round, down through the wall to the goal.
+    level: parseLevel(['.SB(', '.##Z', '.###', '...G']),
+    moves: moves('RDRRD'),
+  },
+  {
+    id: 'dispenser',
+    name: 'The dispenser',
+    text: 'The bomb comes out of a hatch in the floor. A dispense button is a press: come onto it, with any part of the block or a stone nudged there, and a fresh bomb rises out of the hatch. Only one bomb is out at a time, so pressing it while one is on the board does nothing, and nothing rises while something stands on the hatch. Some levels start with the hatch empty, so the first bomb needs the button too.',
+    basic: false,
+    // The hatch starts empty: lie across the button and a bomb rises under the cracked wall; stand on the fuse,
+    // the wall falls, and the block rolls through to the goal.
+    level: parseLevel(['S)#F#Z###G', '.....}....']),
+    moves: moves('RRRRRR'),
   },
 ];
 
@@ -459,6 +479,8 @@ export function mechanicsIn(level: Level): MechanicId[] {
   // The mine.
   if (level.bomb) found.add('bomb');
   if (tiles.includes(Tile.Slinger)) found.add('slinger');
+  if (level.mines?.length) found.add('mines');
+  if (tiles.includes(Tile.Dispenser)) found.add('dispenser');
   return [...found];
 }
 

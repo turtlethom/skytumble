@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatFlows, formatLevel, parseFlows, parseLevel } from '../src/game/ascii';
-import { fusesHeld, initialState, step } from '../src/game/rules';
+import { fusesHeld, holed, initialState, step } from '../src/game/rules';
+import { findLevel } from '../src/levels';
 import { solve, stateKey } from '../src/game/solver';
 import { Level, State, Tile } from '../src/game/types';
 import { bombErrors } from '../src/levels/validate';
@@ -31,13 +32,37 @@ describe('the bomb (the mine, the fuse a press)', () => {
     expect(step(fuse, initialState(fuse), 'right').outcome).toBe('bump');
   });
 
-  it('kicked into a gap it is lost, and a fresh one drops in at its start once that is clear', () => {
-    const level = parseLevel(['#SN.']);
+  it('kicked into a gap it is lost for good; a dispense button raises a fresh one out of the hatch', () => {
+    const level = parseLevel(['#SN.', '.)..', '.#..']);
     const r = step(level, initialState(level), 'right');
     expect(r.outcome).toBe('ok');
     expect(r.bombNudged?.lost).toBe(true);
-    expect(r.bombDrop).toEqual({ x: 2, y: 0 });
-    expect(r.state.bomb).toEqual({ x: 2, y: 0 });
+    expect(r.bombDrop).toBeUndefined();
+    expect(r.state.bomb).toBeUndefined();
+    // Lying down onto the button: a crate rises in the hatch.
+    const press = step(level, r.state, 'down');
+    expect(press.dispensed).toEqual([{ x: 1, y: 1 }]);
+    expect(press.bombDrop).toEqual({ x: 2, y: 0 });
+    expect(press.state.bomb).toEqual({ x: 2, y: 0 });
+    // Pressed again with a crate out, nothing rises.
+    const back = step(level, press.state, 'up');
+    const again = step(level, back.state, 'down');
+    expect(again.dispensed).toEqual([{ x: 1, y: 1 }]);
+    expect(again.bombDrop).toBeUndefined();
+  });
+
+  it('an empty hatch starts with no crate; a stone resting on the hatch keeps the button from raising one', () => {
+    const level = parseLevel(['S#}', ')##', '###']);
+    expect(level.bombEmpty).toBe(true);
+    expect(formatLevel(level)).toBe('S#}\n)##\n###');
+    expect(initialState(level).bomb).toBeUndefined();
+    // Lying down onto the button: up out of the hatch, unless a stone stands on it.
+    expect(step(level, initialState(level), 'down').bombDrop).toEqual({ x: 2, y: 0 });
+    const blocked = step(level, { ...initialState(level), stones: [2] }, 'down');
+    expect(blocked.dispensed).toEqual([{ x: 0, y: 1 }]);
+    expect(blocked.bombDrop).toBeUndefined();
+    expect(bombErrors(parseLevel(['S#}', '#F#']))).toContain('an empty hatch with no dispense button: no crate ever comes');
+    expect(bombErrors(parseLevel(['S#)#G']))).toContain('dispense buttons with no hatch for a crate (N or })');
   });
 
   it('a press: the move that brings the block onto a fuse sets the bomb off, in that move', () => {
@@ -48,8 +73,8 @@ describe('the bomb (the mine, the fuse a press)', () => {
     expect(on.blast?.launch).toBeUndefined();
     expect(on.state.opened).toBe(1);
     expect(on.state.block).toEqual({ x: 1, y: 0, o: 'X' });
-    // A fresh bomb at the start, at once (its start is clear); stepping off sets nothing off.
-    expect(on.state.bomb).toEqual({ x: 4, y: 1 });
+    // Spent, it doesn't come back by itself; stepping off sets nothing off.
+    expect(on.state.bomb).toBeUndefined();
     const off = step(level, on.state, 'right');
     expect(off.fused).toBeUndefined();
     expect(off.blast).toBeUndefined();
@@ -127,7 +152,7 @@ describe('the slinger (the mine, phase 2)', () => {
     expect(r.blast?.opened.map((c) => `${c.x},${c.y}`).sort()).toEqual(['8,0', '8,1', '8,2']);
     // Rubble only: the stone in its way is flown over and stays.
     expect(r.state.stones).toEqual([1 * 12 + 6]);
-    expect(r.bombDrop).toEqual({ x: 2, y: 1 });
+    expect(r.bombDrop).toBeUndefined();
     expect(r.state.block).toEqual({ x: 1, y: 1, o: 'S' });
   });
 
@@ -154,7 +179,7 @@ describe('the slinger (the mine, phase 2)', () => {
     const off = sling(['SNl..'], '>');
     const o = step(off, initialState(off), 'right');
     expect(o.fling?.end).toBe('lost');
-    expect(o.state.bomb).toEqual({ x: 1, y: 0 });
+    expect(o.state.bomb).toBeUndefined();
     // Something right in front of it: the kick bumps.
     const blocked = sling(['SNlH#'], '>');
     expect(step(blocked, initialState(blocked), 'right').outcome).toBe('bump');
@@ -170,5 +195,72 @@ describe('the slinger (the mine, phase 2)', () => {
     const tunnel = sling(['#S##ZZZ##G', '#####.....', '#####.....', '.###Nl....'], '^');
     const sol = solve(tunnel)!;
     expect(sol.moves.length).toBe(11);
+  });
+});
+
+describe('the minefield (mines that blow out the floor)', () => {
+  it('parses a mine, and prints it back', () => {
+    const level = parseLevel(['S#(#G']);
+    expect(level.mines).toEqual([{ x: 2, y: 0 }]);
+    expect(level.tiles[2]).toBe(Tile.Mine);
+    expect(formatLevel(level)).toBe('S#(#G');
+  });
+
+  it('the block on a mine falls with it, and its cross is a hole', () => {
+    const level = parseLevel(['S#(#G']);
+    const r = step(level, initialState(level), 'right');
+    expect(r.outcome).toBe('fall');
+    expect(r.mines?.map((b) => [b.x, b.y])).toEqual([[2, 0]]);
+    expect(r.mines?.[0].holes).toEqual([{ x: 2, y: 0 }, { x: 1, y: 0 }, { x: 3, y: 0 }]);
+    expect(holed(level, r.state.blown).tiles.slice(0, 5)).toEqual([Tile.Floor, Tile.Empty, Tile.Empty, Tile.Empty, Tile.Goal]);
+  });
+
+  it('a stone nudged onto one sets off a chain; the goal stays, and the holes are for good', () => {
+    const level = parseLevel(['SB(((#G', '#######']);
+    const r = step(level, initialState(level), 'right');
+    expect(r.outcome).toBe('ok');
+    expect(r.mines?.map((b) => b.x)).toEqual([2, 3, 4]);
+    expect(r.state.blown).toBe(0b111);
+    expect(r.sank).toEqual([{ x: 2, y: 0 }]);
+    const board = holed(level, r.state.blown);
+    expect([1, 2, 3, 4, 5].map((x) => board.tiles[x])).toEqual(Array(5).fill(Tile.Empty));
+    expect(board.tiles[6]).toBe(Tile.Goal);
+    // A move later the holes are still there, and the solver tells the boards apart.
+    const next = step(level, r.state, 'down');
+    expect(next.state.blown).toBe(0b111);
+    expect(stateKey(level, next.state)).not.toBe(stateKey(level, { ...next.state, blown: 0 }));
+  });
+
+  it('the crate kicked onto a mine goes off with it; the hatch is never blown out', () => {
+    const level = parseLevel(['SN(##', '#####']);
+    const r = step(level, initialState(level), 'right');
+    expect(r.mines?.map((b) => [b.x, b.y])).toEqual([[2, 0]]);
+    expect(r.state.bomb).toBeUndefined();
+    // The dispenser is never blown out.
+    expect(holed(level, r.state.blown).tiles[1]).toBe(Tile.Floor);
+  });
+
+  it('a mine blast sets off the crate in its reach; a blast throws the block, as the crate does', () => {
+    const level = parseLevel(['SB(N#', '#####']);
+    const r = step(level, initialState(level), 'right');
+    expect(r.mines?.map((b) => [b.x, b.y, !!b.holes])).toEqual([[2, 0, true], [3, 0, false]]);
+    expect(r.state.bomb).toBeUndefined();
+    // Fuse Line: the chain down the line ends in a throw east, over the gap.
+    const line = findLevel('minelab-11')!.level;
+    let at = initialState(line);
+    const results = solve(line)!.moves.map((d) => {
+      const x = step(line, at, d);
+      at = x.state;
+      return x;
+    });
+    const thrown = results.find((x) => x.mines?.some((b) => b.launch));
+    expect(thrown?.mines?.length).toBe(7);
+    expect(thrown?.blast).toMatchObject({ x: 1, y: 1 });
+    expect(thrown?.mines?.find((b) => b.launch)?.launch).toBe('right');
+  });
+
+  it('validates the minefield: cracked walls a mine opens need no crate', () => {
+    expect(bombErrors(parseLevel(['SB(Z#G']))).toEqual([]);
+    expect(bombErrors(parseLevel(['S##Z#G']))).toContain('cracked walls with no bomb or mine to open them');
   });
 });

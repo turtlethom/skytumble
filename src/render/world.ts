@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ashMoves, blockCells, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { ashMoves, blockCells, crossOf, holed, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
@@ -25,7 +25,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
-import { MineView, makeCrackedWall, makeFusePlate, makeSlinger } from './mine';
+import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeHatch, makeMineLid, makeSlinger } from './mine';
 
 const COLORS = {
   hole: 0x1d1a2b,
@@ -560,6 +560,8 @@ export class World {
    * speed into the fall instead of easing to a stop).
    */
   private falling: { block: Block; solid: (x: number, y: number) => boolean; off: boolean } | null = null;
+  /** The minefield's tiles a blast can blow out (cell keys): never merged into the still board. */
+  private blowable = new Set<number>();
   /** How the block was moving as the move hands over to its fall (in its floor's frame): velocity, spin, the edge it turned about. */
   private momentum: { v: THREE.Vector3; w: THREE.Vector3; dir: Dir; pivot?: THREE.Vector3; nose?: boolean } | null = null;
 
@@ -812,7 +814,7 @@ export class World {
     this.lavas = [];
     this.waterRest = null;
     this.mine?.dispose();
-    this.mine = level.bomb || level.cracks ? new MineView(level, (ms, f) => this.tween(ms, f), (id) => void this.sound(id)) : null;
+    this.mine = level.bomb || level.cracks || level.mines ? new MineView(level, (ms, f) => this.tween(ms, f), (id) => void this.sound(id)) : null;
     if (this.mine) this.frames[0].add(this.mine.group);
 
     const layers = this.hasCeiling ? [0, 1] : [0];
@@ -827,6 +829,19 @@ export class World {
           this.layerGroups[layer].add(obj);
           this.tiles.set(this.cellKey(layer, x, y, level.width, level.height), { obj, baseY: 0 });
         }
+      }
+    }
+    // The minefield: the plain floor in each mine's cross can blow out, so it stays out of the merged board.
+    this.blowable.clear();
+    for (const m of level.mines ?? []) {
+      for (const [x, y] of crossOf(m)) {
+        if (x < 0 || y < 0 || x >= level.width || y >= level.height || level.tiles[y * level.width + x] !== Tile.Floor) continue;
+        if (level.bomb?.x === x && level.bomb.y === y) continue;
+        const key = this.cellKey(0, x, y, level.width, level.height);
+        const view = this.tiles.get(key);
+        if (!view) continue;
+        this.blowable.add(key);
+        this.mine?.addCell(x, y, view.obj);
       }
     }
     for (const layer of layers) {
@@ -1870,6 +1885,30 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Dispenser) {
+      // A dispense button: a square iron plate with a crate rising on it.
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), makeDispenseButton());
+      return g;
+    }
+
+    if (tile === Tile.Mine) {
+      // A mine (the minefield): a domed iron lid flush with the floor; it and its cross blow out for good.
+      const lid = makeMineLid();
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), lid);
+      this.mine?.addMine(group, x, y, lid);
+      this.mine?.addCell(x, y, g);
+      return g;
+    }
+
+    const bomb = this.level?.bomb;
+    if (tile === Tile.Floor && layer === 0 && bomb && bomb.x === x && bomb.y === y) {
+      // The crate's dispenser: a hatch it rises out of.
+      const hatch = makeHatch(this.theme.floor.color);
+      g.add(hatch.group);
+      this.mine?.addHatch(hatch.shutters);
+      return g;
+    }
+
     if (tile === Tile.Slinger) {
       // A slinger (the mine, phase 2): a catapult arm on a timber frame, cocked toward its way.
       const { group: frame, arm } = makeSlinger(DIRS[group]);
@@ -2886,14 +2925,24 @@ export class World {
     return this.mine?.sink() ?? Promise.resolve();
   }
 
-  bombDrop(at: { x: number; y: number }): Promise<void> {
-    return this.mine?.drop(at) ?? Promise.resolve();
+  bombDrop(at: { x: number; y: number }, afterBlast = true): Promise<void> {
+    return this.mine?.drop(at, afterBlast ? undefined : 200) ?? Promise.resolve();
   }
 
   /** The blast: resolves as the throw should start; stones beside it shatter, and the fuse's icon goes. */
   bombBlast(b: NonNullable<StepResult['blast']>): Promise<void> {
     return (
       this.mine?.blast(b, (c) => {
+        const m = this.stoneMesh(c);
+        if (m) m.visible = false;
+      }) ?? Promise.resolve()
+    );
+  }
+
+  /** The minefield's part of a move: its mines going off in turn, resolving as the throw or fall should start. */
+  mineBlasts(blasts: NonNullable<StepResult['mines']>): Promise<void> {
+    return (
+      this.mine?.mineBlasts(blasts, (c) => {
         const m = this.stoneMesh(c);
         if (m) m.visible = false;
       }) ?? Promise.resolve()
@@ -3354,7 +3403,7 @@ export class World {
   prepareFall(level: Level | null, state: State): void {
     this.momentum = null;
     if (!level) return void (this.falling = null);
-    const view = layerView(level, state.layer ?? 0);
+    const view = layerView(holed(level, state.blown), state.layer ?? 0);
     const solid = (x: number, y: number) => isSolid(view, x, y, state.bridges, state.hedges ?? 0);
     this.falling = { block: state.block, solid, off: blockCells(state.block).every(([x, y]) => !solid(x, y)) };
   }
@@ -4312,7 +4361,7 @@ export class World {
     const hidden: THREE.Mesh[] = [];
     const seen = new Set<THREE.Object3D>();
     for (const [key, view] of this.tiles) {
-      if (key < 0 || key >= level.width * level.height || !STILL_TILES.has(level.tiles[key])) continue;
+      if (key < 0 || key >= level.width * level.height || !STILL_TILES.has(level.tiles[key]) || this.blowable.has(key)) continue;
       view.obj.traverse((part) => {
         if (!part.userData.still) return;
         part.traverseVisible((o) => {
