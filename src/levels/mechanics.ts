@@ -238,9 +238,10 @@ export const MECHANICS: Mechanic[] = [
     text: 'A square switch works only while something rests on it: a cube, half a lying block, or the cube you aren\'t moving. Its walls stay switched while it\'s held, and switch back the moment it\'s let go. A wall that comes up under a cube waits until the cube moves off, so park a cube on the wall before the holder leaves.',
     basic: false,
     // The new cube pops onto the held switch, which keeps the wall down; the other cube rolls onto the wall, and the holder joins it there. Letting go raises the wall behind.
-    // Laid out north to south, so the wall never hides the switch from the camera.
-    level: parseLevel(['....G', '...#H', 'S##]O']),
-    moves: moves('RRTURTUU'),
+    // The switch, the wall and the goal in one row across the front, so the wall hides neither the switch
+    // nor the goal from the camera (north to south it hid the goal, south to north the switch).
+    level: parseLevel(['S..', '#..', '#..', 'V#.', 'OHG']),
+    moves: moves('DDTRDTRR'),
   },
   {
     id: 'lights',
@@ -402,9 +403,11 @@ export const MECHANICS: Mechanic[] = [
     text: 'An iron lid in the floor is a buried mine. It blows out its own tile and the four beside it, a cross. Anything coming to rest on it sets it off: any part of the block (which falls with it), a stone nudged onto it, the bomb kicked there. It blasts as the bomb does: cracked walls beside it fall, stones shatter, and a block beside it is thrown away from it. The plain floor in its cross is gone for good; the goal, switches, fuses, slingers and the hatch stay. A blast reaching another mine sets that one off too, and the bomb as well.',
     basic: false,
     // Nudged east, the stone sets off the mine beside the cracked wall: the wall falls and the floor where the
-    // stone stood is gone, so the block goes round, down through the wall to the goal.
-    level: parseLevel(['.SB(', '.##Z', '.###', '...G']),
-    moves: moves('RDRRD'),
+    // stone stood is gone, so the block goes round, through the wall and on to the goal. The mine and the
+    // stone are in the front row and the goal off the wall's line, so the wall hides nothing (the user,
+    // 2026-12-20).
+    level: parseLevel(['....G', '.####', '.##Z#', '.SB(.']),
+    moves: moves('RURRRU'),
   },
   {
     id: 'dispenser',
@@ -432,8 +435,8 @@ export const MECHANICS: Mechanic[] = [
     text: 'Rubble with a color glowing through its cracks has a switch buried under it, its shape on top; a brass fuse tip poking out means a fuse. A blast that opens the rubble uncovers the piece for good, and from then on it works like any other. What a buried switch moves is in plain sight from the start, in its color.',
     basic: false,
     // Lie onto the fuse: the crate's blast opens the rubble over a switch. Roll onto it: the bridge comes out,
-    // and on to the goal.
-    level: buryLevel(parseLevel(['....N.....', 'S#F#Z#0##G']), 'o0'),
+    // and on to the goal. The crate is in front of the rubble, so the rubble never hides it (the user, 2026-12-20).
+    level: buryLevel(parseLevel(['S#F#Z#0##G', '....N.....']), 'o0'),
     moves: moves('RRRRRR'),
   },
 ];

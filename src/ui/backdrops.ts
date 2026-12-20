@@ -1222,6 +1222,246 @@ function cinderSalamander(x: number, y: number, k: number, walk: number): string
       </g>`;
 }
 
+// Copper Seam: looking across the timbered shaft, as in play (render/workings.ts), with no sky (the open working
+// read as mountains). Daylight falls from high up the shaft through dust; the cribbed walls, framed in beams and
+// posts, sink into the dark, the side walls running toward the far one so it reads as a shaft. A side tunnel in
+// the far wall glows with its lanterns either side of the islands, track running out onto a plank shelf, a cart
+// in one; the lift cage hangs on its cables; a ladder runs down; slabs of the board's slate float in the dark,
+// veined with copper; the bats loop (the user: "i like the bats").
+
+/** Where the shaft's walls run to: its far corners' lines meet here. */
+const SHAFT_VP = { x: 800, y: 470 };
+
+/**
+ * The far wall's cribbing from x0 to x1, y0 to y1: courses of square timbers, butt joints staggered, a heavy
+ * beam every eighth course and posts at `posts`.
+ */
+function cribWall(x0: number, x1: number, y0: number, y1: number, rand: () => number, posts: number[]): string {
+  const course = 30;
+  let lines = '';
+  let lit = '';
+  let joints = '';
+  let beams = '';
+  for (let y = y0, i = 0; y < y1; y += course, i++) {
+    lines += `M${x0} ${y}H${x1}`;
+    lit += `M${x0} ${y + 2}H${x1}`;
+    if (i % 6 === 3) beams += `<rect x="${x0}" y="${y - 4}" width="${x1 - x0}" height="20" fill="#3a2b1e"/><rect x="${x0}" y="${y - 4}" width="${x1 - x0}" height="3" fill="#8a6a48" opacity="0.45"/>`;
+    for (let x = x0 + (i % 2) * 140 + rand() * 60; x < x1; x += 260 + rand() * 80) joints += `M${r1(x)} ${y + 1}v${course - 2}`;
+  }
+  let frame = '';
+  for (const px of posts) frame += `<rect x="${px - 9}" y="${y0}" width="18" height="${y1 - y0}" fill="#36281b"/><rect x="${px - 9}" y="${y0}" width="4" height="${y1 - y0}" fill="#8a6a48" opacity="0.4"/>`;
+  return `<path fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="3" d="${lines}"/><path fill="none" stroke="#a8865e" stroke-opacity="0.18" stroke-width="1.5" d="${lit}"/><path fill="none" stroke="#000" stroke-opacity="0.4" stroke-width="2" d="${joints}"/>${beams}${frame}`;
+}
+
+/**
+ * A side wall of the shaft, seen running from its far corner at `corner` out to `outer` (off screen): courses
+ * along lines toward the shaft's vanishing point, timbers growing toward the viewer, beams and posts likewise.
+ */
+function cribSide(corner: number, outer: number, rand: () => number): string {
+  const t = (outer - SHAFT_VP.x) / (corner - SHAFT_VP.x);
+  const at = (cy: number, u: number) => [corner + (outer - corner) * u, cy + (SHAFT_VP.y + (cy - SHAFT_VP.y) * t - cy) * u];
+  const course = 30;
+  let lines = '';
+  let joints = '';
+  let beams = '';
+  for (let cy = -10, i = 0; cy < 920; cy += course, i++) {
+    const [ox, oy] = at(cy, 1);
+    lines += `M${corner} ${cy}L${r1(ox)} ${r1(oy)}`;
+    if (i % 6 === 3) {
+      const [bx, by] = at(cy + 11, 1);
+      beams += `M${corner} ${cy - 2}L${r1(ox)} ${r1(oy - 4)}L${r1(bx)} ${r1(by)}L${corner} ${cy + 11}Z`;
+    }
+    for (let u = (i % 2) * 0.16 + rand() * 0.06; u < 1; u += 0.32 + u * 0.2) {
+      const [ax, ay] = at(cy, u);
+      const [, by] = at(cy + course, u);
+      joints += `M${r1(ax)} ${r1(ay + 1)}L${r1(ax)} ${r1(by - 1)}`;
+    }
+  }
+  let posts = '';
+  for (const u of [0.3, 0.68]) {
+    const [px] = at(0, u);
+    const w = (14 + 40 * u) * Math.sign(outer - corner);
+    posts += `<rect x="${r1(Math.min(px, px + w))}" y="-10" width="${r1(Math.abs(w))}" height="920" fill="#33261a"/>`;
+  }
+  return `<path fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="3" d="${lines}"/><path fill="none" stroke="#000" stroke-opacity="0.4" stroke-width="2.5" d="${joints}"/><path fill="#3a2b1e" d="${beams}"/>${posts}`;
+}
+
+/**
+ * A side tunnel in the far wall at `x` (its middle), its sill at `y`: a square timber set, rock inside darkening to
+ * black with smaller sets receding, a lantern at the mouth and one inside, track running out onto a plank shelf,
+ * and a cart just inside if `cart`.
+ */
+function mineTunnel(x: number, y: number, cart: boolean): string {
+  const [w, h] = [150, 150];
+  const [x0, top] = [x - w / 2, y - h];
+  let sets = '';
+  for (const k of [0.78, 0.6, 0.46, 0.36]) {
+    const [sw, sh] = [w * k, h * k];
+    const sy = y - h * 0.12 * (1 - k) * 2 - sh;
+    sets += `<path fill="none" stroke="#3a2a1c" stroke-opacity="${r1(k)}" stroke-width="${r1(8 * k)}" d="M${r1(x - sw / 2)} ${r1(sy + sh)}V${r1(sy)}H${r1(x + sw / 2)}V${r1(sy + sh)}"/>`;
+  }
+  // The track: rails from the dark out over the sill onto the shelf, spreading toward the viewer.
+  const rails = `M${x - 14} ${y - 36}L${x - 30} ${y + 30}M${x + 14} ${y - 36}L${x + 30} ${y + 30}`;
+  let sleepers = '';
+  for (const [k, sy] of [[0.5, y - 28], [0.7, y - 12], [0.9, y + 6], [1.1, y + 24]]) sleepers += `M${r1(x - 24 * k)} ${r1(sy)}h${r1(48 * k)}`;
+  const shelf = `M${x0 - 6} ${y}H${x0 + w + 6}L${x0 + w + 26} ${y + 34}H${x0 - 26}Z`;
+  let planks = '';
+  for (let i = 1; i < 7; i++) planks += `M${r1(x0 - 6 + ((w + 12) * i) / 7)} ${y}L${r1(x0 - 26 + ((w + 52) * i) / 7)} ${y + 34}`;
+  const theCart = cart
+    ? `<path fill="#2a1d14" d="M${x - 32} ${y - 64}h64l-7 26h-50z"/><path fill="none" stroke="#c8773a" stroke-opacity="0.5" stroke-width="2" d="M${x - 32} ${y - 64}h64"/><circle cx="${x - 17}" cy="${y - 36}" r="6" fill="#16100b"/><circle cx="${x + 17}" cy="${y - 36}" r="6" fill="#16100b"/>`
+    : '';
+  return `
+      <circle cx="${x}" cy="${y - h * 0.55}" r="${w * 0.95}" fill="url(#bd-mine-lamp)" opacity="0.55"/>
+      <rect x="${x0}" y="${top}" width="${w}" height="${h}" fill="url(#bd-mine-mouth)"/>
+      ${sets}
+      <circle cx="${x}" cy="${y - h * 0.62}" r="20" fill="url(#bd-mine-lamp)"/>
+      <path fill="none" stroke="#6e655c" stroke-width="2.5" d="${rails}"/>
+      <path fill="none" stroke="#3a2a1c" stroke-width="4" d="${sleepers}"/>
+      ${theCart}
+      <path fill="#5a432e" d="${shelf}"/><path fill="none" stroke="#2a1d14" stroke-width="2" d="${planks}"/><path fill="none" stroke="#9a7650" stroke-opacity="0.5" stroke-width="2" d="M${x0 - 6} ${y + 1}H${x0 + w + 6}"/>
+      <rect x="${x0 - 12}" y="${top - 18}" width="${w + 24}" height="20" fill="#5e4630"/><rect x="${x0 - 12}" y="${top - 18}" width="${w + 24}" height="4" fill="#a07a50" opacity="0.6"/>
+      <rect x="${x0 - 10}" y="${top}" width="16" height="${h}" fill="#4f3b28"/><rect x="${x0 + w - 6}" y="${top}" width="16" height="${h}" fill="#4f3b28"/>
+      <path fill="none" stroke="#8a6a48" stroke-opacity="0.5" stroke-width="3" d="M${x0 - 8} ${top}V${y}M${x0 + w - 4} ${top}V${y}"/>
+      ${mineLantern(x0 - 26, top + 18)}`;
+}
+
+/** A lantern hung on a nail, its glass lit and a pool of light round it. */
+function mineLantern(x: number, y: number): string {
+  return `<circle cx="${x}" cy="${y + 12}" r="46" fill="url(#bd-mine-lamp)"/><path fill="none" stroke="#1c140e" stroke-width="2" d="M${x} ${y - 6}v6"/><rect x="${x - 6}" y="${y}" width="12" height="16" rx="2" fill="#ffd98a"/><path fill="none" stroke="#2a1d14" stroke-width="2" d="M${x - 6} ${y}h12M${x - 6} ${y + 16}h12M${x} ${y}v16"/>`;
+}
+
+/** The lift cage on its cables, its lantern inside, riding slowly up and down (`bd-lift`). */
+function mineCage(x: number, y: number): string {
+  const [w, h] = [96, 112];
+  let bars = '';
+  for (let i = 1; i < 6; i++) bars += `M${r1(x - w / 2 + (w * i) / 6)} ${y}v${h}`;
+  return `
+      <g class="bd-lift">
+        <path fill="none" stroke="#14100c" stroke-width="3" d="M${x - 30} ${y - 12}V-600M${x + 30} ${y - 12}V-600"/>
+        <path fill="none" stroke="#2a2018" stroke-width="3" d="M${x - 30} ${y - 12}L${x - w / 2} ${y}M${x + 30} ${y - 12}L${x + w / 2} ${y}"/>
+        <circle cx="${x}" cy="${y + h * 0.45}" r="${w}" fill="url(#bd-mine-lamp)" opacity="0.7"/>
+        <rect x="${x - w / 2}" y="${y}" width="${w}" height="${h}" fill="#1a130d" opacity="0.55"/>
+        <circle cx="${x}" cy="${y + 26}" r="9" fill="#ffd98a"/>
+        <path fill="none" stroke="#2e231a" stroke-width="3" d="${bars}"/>
+        <rect x="${x - w / 2 - 4}" y="${y - 4}" width="${w + 8}" height="9" fill="#4e3b29"/>
+        <rect x="${x - w / 2 - 4}" y="${y + h - 5}" width="${w + 8}" height="11" fill="#4e3b29"/>
+        <path fill="none" stroke="#4e3b29" stroke-width="6" d="M${x - w / 2} ${y}v${h}M${x + w / 2} ${y}v${h}M${x - w / 2} ${y + h * 0.55}h${w}"/>
+        <path fill="none" stroke="#9a7650" stroke-opacity="0.45" stroke-width="2" d="M${x - w / 2 - 4} ${y - 4}h${w + 8}"/>
+      </g>`;
+}
+
+/** A ladder down the far wall from `y0`, its rungs into the dark. */
+function mineLadder(x: number, y0: number): string {
+  let rungs = '';
+  for (let y = y0 + 14; y < 900; y += 26) rungs += `M${x} ${y}h36`;
+  return `<path fill="none" stroke="#3e2e20" stroke-width="5" d="M${x} ${y0}V900M${x + 36} ${y0}V900"/><path fill="none" stroke="#3e2e20" stroke-width="4" d="${rungs}"/>`;
+}
+
+/**
+ * A floating slab of the board's slate, seen a little from above: slabs on top with a copper vein running
+ * across one, a rock face, shards hanging beneath.
+ */
+function mineSlab(x: number, y: number, w: number, fade: number): string {
+  const dep = w * 0.2;
+  const face = w * 0.08;
+  const [x0, x1] = [x - w / 2, x + w / 2];
+  const sk = w * 0.06;
+  const top = `M${r1(x0)} ${r1(y)}L${r1(x1)} ${r1(y)}L${r1(x1 - sk)} ${r1(y - dep)}L${r1(x0 + sk)} ${r1(y - dep)}Z`;
+  let tiles = '';
+  const cols = 5;
+  for (let i = 1; i < cols; i++) tiles += `M${r1(x0 + (w * i) / cols)} ${r1(y)}L${r1(x0 + sk + ((w - 2 * sk) * i) / cols)} ${r1(y - dep)}`;
+  tiles += `M${r1(x0 + sk / 2)} ${r1(y - dep / 2)}L${r1(x1 - sk / 2)} ${r1(y - dep / 2)}`;
+  let shards = `M${r1(x0)} ${r1(y + face)}`;
+  const n = 7;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    shards += `L${r1(x0 + w * t)} ${r1(y + face + (i % 2 ? w * (0.14 + 0.2 * Math.sin(t * Math.PI)) : w * 0.04))}`;
+  }
+  shards += `L${r1(x1)} ${r1(y + face)}Z`;
+  // The vein: a thin bright line wandering across the top, and down the face.
+  const vein = `M${r1(x0 + w * 0.22)} ${r1(y - dep * 0.08)}L${r1(x0 + w * 0.3)} ${r1(y - dep * 0.42)}L${r1(x0 + w * 0.42)} ${r1(y - dep * 0.5)}L${r1(x0 + w * 0.5)} ${r1(y - dep * 0.86)}M${r1(x0 + w * 0.22)} ${r1(y)}l${r1(-w * 0.01)} ${r1(face * 0.9)}`;
+  return `<g opacity="${fade}"><path fill="#241e1b" d="${shards}"/><rect x="${r1(x0)}" y="${r1(y)}" width="${r1(w)}" height="${r1(face)}" fill="#3e3935"/><path fill="#6a6560" d="${top}"/><path fill="none" stroke="#4a4541" stroke-width="${r1(Math.max(1, w * 0.005))}" d="${tiles}"/><path fill="none" stroke="#e09050" stroke-width="${r1(Math.max(1.2, w * 0.007))}" stroke-linecap="round" d="${vein}"/></g>`;
+}
+
+/** A bat, wings out, looping (`bd-bat`) and beating fast. */
+function mineBat(x: number, y: number, k: number, delay: number, dur: number): string {
+  return `
+      <g class="bd-drift bd-bat" style="--x:${x}px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
+        <g transform="scale(${k})"><g class="bd-wings bd-flit"><path fill="#0d0907" d="M0 -3C-4 -7 -10 -9 -22 -6C-18 -3 -18 0 -20 3C-15 1 -12 2 -10 5C-7 2 -4 2 -2 5H2C4 2 7 2 10 5C12 2 15 1 20 3C18 0 18 -3 22 -6C10 -9 4 -7 0 -3Z"/></g><ellipse cy="0" rx="3" ry="5" fill="#0d0907"/><path fill="#0d0907" d="M-3 -4l-1 -4 3 2zM3 -4l1 -4 -3 2z"/></g>
+      </g>`;
+}
+
+function mineBackdrop(): string {
+  const rand = seeded(31);
+  let dust = '';
+  for (let i = 0; i < 30; i++) {
+    const x = 560 + rand() * 480;
+    dust += `<circle class="bd-drift bd-dust" r="${r1(1.2 + rand() * 1.8)}" fill="#f4e6c8" style="--x:${r1(x)}px;--y:${r1(-20 + rand() * 300)}px;--delay:${r1(-rand() * 30)}s;--dur:${r1(18 + rand() * 14)}s"/>`;
+  }
+  let farLamps = '';
+  for (const [fx, fy] of [[330, 700], [700, 760], [980, 720], [1270, 790], [520, 820]]) farLamps += `<circle cx="${fx}" cy="${fy}" r="16" fill="url(#bd-mine-lamp)" opacity="0.55"/><circle cx="${fx}" cy="${fy}" r="2.5" fill="#ffd98a" opacity="0.8"/>`;
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-mine-far" x1="0" y1="0" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#4a3b2c"/><stop offset="0.2" stop-color="#2e241a"/><stop offset="0.45" stop-color="#1a130d"/><stop offset="0.75" stop-color="#0c0806"/><stop offset="1" stop-color="#060403"/>
+      </linearGradient>
+      <linearGradient id="bd-mine-side" x1="0" y1="0" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#56442f"/><stop offset="0.2" stop-color="#36291d"/><stop offset="0.55" stop-color="#18110b"/><stop offset="1" stop-color="#050302"/>
+      </linearGradient>
+      <linearGradient id="bd-mine-deep" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#050302" stop-opacity="0"/><stop offset="0.45" stop-color="#050302" stop-opacity="0"/><stop offset="1" stop-color="#050302" stop-opacity="0.85"/>
+      </linearGradient>
+      <linearGradient id="bd-mine-beam" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f6ecd2" stop-opacity="0.34"/><stop offset="0.6" stop-color="#f6ecd2" stop-opacity="0.08"/><stop offset="1" stop-color="#f6ecd2" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="bd-mine-day" cx="0.5" cy="0" r="0.6">
+        <stop offset="0" stop-color="#ece2c8" stop-opacity="0.42"/><stop offset="1" stop-color="#ece2c8" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="bd-mine-lamp" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#ffcf7a" stop-opacity="0.85"/><stop offset="0.35" stop-color="#e8903e" stop-opacity="0.35"/><stop offset="1" stop-color="#c8773a" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="bd-mine-mouth" cx="0.5" cy="0.15" r="0.9">
+        <stop offset="0" stop-color="#5a4232"/><stop offset="0.35" stop-color="#2a1d14"/><stop offset="0.7" stop-color="#0c0806"/><stop offset="1" stop-color="#050302"/>
+      </radialGradient>
+    </defs>
+    <rect width="1600" height="900" fill="#0a0705"/>
+    <g class="bd-layer" data-depth="0.06">
+      <rect x="-400" y="0" width="2400" height="900" fill="url(#bd-mine-far)"/>
+      ${cribWall(-400, 2000, -2, 900, rand, [-60, 520, 800, 1080, 1660])}
+      ${mineLadder(1150, 150)}
+      ${farLamps}
+      <path fill="#1a120c" d="M-400 806H2000v20H-400zM-400 868H2000v18H-400z" opacity="0.8"/>
+      ${mineTunnel(380, 440, false)}
+      ${mineTunnel(1230, 560, true)}
+    </g>
+    <g class="bd-layer" data-depth="0.14">
+      ${mineCage(1040, 40)}
+    </g>
+    <g class="bd-layer" data-depth="0.22">
+      <path fill="url(#bd-mine-side)" d="M-400 -10H230V910H-400Z"/>
+      ${cribSide(230, -400, rand)}
+      <path fill="url(#bd-mine-side)" d="M1370 -10H2000V910H1370Z"/>
+      ${cribSide(1370, 2000, rand)}
+      <rect x="216" y="-10" width="26" height="920" fill="#3e2f20"/><rect x="216" y="-10" width="5" height="920" fill="#9a7650" opacity="0.5"/>
+      <rect x="1358" y="-10" width="26" height="920" fill="#3e2f20"/><rect x="1379" y="-10" width="5" height="920" fill="#9a7650" opacity="0.35"/>
+    </g>
+    <rect width="1600" height="900" fill="url(#bd-mine-deep)"/>
+    <rect width="1600" height="900" fill="url(#bd-mine-day)"/>
+    <path fill="url(#bd-mine-beam)" d="M640 0H960L1090 900H510Z"/>
+    <g class="bd-layer" data-depth="0.38">
+      ${mineSlab(300, 700, 230, 1)}
+      ${mineSlab(1400, 770, 150, 0.75)}
+    </g>
+    <g class="bd-layer" data-depth="0.56">
+      ${dust}
+      ${mineBat(260, 250, 1.6, -3, 16)}
+      ${mineBat(1320, 330, 1.3, -11, 19)}
+      ${mineBat(1060, 170, 1.1, -7, 22)}
+    </g>
+  </svg>`;
+}
+
 /** Backdrops by chapter id. */
 export const BACKDROPS: Record<string, () => string> = {
   glade: gladeBackdrop,
@@ -1233,4 +1473,5 @@ export const BACKDROPS: Record<string, () => string> = {
   hollow: hollowBackdrop,
   cay: cayBackdrop,
   cinder: cinderBackdrop,
+  mine: mineBackdrop,
 };

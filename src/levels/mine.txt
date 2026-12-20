@@ -1,4 +1,4 @@
-title: World 10 (batch 1, before its look)
+title: Copper Seam
 
 === mine-01
 par: 11

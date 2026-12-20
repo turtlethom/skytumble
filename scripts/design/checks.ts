@@ -518,8 +518,8 @@ export function flipNS(d: Draft): Draft {
 
 /**
  * What a wall hides from the opening camera, which looks north: a wall that can stand raised hides the
- * one or two tiles directly north of it. Lists the switches, belts, pads, rings, shape switches and the
- * goal it hides.
+ * one or two tiles directly north of it. Lists the switches, belts, pads, rings, shape switches, the
+ * goal, and the mine's crate, hatch, mines and stones it hides.
  */
 export function hidden(level: Level): string[] {
   const pressed = switchGroups(level);
@@ -541,18 +541,28 @@ export function hidden(level: Level): string[] {
     [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger', [Tile.Dispenser]: 'dispense button', [Tile.Charge]: 'charge',
   };
   const out: string[] = [];
+  /** Whether a wall one or two tiles south hides the piece at x,y (and says so). */
+  const behindWall = (x: number, y: number, what: string): boolean => {
+    for (const dy of [1, 2]) {
+      if (!tall(x, y + dy)) continue;
+      const j = (y + dy) * level.width + x;
+      const wall = level.tiles[j] === Tile.Cracked ? 'cracked wall' : `${COLOR[level.groups[j]] ?? ''} wall`;
+      out.push(`${what} at ${x},${y} is behind the ${wall} at ${x},${y + dy}`);
+      return true;
+    }
+    return false;
+  };
+  // The mine's crate, its hatch, its mines, and stones aren't tiles but places, and hide just the same
+  // (the user, 2026-12-20, on How To Play's Mines and Buried pieces: "the feature shouldn't be hidden").
+  if (level.bomb) behindWall(level.bomb.x, level.bomb.y, level.bombEmpty ? 'hatch' : 'crate');
+  for (const m of level.mines ?? []) behindWall(m.x, m.y, 'mine');
+  for (const s of level.stones ?? []) behindWall(s.x, s.y, 'stone');
   level.tiles.forEach((t, i) => {
     const what = name[t];
     if (!what) return;
     const [x, y] = [i % level.width, Math.floor(i / level.width)];
     const color = isSwitch(t) ? `${COLOR[level.groups[i]] ?? ''} ` : '';
-    for (const dy of [1, 2]) {
-      if (!tall(x, y + dy)) continue;
-      const j = (y + dy) * level.width + x;
-      const wall = level.tiles[j] === Tile.Cracked ? 'cracked wall' : `${COLOR[level.groups[j]] ?? ''} wall`;
-      out.push(`${color}${what} at ${x},${y} is behind the ${wall} at ${x},${y + dy}`);
-      return;
-    }
+    if (behindWall(x, y, `${color}${what}`)) return;
     // A glass tube is about as tall as a wall. The camera looks north from the board's middle, so off
     // centre it looks a little sideways: a tube just south, or one south and one tile toward the middle,
     // covers the tile (toy-15's cube switch hid behind the south line's end). Tubes behind tubes are fine,

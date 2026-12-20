@@ -3,6 +3,7 @@ import { StepResult, initialState, lavaAt, step, swap, tileAt, wallUp } from '..
 import { Tile } from '../src/game/types';
 import { CAMPAIGN, findLevel } from '../src/levels';
 import { MECHANICS, Mechanic, MechanicId, mechanicsIn } from '../src/levels/mechanics';
+import { hidden } from '../scripts/design/checks';
 
 /** A scene's rolls, in order (swaps between split cubes change the state but aren't steps). */
 function run(m: Mechanic): StepResult[] {
@@ -32,6 +33,12 @@ describe('How To Play scenes', () => {
       expect(results[results.length - 1].outcome).toBe('win');
     });
   }
+
+  // The user, 2026-12-20: "especially in how to play, the feature shouldn't be hidden" (the mine and the
+  // buried switch's crate stood behind their cracked walls).
+  it('hide nothing behind a wall from the camera', () => {
+    expect(MECHANICS.flatMap((m) => hidden(m.level).map((h) => `${m.id}: ${h}`))).toEqual([]);
+  });
 
   it('show the mechanic they describe', () => {
     expect(run(entry('extraHeavy')).some((r) => r.toggled)).toBe(true);
@@ -281,10 +288,10 @@ describe('How To Play unlocks', () => {
 
   it('show a stone nudged onto a mine: the cracked wall falls, the floor behind it is gone for good', () => {
     const mines = run(entry('mines'));
-    expect(mines[0].mines?.[0]).toMatchObject({ x: 3, y: 0, opened: [{ x: 3, y: 1 }], holes: [{ x: 3, y: 0 }, { x: 2, y: 0 }] });
-    expect(mines[0].sank).toEqual([{ x: 3, y: 0 }]);
+    expect(mines[0].mines?.[0]).toMatchObject({ x: 3, y: 3, opened: [{ x: 3, y: 2 }], holes: [{ x: 3, y: 3 }, { x: 2, y: 3 }] });
+    expect(mines[0].sank).toEqual([{ x: 3, y: 3 }]);
     expect(mines[1].state.blown).toBe(1);
-    expect(mines[4].outcome).toBe('win');
+    expect(mines[5].outcome).toBe('win');
     expect(mechanicsIn(entry('mines').level)).toEqual(['stones', 'mines']);
     expect(mechanicsIn(findLevel('minelab-09')!.level)).toEqual(['mines']);
   });
@@ -300,9 +307,9 @@ describe('How To Play unlocks', () => {
 
   it('show the crate uncovering a buried switch, and the switch putting out the bridge to the goal', () => {
     const b = run(entry('buried'));
-    expect(b[0].blast?.opened).toEqual([{ x: 4, y: 1 }]);
+    expect(b[0].blast?.opened).toEqual([{ x: 4, y: 0 }]);
     expect(b[0].state.bridges).toBe(0);
-    expect(b[2].pressed).toEqual([{ x: 4, y: 1 }]);
+    expect(b[2].pressed).toEqual([{ x: 4, y: 0 }]);
     expect(b[2].state.bridges).toBe(1);
     expect(b[5].outcome).toBe('win');
     expect(mechanicsIn(entry('buried').level)).toEqual(['bomb', 'buried']);

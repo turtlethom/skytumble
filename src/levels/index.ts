@@ -42,6 +42,8 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('cay', cay),
   // World 9, Cinderfall: lava streams that switches cut and restart, and stones that cool in them (2026-12-06).
   parseChapter('cinder', cinder),
+  // World 10, Copper Seam: the powder crate, fuses, cracked walls, slingers, mines, charges and buried pieces (2026-12-20).
+  parseChapter('mine', mine),
   // The rule prototypes from the ice lab playtest.
   parseChapter('lab', lab),
   // Launch-pad prototypes for the Windy Peaks lab playtest.
@@ -72,10 +74,9 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('lavalab', lavalab),
   // The powder crate, fuse switches and cracked walls, for world 10's lab playtest.
   parseChapter('minelab', minelab),
-  parseChapter('mine', mine),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'mine']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;

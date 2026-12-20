@@ -25,6 +25,7 @@ const ISLAND: Record<string, string> = {
   hollow: 'hollow',
   cay: 'lagoon',
   cinder: 'crater',
+  mine: 'mine',
 };
 
 /** A misted teaser island after the newest world, while the next one is being built. */
@@ -685,7 +686,7 @@ export class SkyMap {
 }
 
 /** Worlds whose mechanics have no one-trick guard (no signature), labeled by hand. */
-const WORLD_LABEL: Record<string, string> = { paint: 'Split & paint', hollow: 'Lights & holds', cay: 'Stones & water', cinder: 'Lava & stones' };
+const WORLD_LABEL: Record<string, string> = { paint: 'Split & paint', hollow: 'Lights & holds', cay: 'Stones & water', cinder: 'Lava & stones', mine: 'Crates & fuses' };
 
 /** The mechanic line under a world's name on the strip. */
 export function signatureBadge(c: Chapter): string {

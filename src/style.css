@@ -1359,6 +1359,34 @@ body[data-theme='lagoon'] .dialog h2::after {
     radial-gradient(circle at 64% 2%, rgba(255, 140, 60, 0.7) 0, rgba(255, 140, 60, 0) 10%),
     linear-gradient(var(--cliff), var(--cliff-dark));
 }
+/* Copper Seam's island (2026-12-20, with its scenery): dark slate with a copper vein and rim, timber cribbing
+   beneath, and a side tunnel's square timber set in it, its lantern glowing inside (the top holds the name, so
+   the island's one touch is in the cliff, as Cinderfall's lava and Coral Cay's falls are). */
+.sm-island.mine,
+.sm-grid.mine {
+  --top: linear-gradient(32deg, transparent 13%, rgba(214, 132, 70, 0.6) 13.5%, transparent 14.2%), linear-gradient(#605b56, #3b3734);
+  --edge: #c8773a;
+  --cliff: #5e4835;
+  --cliff-dark: #17110c;
+  color: #f2ebe2;
+}
+.sm-grid.mine {
+  --top: linear-gradient(#605b56, #3b3734);
+}
+.sm-island.mine .sm-progress {
+  color: #e2cdb6;
+}
+.sm-island.mine .sm-float::after {
+  background:
+    radial-gradient(ellipse 6% 10% at 50% 40%, #ffe3a0 0, rgba(255, 190, 100, 0.8) 40%, rgba(255, 150, 60, 0) 100%),
+    radial-gradient(ellipse 20% 34% at 50% 42%, rgba(255, 160, 70, 0.35) 0, rgba(255, 160, 70, 0) 100%),
+    linear-gradient(#a07a50, #6a4e34) 50% 21.7% / 22% 9% no-repeat,
+    linear-gradient(90deg, #7a5c3e, #54402c) 42.8% 41% / 3.2% 32% no-repeat,
+    linear-gradient(90deg, #7a5c3e, #54402c) 57.2% 41% / 3.2% 32% no-repeat,
+    radial-gradient(ellipse 60% 70% at 50% 10%, #3a2a1c 0, #0c0806 70%) 50% 41% / 13% 32% no-repeat,
+    repeating-linear-gradient(180deg, transparent 0 12px, rgba(0, 0, 0, 0.38) 12px 14px, rgba(190, 150, 105, 0.16) 14px 15px),
+    linear-gradient(var(--cliff), var(--cliff-dark));
+}
 .sm-island.lagoon .sm-float::after {
   background:
     linear-gradient(90deg, transparent 58%, rgba(170, 235, 240, 0.75) 60%, #f2fdff 62.5%, rgba(170, 235, 240, 0.75) 65%, transparent 67%) 0 0 / 100% 92% no-repeat,
@@ -2103,6 +2131,73 @@ body.at-menu .bottom {
   }
 }
 
+/* Copper Seam's bats loop near the walls, wings beating fast; dust drifts down the daylight; the cage rides. */
+.bd-drift.bd-bat {
+  animation-name: bd-loop;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes bd-loop {
+  0%,
+  100% {
+    transform: translate(var(--x), var(--y));
+  }
+  25% {
+    transform: translate(calc(var(--x) + 140px), calc(var(--y) - 50px));
+  }
+  50% {
+    transform: translate(calc(var(--x) + 60px), calc(var(--y) - 110px));
+  }
+  75% {
+    transform: translate(calc(var(--x) - 70px), calc(var(--y) - 40px));
+  }
+}
+
+.bd-wings.bd-flit {
+  animation-name: bd-flit;
+  animation-duration: 0.16s;
+}
+
+@keyframes bd-flit {
+  to {
+    transform: scaleY(0.3);
+  }
+}
+
+.bd-drift.bd-dust {
+  animation-name: bd-settle;
+}
+
+@keyframes bd-settle {
+  0% {
+    transform: translate(var(--x), var(--y));
+    opacity: 0;
+  }
+  20%,
+  70% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(calc(var(--x) - 40px), calc(var(--y) + 420px));
+    opacity: 0;
+  }
+}
+
+.bd-lift {
+  animation: bd-lift 14s ease-in-out infinite alternate;
+}
+
+@keyframes bd-lift {
+  0%,
+  20% {
+    transform: translateY(0);
+  }
+  80%,
+  100% {
+    transform: translateY(90px);
+  }
+}
+
 /* Cinderfall's stream rolls along its slab toward the edge: its crests slide one wave on and repeat. */
 .bd-flow {
   animation: bd-flow 1.6s linear infinite;
@@ -2228,6 +2323,7 @@ body.asleep .bd-drift,
 body.asleep .bd-wings,
 body.asleep .bd-sway,
 body.asleep .bd-bob,
+body.asleep .bd-lift,
 body.asleep .bd-flow,
 body.asleep .bd-patrol,
 body.asleep .bd-face,
@@ -2244,6 +2340,7 @@ body.asleep .sm-float {
   .sm-float,
   .bd-sway,
   .bd-bob,
+  .bd-lift,
   .bd-flow,
   .bd-patrol,
   .bd-face,
