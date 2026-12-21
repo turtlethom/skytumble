@@ -390,7 +390,7 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'slinger',
     name: 'The slinger',
-    text: 'A slinger is a catapult arm, and its flight line is always drawn on the board. Kick the bomb into it, from any side, and it flings the bomb the way its line runs: over gaps, lowered walls and stones. If the bomb hits cracked rubble it blasts a tunnel there, three tiles wide across its flight, breaking only rubble. If it hits your block it blasts beside it and throws the block on along its line. Anything else standing stops it dead on the tile before, a plain bomb again, and off the edge of the board it is lost. The block and stones bump the slinger. Either way that bomb is spent.',
+    text: 'A slinger is a catapult arm, and its flight line is always drawn on the board. Kick the bomb into it, from any side, and it flings the bomb the way its line runs: over gaps, lowered walls and stones. If the bomb hits cracked rubble it blasts a tunnel there, three tiles wide across its flight, breaking only rubble. If it hits your block it blasts beside it and throws the block on along its line. If it hits anything else standing, a raised wall or low stone, it blows up against it, over the tile before: the wall stands, but rubble and stones beside the blast break. Off the edge of the board it is lost. The block and stones bump the slinger. Either way that bomb is spent.',
     basic: false,
     // Down beside the bomb, kick it east into the slinger: it flings it north into the rubble across the way,
     // and the 3×1 opens all three; back up and along to the goal.

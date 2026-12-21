@@ -55,3 +55,31 @@ S####.......
 ....#.......
 ....#.......
 ....F.......
+
+=== mine-06
+par: 35
+name: Far Wall
+idea: The goal's island is across the chasm, and the only way up onto it is through the rubble beside the low wall. Kick the crate east into the slinger: it flies the whole chasm, hits the low wall and goes off, and the blast opens the rubble beside it. The walk round the south has a gap, and its bridge stays out only while something rests on the held switch below it. Nudge the stone east onto it, twice, walking round between the nudges to stand beside it again; push it the wrong way and it's lost. Then cross, climb through the rubble, and turn west at the top for the goal.
+switches: 0
+flow: >
+............G...
+............##..
+............#Z..
+.##Nl........#K.
+.#)##.......##..
+.####.......##..
+.##S###00####...
+....###B#O......
+......##........
+
+=== mine-07
+par: 23
+name: Shoot First
+idea: One switch works the bridge and the wall across the slinger's line, and they start the wrong way round for a shot: the bridge is out, and the wall is up. Kick the crate now and it hits the wall and goes off over the chasm, short of everything. Press the switch first: the wall goes down, and the bridge comes in. Kick the crate into the slinger and it flies over to tunnel the rubble in front of the goal. Then press again for the bridge, cross, and walk through the tunnel.
+switches: 0
+bridges-on: 0
+flow: >
+.###.......#Z###
+S###Nl....H#Z##G
+.####00000##Z###
+.#)#o...........

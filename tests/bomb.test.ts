@@ -172,12 +172,22 @@ describe('the slinger (the mine, phase 2)', () => {
     expect(h.outcome).toBe('fall');
   });
 
-  it('a raised wall stops it dead on the tile before; a soft switch there is pressed; off the map it is lost', () => {
-    const level = sling(['SNl.#oH', '#######'], '>');
+  it('it blows up against a wall it hits, over the tile before, floor or not; off the map it is lost', () => {
+    // The user, 2026-12-20: a crate flung into a wall goes off. The wall stays; rubble and stones beside go.
+    const level = sling(['SNl.#oH', '#####Z#', '#######'], '>');
     const r = step(level, initialState(level), 'right');
-    expect(r.fling).toEqual({ from: { x: 2, y: 0 }, to: { x: 5, y: 0 }, dir: 'right', end: 'stop' });
-    expect(r.state.bomb).toEqual({ x: 5, y: 0 });
-    expect(r.pressed).toEqual([{ x: 5, y: 0 }]);
+    expect(r.fling).toEqual({ from: { x: 2, y: 0 }, to: { x: 5, y: 0 }, dir: 'right', end: 'wall' });
+    expect(r.state.bomb).toBeUndefined();
+    expect(r.pressed).toEqual([]);
+    expect(r.blast?.opened).toEqual([{ x: 5, y: 1 }]);
+    expect(r.state.opened).toBe(1);
+    // Over a gap it blows up in mid-air, and a stone under it shatters with it.
+    const air = sling(['SNl..K', '####B#'], '>');
+    const a = step(air, initialState(air), 'right');
+    expect(a.fling).toMatchObject({ to: { x: 4, y: 0 }, end: 'wall' });
+    expect(a.blast?.shattered).toEqual([{ x: 4, y: 1 }]);
+    const over = sling(['SNl#BK', '######'], '>');
+    expect(step(over, initialState(over), 'right').blast?.shattered).toEqual([{ x: 4, y: 0 }]);
     const off = sling(['SNl..'], '>');
     const o = step(off, initialState(off), 'right');
     expect(o.fling?.end).toBe('lost');

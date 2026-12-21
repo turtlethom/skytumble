@@ -2065,6 +2065,28 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 41-42  → →✔
 ```
 
+## `mine-06` Far Wall
+
+```
+ 1- 5  → ↓ → →◼ ←
+ 6-10  ↑ ← ↑ ← ↑
+11-15  →◼✸ ↓ → → ↓
+16-20  → ↓ → →◼● ←
+21-25  ↑ → ↓ ← ↑
+26-30  → → → → ↑
+31-35  → ↑ ↑ ← ↑✔
+```
+
+## `mine-07` Shoot First
+
+```
+ 1- 5  → → ↓ →● ←
+ 6-10  ↑ →◼✸ ↓ →● ←
+11-15  ↑ ← ↓ → →
+16-20  → → → → →
+21-23  → ↑ →✔
+```
+
 ## `lab-01` Glide
 
 ```
@@ -2947,12 +2969,12 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
  1- 4  ↑ ↑ →✈◼✸ ←✔
 ```
 
-## `minelab-08` Parked
+## `minelab-08` Hard Stop
 
 ```
- 1- 5  →◼ ↑ ←✸ → →
- 6-10  ↓ ← ↑ → →
-11-15  → → → → →✔
+ 1- 5  →◼✸ ↑ → ↓ ←
+ 6-10  ↑ → → → →
+11-13  → → →✔
 ```
 
 ## `minelab-09` Minefield
@@ -3019,8 +3041,8 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 21-25  ← ← ↑ ← ←
 26-30  ↓ ↓ ← ← ↑
 31-35  ← ← ↑ ← ←
-36-40  ← ↓ →◼ ↑ ↑
-41-45  →✸ ↓ ↓ → ↓
+36-40  ← ↓ →◼✸ ↑ ↑
+41-45  → ↓ ↓ → ↓
 46-50  → → → ↑ ↑
 51-53  ↑ ← ←✔
 ```
@@ -3030,10 +3052,10 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ```
  1- 5  ↓ → ↑ ← ↑
  6-10  → →◼✸ ↓ → ↓
-11-15  ← ↑ ↑ → ↑◼
+11-15  ← ↑ ↑ → ↑◼✸
 16-20  → → → → →
 21-25  ↑ ← ↑ → ↑
-26-30  ↑ ← ↑ ←✸ ↓
+26-30  ↑ ← ↑ ← ↓
 31-35  ← ← ← ← ←✔
 ```
 
@@ -3082,11 +3104,10 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
  6-10  ↓ → →◼✸ ← ↓
 11-15  → → → →● ←
 16-20  ← ← ← ↑ →
-21-25  →◼✸ ← → →◼ ←
-26-30  ↑ → → → →
-31-35  → ↑ ↑ → →
-36-40  → → → → →
-41-45  ↓ ← ↓ ↓✈✸ ←✔
+21-25  →◼✸ ← ↑ → →
+26-30  → → → ↑ ↑
+31-35  → → → → →
+36-40  → ↓ ↓ ↓ ↓✔
 ```
 
 ## `minelab-21` Keystone

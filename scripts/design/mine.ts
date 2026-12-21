@@ -35,7 +35,7 @@ export function mineUses(level: Level, before: State, r: Played): string[] {
     const at = (c?: { x: number; y: number }) => !!c && c.x === b.x && c.y === b.y;
     if (i > 0 || r.blast) uses.push('mine chain');
     else if (at(r.nudged?.to)) uses.push('mine stone');
-    else if (at(r.bombNudged?.to) || at(r.fling?.end === 'stop' ? r.fling.to : undefined)) uses.push('mine kick');
+    else if (at(r.bombNudged?.to)) uses.push('mine kick');
     else uses.push('mine step');
     if (b.opened.length) uses.push('mine wall');
     if (b.shattered.length) uses.push('mine shatter');
@@ -46,9 +46,9 @@ export function mineUses(level: Level, before: State, r: Played): string[] {
   const stoneOn = (c: { x: number; y: number }) => (r.nudged?.to.x === c.x && r.nudged.to.y === c.y) || !!r.state.stones?.includes(c.y * level.width + c.x);
   for (const c of r.fused ?? []) uses.push(stoneOn(c) ? 'stone fuse' : 'fuse press');
   if (r.bombNudged) uses.push(r.bombNudged.lost ? 'bomb lost' : 'kick');
-  // Flung: into rubble (a tunnel), into the block (a throw), stopped by something standing, or off the map.
-  if (r.fling) uses.push({ rubble: 'fling tunnel', block: 'fling hit', stop: 'fling stop', lost: 'fling lost' }[r.fling.end]);
-  const rest = r.fling ? (r.fling.end === 'stop' ? r.fling.to : undefined) : r.bombNudged && !r.bombNudged.lost ? r.bombNudged.to : undefined;
+  // Flung: into rubble (a tunnel), into the block (a throw), blown up on something standing, or off the map.
+  if (r.fling) uses.push({ rubble: 'fling tunnel', block: 'fling hit', wall: 'fling impact', lost: 'fling lost' }[r.fling.end]);
+  const rest = r.fling ? undefined : r.bombNudged && !r.bombNudged.lost ? r.bombNudged.to : undefined;
   if (rest && r.pressed.some((c) => c.x === rest.x && c.y === rest.y)) uses.push('bomb press');
   const b = r.state.bomb;
   if (b && tileAt(level, b.x, b.y) === Tile.HoldSwitch && !(before.bomb && before.bomb.x === b.x && before.bomb.y === b.y)) uses.push('bomb hold');
@@ -237,8 +237,14 @@ function mineLintBody(level: Level): string[] {
         open.add(c);
       }
     }
-    // Parked by the slinger: a fuse's blast there reaches its four sides.
-    if (end.stop) for (const k of DIRS) slung.set(`${end.stop.x + DIR_DELTA[k].dx},${end.stop.y + DIR_DELTA[k].dy}`, `the reach where l@${s.x},${s.y} parks it`);
+    // A switch's wall on the line, flipped: the tunnel or blast that gives (Shoot First, 2026-12-20).
+    for (const flipped of switchedLines(level, s)) {
+      const other = flightEnd(flipped.level, s);
+      for (const c of other.opens) if (!slung.has(c)) slung.set(c, `l@${s.x},${s.y}'s tunnel with the wall at ${flipped.x},${flipped.y} ${flipped.how}`);
+      if (other.stop) for (const k of DIRS) { const c = `${other.stop.x + DIR_DELTA[k].dx},${other.stop.y + DIR_DELTA[k].dy}`; if (!slung.has(c)) slung.set(c, `the blast where l@${s.x},${s.y}'s crate hits with the wall at ${flipped.x},${flipped.y} ${flipped.how}`); }
+    }
+    // Blown up against a wall: its blast reaches the four sides.
+    if (end.stop) for (const k of DIRS) slung.set(`${end.stop.x + DIR_DELTA[k].dx},${end.stop.y + DIR_DELTA[k].dy}`, `the blast where l@${s.x},${s.y}'s crate hits`);
   });
   for (const t of targets) {
     if (t.what === 'Z' && slung.has(`${t.x},${t.y}`)) {
@@ -277,23 +283,14 @@ function mineLintBody(level: Level): string[] {
     out.push(`l@${s.x},${s.y} flings ${s.dir}: ${load}; ${line}${recoil}`);
     const behind = (lv: Level, stop?: { x: number; y: number }) => {
       const tall = stop && hidesFromCamera(lv, stop);
-      if (tall) out.push(`  HIDDEN: where it parks, ${stop.x},${stop.y}, is behind ${tall} from the opening camera`);
+      if (tall) out.push(`  HIDDEN: where it blows up, ${stop.x},${stop.y}, is behind ${tall} from the opening camera`);
     };
     behind(level, flightEnd(level, s).stop);
-    // Artillery (2026-12-20): a switch's wall on the line gives it a second target, flown over or stopped short of.
-    const pressed = new Set(level.tiles.flatMap((t, i) => (isSwitch(t) ? [level.groups[i]] : [])));
-    const { dx, dy } = DIR_DELTA[s.dir];
-    for (let x = s.x + dx, y = s.y + dy; x >= 0 && y >= 0 && x < w && y < level.height; x += dx, y += dy) {
-      const i = y * w + x;
-      const t = level.tiles[i];
-      if (t === Tile.Cracked) break;
-      if ((t !== Tile.WallUp && t !== Tile.WallDown) || !pressed.has(level.groups[i])) continue;
-      const tiles = level.tiles.slice();
-      tiles[i] = t === Tile.WallUp ? Tile.WallDown : Tile.WallUp;
-      const other = flightEnd({ ...level, tiles }, s);
-      out.push(`  with the wall at ${x},${y} ${t === Tile.WallUp ? 'lowered' : 'raised'} by its switch, it ${other.text}`);
-      behind({ ...level, tiles }, other.stop);
-      if (t === Tile.WallUp) break;
+    // Artillery (2026-12-20): a switch's wall on the line gives it a second target, flown over or blown up against.
+    for (const flipped of switchedLines(level, s)) {
+      const other = flightEnd(flipped.level, s);
+      out.push(`  with the wall at ${flipped.x},${flipped.y} ${flipped.how} by its switch, it ${other.text}`);
+      behind(flipped.level, other.stop);
     }
   }
   const kicked = 1 + (level.stones?.length ?? 0);
@@ -303,11 +300,11 @@ function mineLintBody(level: Level): string[] {
 
 /**
  * Where a slinger's flight ends on the starting board (walls as they start, no block in the way): rubble it
- * tunnels (and the 3×1 it opens), the tile it stops on before something standing, or off the map.
+ * tunnels (and the 3×1 it opens), the tile before something standing that it blows up over, or off the map.
  */
 /**
  * What stands in front of a cell from the opening camera, which looks north: a cracked wall, or a switched wall
- * that can stand raised, one or two tiles south (Artillery, 2026-12-20: the parked crate sat behind the very
+ * that can stand raised, one or two tiles south (Artillery, 2026-12-20: the crate sat behind the very
  * cracked wall it was there to blow open). Null if nothing does.
  */
 function hidesFromCamera(level: Level, c: { x: number; y: number }): string | null {
@@ -318,6 +315,24 @@ function hidesFromCamera(level: Level, c: { x: number; y: number }): string | nu
     if ((t === Tile.WallUp || t === Tile.WallDown) && pressed.has(level.groups[(c.y + dy) * level.width + c.x])) return `the wall at ${c.x},${c.y + dy}`;
   }
   return null;
+}
+
+/** The board with each switch's wall on a slinger's line flipped, in turn, up to the first that starts raised. */
+function switchedLines(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[number] }): { level: Level; x: number; y: number; how: string }[] {
+  const pressed = new Set(level.tiles.flatMap((t, i) => (isSwitch(t) ? [level.groups[i]] : [])));
+  const { dx, dy } = DIR_DELTA[s.dir];
+  const out: { level: Level; x: number; y: number; how: string }[] = [];
+  for (let x = s.x + dx, y = s.y + dy; x >= 0 && y >= 0 && x < level.width && y < level.height; x += dx, y += dy) {
+    const i = y * level.width + x;
+    const t = level.tiles[i];
+    if (t === Tile.Cracked) break;
+    if ((t !== Tile.WallUp && t !== Tile.WallDown) || !pressed.has(level.groups[i])) continue;
+    const tiles = level.tiles.slice();
+    tiles[i] = t === Tile.WallUp ? Tile.WallDown : Tile.WallUp;
+    out.push({ level: { ...level, tiles }, x, y, how: t === Tile.WallUp ? 'lowered' : 'raised' });
+    if (t === Tile.WallUp) break;
+  }
+  return out;
 }
 
 function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[number] }, open: Set<string> = new Set()): { text: string; opens: string[]; stop?: { x: number; y: number } } {
@@ -343,12 +358,12 @@ function flightEnd(level: Level, s: { x: number; y: number; dir: (typeof DIRS)[n
     [x, y] = [nx, ny];
   }
   if (x === s.x && y === s.y) return said('WARN: something stands right in front of it (every kick into it bumps)');
+  // It blows up on what it hit (2026-12-20), over the tile before: its four sides are the reach.
   const t = tileAt(level, x, y);
-  if (stones.has(y * w + x)) return said(`WARN: stops over the stone at ${x},${y} (lost)`);
-  if (t === Tile.Empty) return said(`stops at ${x},${y} over nothing (lost)`);
-  if (t === Tile.Bridge || t === Tile.BridgeReversed) return said(`stops at ${x},${y} on a bridge (lost while it is in)`, [], { x, y });
-  if (t === Tile.Goal || t === Tile.Fuse) return said(`WARN: stops on the ${t === Tile.Goal ? 'goal' : 'fuse'} at ${x},${y}`, [], { x, y });
-  return said(`stops at ${x},${y}, against what stands past it: parked for a fuse`, [], { x, y });
+  const over = stones.has(y * w + x) ? ', shattering the stone there' : t === Tile.Empty ? ', in mid-air' : '';
+  const past = tileAt(level, x + dx, y + dy);
+  const what = past === Tile.WallUp ? (level.tiles.some((u, i) => isSwitch(u) && level.groups[i] === level.groups[(y + dy) * w + x + dx]) ? 'the raised wall' : 'the low wall') : 'what stands';
+  return said(`blows up at ${x},${y}${over}, against ${what} at ${x + dx},${y + dy}`, [], { x, y });
 }
 
 /**

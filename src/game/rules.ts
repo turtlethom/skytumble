@@ -141,10 +141,10 @@ export interface Blast {
 /** A bomb kicked into a slinger and flung (phase 2): where it flew from and to, and how its flight ended. */
 export interface Fling {
   from: { x: number; y: number };
-  /** Where it ends: the tile it stops on, the rubble it hit, the tile before the block, or the first tile off the map. */
+  /** Where it ends: the tile before what it hit (and blew up on), the rubble it hit, the tile before the block, or the first tile off the map. */
   to: { x: number; y: number };
   dir: Dir;
-  end: 'stop' | 'rubble' | 'block' | 'lost';
+  end: 'wall' | 'rubble' | 'block' | 'lost';
 }
 
 export interface Pour {
@@ -1162,7 +1162,8 @@ function detonate(level: Level, r: StepResult): StepResult {
     queue.push({ x, y, mine, ...(mine ? {} : { charge: true as const }) });
   };
   for (const m of level.mines ?? []) if (resting.has(m.y * w + m.x)) reach(m.x, m.y);
-  if (r.blast && !r.blast.tunnel) for (const [x, y] of crossOf(r.blast).slice(1)) reach(x, y);
+  // A crate blown up over a mine (flung against the wall past it) sets it off too.
+  if (r.blast && !r.blast.tunnel) for (const [x, y] of crossOf(r.blast)) reach(x, y);
   // A fuse pressed sets off the charges on its own island.
   if (level.charges && r.fused) {
     const board0 = holed(level, state);
@@ -1849,8 +1850,10 @@ function nudgeBomb(level: Level, view: Level, state: State, dir: Dir, at: { x: n
  * its way at once, from whichever side it came in. It flies over gaps, lowered walls and stones. Rubble in
  * its line stops it with a 3×1 blast there (three wide across the flight, one deep: the user, 2026-12-19,
  * over the grilling's 3×2), which opens rubble only. The block in its line stops it on the tile before, where it blasts as a fuse's bomb does: the
- * four sides, so the block is thrown on along the flight. Anything else standing stops it dead on the tile
- * before, a plain bomb again (lost if that's a gap); off the map it's lost. A fresh one drops in after.
+ * four sides, so the block is thrown on along the flight. Anything else standing (a raised wall, low stone)
+ * it hits and blows up on, over the tile before, floor or not (the user, 2026-12-20: "it makes more sense
+ * instead of the crate somehow hitting a retractable wall and not exploding"): a blast as a fuse's, which
+ * leaves what it hit standing, and shatters a stone under it too. Off the map it's lost. Nothing parks.
  * Undefined (a bump) when something stands right in front of the slinger.
  */
 function fling(level: Level, view: Level, state: State, from: { x: number; y: number }, sling: { x: number; y: number }): StepResult | undefined {
@@ -1866,6 +1869,14 @@ function fling(level: Level, view: Level, state: State, from: { x: number; y: nu
     // It blasts where it stops, beside the block: `blast` opens, shatters and throws.
     return blast(level, view, { ...part, state: { ...flying, bomb: { ...f.to } }, outcome: 'ok', toggled: 0 });
   }
+  if (f.end === 'wall') {
+    // It blows up on what it hit, over the tile before: a stone it flew onto shatters with it.
+    const i = f.to.y * level.width + f.to.x;
+    const under = flying.stones?.includes(i);
+    const stones = under ? flying.stones!.filter((s) => s !== i) : flying.stones;
+    const r = blast(level, view, { ...part, state: { ...flying, ...(stones ? { stones } : {}), bomb: { ...f.to } }, outcome: 'ok', toggled: 0 });
+    return under && r.blast ? { ...r, blast: { ...r.blast, shattered: [{ ...f.to }, ...r.blast.shattered] } } : r;
+  }
   if (f.end === 'rubble') {
     const out: Blast = { ...f.to, opened: [], shattered: [], after: 0, tunnel: f.dir };
     let opened = state.opened ?? 0;
@@ -1878,19 +1889,15 @@ function fling(level: Level, view: Level, state: State, from: { x: number; y: nu
     }
     return { ...settleBomb(level, view, { ...flying, opened }, part, state.bridges, undefined), blast: out };
   }
-  let bridges = state.bridges;
-  if (tileAt(view, f.to.x, f.to.y) === Tile.SoftSwitch) {
-    bridges ^= 1 << groupAt(view, f.to.x, f.to.y);
-    part.pressed.push({ ...f.to });
-  }
-  return settleBomb(level, view, flying, part, bridges, { ...f.to });
+  return undefined;
 }
 
 /**
  * Where a bomb flung by the slinger at `sling` goes on this board (the state without the bomb): over gaps,
  * lowered walls and stones; it ends at rubble (`to` the rubble), beside the block (`to` the tile before it),
- * on the tile before anything else standing (`stop`, or `lost` over a gap or a stone), or off the map (`to`
- * the first tile past the edge). Undefined when something stands right in front of the slinger. For the
+ * or off the map (`to`
+ * the first tile past the edge); against anything else standing it ends `wall`, `to` the tile before, where
+ * it blows up. Undefined when something stands right in front of the slinger. For the
  * rules and for the line the board draws from each slinger.
  */
 export function flingPath(view: Level, state: State, sling: { x: number; y: number }): Fling | undefined {
@@ -1908,8 +1915,7 @@ export function flingPath(view: Level, state: State, sling: { x: number; y: numb
     [x, y] = [nx, ny];
   }
   if (x === sling.x && y === sling.y) return undefined;
-  const lost = !isSolid(view, x, y, state.bridges, state.hedges ?? 0) || stoneAt(view, state, x, y);
-  return { from, to: { x, y }, dir, end: lost ? 'lost' : 'stop' };
+  return { from, to: { x, y }, dir, end: 'wall' };
 }
 
 /**

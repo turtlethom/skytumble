@@ -38,8 +38,8 @@ export function touched(level: Level, moves: Move[]): Set<string> {
     for (const c of [...(r.blast?.opened ?? []), ...(r.blast?.shattered ?? [])]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     // A mine gone off uses itself and what it breaks (the minefield).
     for (const b of r.mines ?? []) for (const c of [b, ...b.opened, ...b.shattered]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
-    // A flung bomb passes over everything: only where it stops uses a tile.
-    if (r.fling?.end === 'stop') seen.add(`${r.fling.to.x},${textRow(level, layer, r.fling.to.y)}`);
+    // A flung bomb passes over everything: only where it blows up on a wall uses a tile.
+    if (r.fling?.end === 'wall') seen.add(`${r.fling.to.x},${textRow(level, layer, r.fling.to.y)}`);
     // Stones lava carried off use the tiles they passed.
     for (const p of r.pours ?? []) for (const s of p.stones) for (const c of s.path) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     for (const m of [...r.motions, ...(r.splitRide ?? []), ...(r.idleRide ?? [])]) {

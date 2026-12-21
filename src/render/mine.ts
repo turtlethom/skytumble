@@ -557,6 +557,8 @@ const FLING_MS = 200;
  * The flight (the user, 2026-12-20: the loading is fine, the crate in the air should travel faster, and a bit
  * straighter, keeping some of the arc): about half the old 200 ms + 70 a tile, with a lower peak.
  */
+/** The height of the burst a slinger's line marks on a wall it hits: low enough for the low stone's face. */
+const WALL_BURST_Y = 0.28;
 const FLY_MS = 110;
 const FLY_MS_PER_TILE = 32;
 const FLY_PEAK = 0.7;
@@ -650,7 +652,6 @@ export class MineView {
   private epoch = 0;
   private shown: State['bomb'];
   /** A crate flung to a stop, still in the air: its stand-in, until it lands. */
-  private parking: { ghost: THREE.Object3D } | null = null;
   /** The minefield: each mine's lid, and the tiles a blast can blow out, by cell. */
   private mines: { index: number; x: number; y: number; lid: THREE.Object3D }[] = [];
   /** The charges' lids (World 10, the charge). */
@@ -722,7 +723,7 @@ export class MineView {
 
   /**
    * Each slinger's flight line, always drawn (the second grilling): dashes along the floor from the slinger
-   * to where a bomb flung now would end, with a mark there: a burst at rubble, a ring where it would stop,
+   * to where a bomb flung now would end, with a mark there: a burst at rubble or on a wall it would blow up against,
    * an arrow on past the board's edge. The block in the way ends it beside the block.
    */
   private showLines(state: State): void {
@@ -740,7 +741,7 @@ export class MineView {
       const { dx, dy } = DIR_DELTA[f.dir];
       const parts: THREE.BufferGeometry[] = [];
       const along = Math.abs(f.to.x - s.x) + Math.abs(f.to.y - s.y);
-      // At rubble or off the map the line runs to the edge of the last tile; to a stop, onto it.
+      // At rubble or off the map the line runs to the edge of the last tile; to the block or a wall, onto the tile before.
       const length = f.end === 'rubble' || f.end === 'lost' ? along - 0.5 : along;
       for (let t = 0.55; t < length - 0.05; t += 0.28) {
         const d = new THREE.PlaneGeometry(0.16, 0.06);
@@ -750,16 +751,17 @@ export class MineView {
         parts.push(d);
       }
       const [ex, ey] = [s.x + dx * length, s.y + dy * length];
-      if (f.end === 'stop' || f.end === 'block') {
+      if (f.end === 'block') {
         const r = new THREE.RingGeometry(0.16, 0.22, 20);
         r.rotateX(-Math.PI / 2);
         r.translate(ex, 0.046, ey);
         parts.push(r);
-      } else if (f.end === 'rubble') {
-        // A burst on the rubble's face, toward the slinger.
+      } else if (f.end === 'rubble' || f.end === 'wall') {
+        // A burst on the face of what it hits, toward the slinger: it blows up there (a wall, 2026-12-20).
         const star = burstShape();
         star.rotateY(Math.atan2(-dx, -dy));
-        star.translate(ex - dx * 0.03, 0.9, ey - dy * 0.03);
+        const face = f.end === 'wall' ? 0.47 : -0.03;
+        star.translate(ex + dx * face, f.end === 'wall' ? WALL_BURST_Y : 0.9, ey + dy * face);
         parts.push(star);
       } else {
         const a = arrowShape();
@@ -780,8 +782,8 @@ export class MineView {
   /**
    * The kick into a slinger and the fling, played on a stand-in copy of the crate, so that a fling into nothing
    * can play on while the block moves (the user, 2026-12-19; main.ts waits for one that hits something): the
-   * real crate is free for a fresh one dropping in, or, parked, shows where it lands.
-   * The arm swings over and the crate arcs along its line. At rubble or the block, `atEnd` plays the blast as
+   * real crate is free for a fresh one dropping in.
+   * The arm swings over and the crate arcs along its line. At rubble, a wall or the block, `atEnd` plays the blast as
    * it gets there; lost, it flies on off the board and falls. Resolves when it gets where it's going.
    */
   async fling(kick: { from: { x: number; y: number }; to: { x: number; y: number } }, f: Fling, atEnd?: () => void): Promise<void> {
@@ -796,9 +798,6 @@ export class MineView {
     this.shards.push(ghost);
     this.crate.visible = false;
     this.shown = undefined;
-    // Parked: the real crate is the one flying, until it lands (a fuse's blast meanwhile takes the stand-in too).
-    const parking = f.end === 'stop' ? { ghost } : null;
-    this.parking = parking;
     const gone = () => epoch !== this.epoch || !ghost.parent;
     this.sound('crateKick');
     await this.tween(KICK_MS * 0.7, (t) => {
@@ -833,13 +832,6 @@ export class MineView {
       return;
     }
     ghost.removeFromParent();
-    if (f.end === 'stop') {
-      if (this.parking !== parking) return;
-      this.parking = null;
-      this.place({ ...f.to });
-      this.sound('crateKick');
-      return;
-    }
     atEnd?.();
   }
 
@@ -886,7 +878,6 @@ export class MineView {
   /** The board as a state has it: the crate, the open walls, the reach. No animation. */
   sync(state: State): void {
     this.epoch++;
-    this.parking = null;
     for (const s of this.shards) s.removeFromParent();
     this.shards = [];
     for (const c of this.cracks) {
@@ -1121,9 +1112,6 @@ export class MineView {
       this.hideReach();
       this.crate.visible = false;
       this.shown = undefined;
-      // A parked crate set off before it landed: its stand-in goes with it.
-      this.parking?.ghost.removeFromParent();
-      this.parking = null;
     }
     // A charge drops its island, a mine is smaller and higher, a step higher each down a chain; anything else is a crate.
     if (b.charge) this.sound('chargeDrop');

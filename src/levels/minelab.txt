@@ -63,11 +63,11 @@ G##...#Nl
 ......S..
 
 === minelab-08
-par: 15
-name: Parked
-idea: Kicked into the slinger, the crate flies over the gap and stops dead against the low wall, right beside the rubble. It sits there until you lie down onto the fuse in the corner: the parked crate blasts the rubble open, and the way east is clear.
+par: 13
+name: Hard Stop
+idea: Kicked into the slinger, the crate flies over the gap and hits the low wall, and it goes off right there, beside the rubble: the blast opens the way east. The wall it hit stands; only what's beside the blast breaks.
 flow: >
-F##
+.##
 ########Z##G
 #SNl...##K..
 
@@ -125,11 +125,11 @@ flow: >
 === minelab-14
 par: 53
 name: Artillery
-idea: One slinger line, two targets. The wall across the line starts down, so the first crate flies over it, the length of the board, and tunnels the far rubble: walk out through the tunnel and press the switch, and the wall comes up. Now a crate stops short of it, right in front of the cracked wall that guards the goal. Fetch one from the hatch, sling it, and set it off from the fuse by the button: the blast opens the way north, and the goal is round the corner at the top.
+idea: One slinger line, two targets. The wall across the line starts down, so the first crate flies over it, the length of the board, and tunnels the far rubble: walk out through the tunnel and press the switch, and the wall comes up. Now a crate hits it and goes off short of it, right in front of the cracked wall that guards the goal: the blast opens the way north, and the goal is round the corner at the top.
 switches: 0
 flow: >
 ....G###..........
-.##F...#..........
+.###...#..........
 .####..#.###......
 .)###..Z.###..Z...
 .S}l####h#.###Z#o.
@@ -139,9 +139,9 @@ flow: >
 === minelab-15
 par: 35
 name: Volley
-idea: Two slingers beside one hatch, one aimed east and one north: the way you kick the crate picks the slinger. East, a column of rubble across the chasm is the way out. North, the crate flies up to the low wall and parks in the corridor between two cracked walls, and while it waits there the hatch gives no other. So shoot east first: tunnel the column, fetch another crate, kick it north to park it, then cross, climb the far island and press the fuse at its top. The parked crate blows the corridor open, and you walk it home. Park it first and you never get the crate to cross with.
+idea: Two slingers beside one hatch, one aimed east and one north: the way you kick the crate picks the slinger, and you need both. East, a column of rubble across the chasm is the way out. North, the crate flies up the corridor between two cracked walls and goes off against the low wall at its end, blowing the corridor open. Shoot both, cross, climb the far island, and walk the corridor home.
 flow: ^ >
-...K...F##...
+...K...###...
 G#Z#Z######..
 .........##..
 ..........#..
@@ -210,18 +210,19 @@ F####K.##....
 ...#######0#G
 
 === minelab-20
-par: 45
+par: 40
 name: Dugout
-idea: One slinger line, three shots. The first tunnels the near rubble, and under its south end is a switch: walk out and press it, and the orange wall across the line goes down. Now a crate flies on, over the goal, and tunnels the far rubble, digging out a fuse. A third crate flies the whole line and stops against the wall at its end, right beside that fuse. Go round the top to it and stand up onto the fuse: the crate throws you back west, onto the goal.
+idea: One slinger line, two shots. The first tunnels the near rubble, and under its south end is a switch: walk out and press it, and the orange wall across the line goes down. Now a crate flies on, over the lowered wall, and tunnels the far rubble. Climb round the top and come down through that tunnel to the goal.
+switches: 0
 flow: >
-buried: - - - F o0
-........############
-........#........###
+buried: - - - - o0 -
+........##########..
+........#........#..
 ........#........#..
 #######Z#........Z..
-#)#}l..Z.H.G##...Z#K
-#######Z............
-S...................
+#)#}l..Z.H.......Z..
+#######Z.........Z..
+S................G..
 
 === minelab-21
 par: 50

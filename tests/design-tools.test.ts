@@ -471,12 +471,15 @@ describe('lava in the tools', () => {
     expect(lint(none).join('\n')).toMatch(/WARN: the lava source at 0,1 is orange but no orange switch/);
   });
 
-  it('read the slinger: what loads it, where its line ends, a recoil, a parked crate, and the fling in uses and traces', () => {
+  it('read the slinger: what loads it, where its line ends, a recoil, a crate blown up on a wall, and the fling in uses and traces', () => {
     expect(mineLint(findLevel('minelab-06')!.level).join('\n')).toMatch(/Z@3,1: in l@4,3's tunnel[\s\S]*l@4,3 flings up: loaded from the west; tunnels the rubble at 4,1 \(opens 5,1 4,1 3,1\)/);
     expect(mineLint(findLevel('minelab-07')!.level).join('\n')).toContain('a recoil throw left');
-    const parked = findLevel('minelab-08')!.level;
-    expect(mineLint(parked).join('\n')).toMatch(/Z@8,1: in the reach where l@3,2 parks it[\s\S]*stops at 8,2, against what stands past it/);
-    expect(mineWork(parked, solve(parked)!.steps)).toEqual(expect.arrayContaining(['kick', 'fling stop', 'fuse press', 'blast wall']));
+    // Hard Stop (2026-12-20): the crate goes off against the low wall, and the blast opens the rubble beside it.
+    const stop = findLevel('minelab-08')!.level;
+    expect(mineLint(stop).join('\n')).toMatch(/Z@8,1: in the blast where l@3,2's crate hits[\s\S]*blows up at 8,2, against the low wall at 9,2/);
+    expect(mineWork(stop, solve(stop)!.steps)).toEqual(expect.arrayContaining(['kick', 'fling impact', 'blast wall']));
+    // Shoot First: the rubble is in the tunnel the line makes once its switch lowers the wall.
+    expect(mineLint(findLevel('mine-07')!.level).join('\n')).toContain("Z@12,1: in l@5,1's tunnel with the wall at 10,1 lowered");
     expect(mineLint(build(['SNlH#G'], [], [], 2, undefined, [], [], parseFlows('>'))).join('\n')).toMatch(/WARN: something stands right in front of it/);
     const tunnel = findLevel('minelab-06')!.level;
     const r = play(tunnel, initialState(tunnel), 'right');
@@ -578,13 +581,13 @@ describe('lava in the tools', () => {
     expect(siege).toContain("Z@11,2: in l@3,2's tunnel, shot 2");
     expect(siege).toContain("Z@15,3: in l@3,2's tunnel, shot 3");
     expect(siege).not.toMatch(/no kick puts the bomb beside it/);
-    // Artillery: a switch's wall on the line is a second target, the crate parked short of it once it's raised.
+    // Artillery: a switch's wall on the line is a second target, the crate blown up short of it once it's raised.
     const artillery = mineLint(findLevel('minelab-14')!.level).join('\n');
-    expect(artillery).toContain('with the wall at 8,4 raised by its switch, it stops at 7,4');
-    // ...and says when the camera can't see where it parks: Artillery as first built, its crate behind the wall it
+    expect(artillery).toContain('with the wall at 8,4 raised by its switch, it blows up at 7,4, against the raised wall at 8,4');
+    // ...and says when the camera can't see where it blows up: Artillery as first built, its crate behind the wall it
     // blows open (rebuilt 2026-12-20 so the wall stands behind the crate).
     const first = toLevel({ rows: ['.#########........', '.#########....Z...', '.S}l####h#.###Z#o.', '.)###..Z.###..Z...', '.####..#.###......', '.##F#..G..........'], switches: [0], on: [], shape: 2, flows: parseFlows('>') });
-    expect(mineLint(first).join('\n')).toContain('HIDDEN: where it parks, 7,2, is behind the cracked wall at 7,3');
+    expect(mineLint(first).join('\n')).toContain('HIDDEN: where it blows up, 7,2, is behind the cracked wall at 7,3');
     expect(artillery).not.toContain('HIDDEN');
   });
 
@@ -596,11 +599,11 @@ describe('lava in the tools', () => {
     expect(shotsText(crateShots(siege, sol.steps))).toBe('shots at 3,6,9  reloads 3,3 (longest 3)  then 17 to the goal');
     // Not a mine level: nothing to count.
     expect(crateShots(findLevel('frost-01')!.level, [])).toBeNull();
-    // Artillery tunnels first and parks second, never the other way.
+    // Artillery tunnels first and blows up on the raised wall second, never the other way.
     const art = findLevel('minelab-14')!.level;
     const seq = usesInOrder(art, solve(art)!.steps);
-    expect(wantMet('fling tunnel>fling stop', [], seq)).toBe(true);
-    expect(wantMet('fling stop>fling tunnel', [], seq)).toBe(false);
+    expect(wantMet('fling tunnel>fling impact', [], seq)).toBe(true);
+    expect(wantMet('fling impact>fling tunnel', [], seq)).toBe(false);
     expect(wantMet('dispense', ['dispense'], seq)).toBe(true);
     expect(wantMet('fling hit', ['dispense'], seq)).toBe(false);
   });
