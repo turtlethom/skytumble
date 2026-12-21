@@ -332,6 +332,18 @@ describe('the charge (an island that drops whole)', () => {
     expect(c.sank).toEqual([{ x: 2, y: 0 }, { x: 5, y: 0 }]);
   });
 
+  it('a stone can start on a held switch (`\\`), holding from the start; dropped with its island, the switch lets go', () => {
+    const level = parseLevel(['SB(/#\\', '......', 'G##h##']);
+    expect(level.stones).toEqual([{ x: 1, y: 0 }, { x: 5, y: 0 }]);
+    expect(level.tiles[5]).toBe(Tile.HoldSwitch);
+    expect(formatLevel(level).split('\n')[0]).toBe('SB(/#\\');
+    expect(initialState(level).bridges & 1).toBe(1);
+    // The stone nudged onto the mine: the chain drops the charge's island, the held switch and its stone with it.
+    const r = step(level, initialState(level), 'right');
+    expect(r.state.dropped).toEqual([3, 4, 5]);
+    expect(r.state.bridges & 1).toBe(0);
+  });
+
   it('an extended bridge carries the island across; retracted, it is a gap', () => {
     const rows = ['###...F/0#', 'G.....#...', '......#...', '......S...'];
     expect(run(parseLevel(rows, [], 1), ['up', 'up']).state.dropped).toEqual([6, 7, 8, 9, 16, 26, 36]);

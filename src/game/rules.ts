@@ -174,7 +174,9 @@ export function initialState(level: Level): State {
   // A cube is one color all over: its bottom color.
   const start = level.startPaint && block.n === 1 ? ([level.startPaint[0], level.startPaint[0]] as [Paint, Paint]) : level.startPaint;
   const stones = level.stones?.length ? { stones: level.stones.map((c) => c.y * level.width + c.x).sort((a, b) => a - b) } : {};
-  return { block, bridges: level.bridgesOn, layer: 0, ...painted(start), ...stones, ...(level.bomb && !level.bombEmpty ? { bomb: { ...level.bomb } } : {}) };
+  // A stone can start on a held switch (`\\`, World 10): it holds from the first frame.
+  const bridges = applyHolds(level, 0, block, undefined, level.bridgesOn, stones.stones);
+  return { block, bridges, layer: 0, ...painted(start), ...stones, ...(level.bomb && !level.bombEmpty ? { bomb: { ...level.bomb } } : {}) };
 }
 
 /** Whether the bomb stands on this cell. */
@@ -1071,6 +1073,11 @@ export function holed(level: Level, gone: { blown?: number; dropped?: number[]; 
     }
   });
   const out = { ...level, tiles, groups };
+  // A held switch a charge dropped still works its color: with nothing on it, it lets go (Sinkhole, 2026-12-21;
+  // the color froze as it was). So the holed board keeps the level's hold colors, plus any a blast dug up.
+  let mask = holdMask(level);
+  tiles.forEach((t, i) => t === Tile.HoldSwitch && (mask |= 1 << groups[i]));
+  holdMasks.set(tiles, mask);
   byMask.set(key, out);
   return out;
 }

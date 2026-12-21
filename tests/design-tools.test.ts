@@ -5,8 +5,10 @@ import { findLevel } from '../src/levels';
 import solutions from '../SOLUTIONS.md?raw';
 import { directions, solutionsMarkdown } from '../scripts/design/arrows';
 import { explore, movesText, pathTo } from '../scripts/design/explore';
-import { archPars, ashFloor, levelColors, lightReport, usesInOrder, wantMet, waterUses } from '../scripts/design/checks';
+import { COLOR, useWorldColors, archPars, ashFloor, levelColors, lightReport, usesInOrder, wantMet, waterUses } from '../scripts/design/checks';
 import { build } from '../scripts/design/block';
+import { THEMES, themeForLevel } from '../src/render/themes';
+import { HANDMADE } from '../src/levels';
 import { bombText, crateShots, kicks, mineLint, mineUses, mineWork, oneBombPar, pieceChar, shotsText } from '../scripts/design/mine';
 import { parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
@@ -537,6 +539,40 @@ describe('lava in the tools', () => {
     const r = play(chain, initialState(chain), 'right');
     expect(mineUses(chain, initialState(chain), r)).toEqual(expect.arrayContaining(['mine stone', 'charge chain', 'charge took stone', 'charge drop']));
     expect(bombText(r)).toContain('CHARGE(3,0 dropped 3)');
+  });
+
+  it("name each world's switch colors as it draws them, and no level's text names one its world doesn't draw", () => {
+    // Cinderfall and Copperhill Mines draw green and white for orange and red; the tools called their green
+    // "orange", and Sinkhole's text said so (the user, 2026-12-21).
+    for (const t of Object.values(THEMES)) expect(!!t.groups, t.id).toBe(!!t.groupNames);
+    useWorldColors('mine');
+    expect(COLOR).toEqual(['green', 'purple', 'blue', 'white']);
+    useWorldColors('glade');
+    expect(COLOR).toEqual(['orange', 'purple', 'blue', 'red']);
+    const ALL = ['orange', 'purple', 'blue', 'red', 'green', 'white'];
+    for (const h of HANDMADE) {
+      const theme = themeForLevel(h.id);
+      if (!theme.groupNames) continue;
+      const wrong = ALL.filter((c) => !theme.groupNames!.includes(c));
+      // Switch colors only: a switch, wall, bridge or stream of that color.
+      const said = wrong.filter((c) => new RegExp(`\\b${c} (switch|wall|bridge|stream|held|press)`, 'i').test(`${h.name ?? ''} ${h.idea ?? ''}`));
+      expect(said, h.id).toEqual([]);
+    }
+  });
+
+  it('read a weight out of reach (Sinkhole): a stone starting on a held switch on a charge island, set off by a slinger', () => {
+    const d = { rows: ['......', '#Nl.#H#\\', 'S##....', '#######'], switches: [0], on: [], shape: 2, flows: parseFlows('>') };
+    const sink = { ...d, rows: ['.........', '#Nl.#H/\\.', 'S##......', '######G..'] };
+    const text = lint(sink).join('\n');
+    expect(text).toContain('switches in reading order: \\@7,1→orange');
+    expect(text).toContain('note: the stone on the held switch at 7,1 is out of reach: it holds orange until the charge at 6,1 drops its island');
+    expect(text).not.toMatch(/the stone at 7,1 is never nudged|held switch at 7,1 is never rested on/);
+    expect(mineLint(toLevel(sink)).join('\n')).toContain("no fuse on its island: set off from afar, l@2,1's line runs beside it");
+    // The same weight with no charge to drop it is still a warning.
+    expect(lint(d).join('\n')).toMatch(/WARN: the stone at 7,1 is never nudged/);
+    // sweep gives a slinger its way from the flow line (it once dropped it, and every layout failed to parse).
+    const t = parseTemplate(['@ sling', '!flow >', '!place b ) 0,2 1,2', '.........', '#Nl.#H/\\.', 'S##......', '######G..'].join('\n'));
+    expect(layout(t, 0)!.lines).toContain('!flow >');
   });
 
   it('read the powder crate: kicks to each wall, fuses near it, the uses along a route, and its trace', () => {

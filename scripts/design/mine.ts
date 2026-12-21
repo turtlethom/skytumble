@@ -437,10 +437,21 @@ function chargeLint(level: Level): string[] {
     });
     const stones = (level.stones ?? []).filter((s) => most.includes(s.y * w + s.x)).map((s) => `${s.x},${s.y}`);
     const switches = most.filter((i) => isSwitch(level.tiles[i])).map(xy);
+    // A slinger whose line runs through the charge's cross can set it off from afar: a crate blowing up there
+    // (against a raised wall, Sinkhole) reaches it. Then no fuse on the island is the design, not a slip.
+    const cross = new Set(crossOf(c).map(([x, y]) => `${x},${y}`));
+    const lines = level.tiles.flatMap((t, i) => {
+      if (t !== Tile.Slinger) return [];
+      const d = DIR_DELTA[DIRS[level.groups[i]]];
+      for (let [x, y] = [(i % w) + d.dx, Math.floor(i / w) + d.dy]; x >= 0 && y >= 0 && x < w && y < level.height; x += d.dx, y += d.dy) {
+        if (cross.has(`${x},${y}`)) return [`l@${xy(i)}`];
+      }
+      return [];
+    });
     const parts = [
       `drops ${now.length} tile${now.length === 1 ? '' : 's'}${most.length > now.length ? ` (${most.length} with every bridge out)` : ''}`,
-      fuses.length ? `fuses on it ${fuses.map(xy).join(' ')}` : 'WARN: no fuse on its island, only a blast sets it off',
-      beside.length ? beside.join(', ') : 'note: no fuse beside it, so pressing one there drops the block with the island unless it stands beside the charge',
+      fuses.length ? `fuses on it ${fuses.map(xy).join(' ')}` : lines.length ? `no fuse on its island: set off from afar, ${lines.join(' ')}'s line runs beside it` : 'WARN: no fuse on its island, only a blast sets it off',
+      beside.length ? beside.join(', ') : fuses.length ? 'note: no fuse beside it, so pressing one there drops the block with the island unless it stands beside the charge' : '',
       level.bomb && fuses.length ? 'note: its fuses also fire a crate out on the board' : '',
       most.includes(level.start.y * w + level.start.x) ? 'note: the start is on it' : '',
       stones.length ? `drops B ${stones.join(' ')}` : '',

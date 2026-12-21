@@ -12,6 +12,8 @@ export interface Theme {
    * for orange and red, which would read as lava (grilling 2026-12-03).
    */
   groups?: [number, number, number, number];
+  /** What the design tools call `groups` (orange, purple, blue and red without them), so a level's text names its colors right. */
+  groupNames?: [string, string, string, string];
   hemi: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
   /** `grain`: wood grain in this color over the block (world 8's teak); `corners`: iron brackets on every face's corners (world 10's tool chest). */
@@ -300,6 +302,7 @@ const CRATER: Theme = {
   // Stones of pale pumice, well above the rock and the basalt walls.
   stone: 0xc4b8a8,
   groups: [0x3fbf5f, 0xb57edc, 0x4fc3f7, 0xf4f1ea],
+  groupNames: ['green', 'purple', 'blue', 'white'],
   wall: {
     style: 'basalt',
     // Basalt greys with two columns in four oxidised maroon.
@@ -332,6 +335,7 @@ const MINE: Theme = {
   // Pale limestone, above the slate and apart from the rubble's warm greys.
   stone: 0xc9c2b4,
   groups: [0x3fbf5f, 0xb57edc, 0x4fc3f7, 0xf4f1ea],
+  groupNames: ['green', 'purple', 'blue', 'white'],
   wall: {
     style: 'shoring',
     // Weathered timbers, grey-brown and duller than the crate's warm planks.

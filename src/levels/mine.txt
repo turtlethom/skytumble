@@ -32,7 +32,7 @@ S####K......
 === mine-04
 par: 40
 name: Two Birds
-idea: One crate and no button. The cracked wall guards the way north to the goal, and the orange switch is out on an island across a chasm with its bridges in. Kick the crate round to the one tile that touches both the fuse and the wall, four kicks, then stand up onto the fuse: one blast opens the wall and throws you over the chasm, onto the switch. The bridges come out, for the walk back and for the last two rolls to the goal.
+idea: One crate and no button. The cracked wall guards the way north to the goal, and the green switch is out on an island across a chasm with its bridges in. Kick the crate round to the one tile that touches both the fuse and the wall, four kicks, then stand up onto the fuse: one blast opens the wall and throws you over the chasm, onto the switch. The bridges come out, for the walk back and for the last two rolls to the goal.
 switches: 0
 ......#00G....
 ......#.......
@@ -44,7 +44,7 @@ switches: 0
 === mine-05
 par: 42
 name: Crosscut
-idea: Two cracked walls off one hatch, and the fuses are far from both. Kick the crate north against the first wall and fire it from the fuse at the foot of the south spur. Fetch a fresh crate with the button and kick it east against the second wall, then go north through the gap: lying onto the orange switch also lies on the fuse beside it, so the goal's bridge comes out and the east wall falls in the same move.
+idea: Two cracked walls off one hatch, and the fuses are far from both. Kick the crate north against the first wall and fire it from the fuse at the foot of the south spur. Fetch a fresh crate with the button and kick it east against the second wall, then go north through the gap: lying onto the green switch also lies on the fuse beside it, so the goal's bridge comes out and the east wall falls in the same move.
 switches: 0
 ..oF#.......
 ....Z.......
@@ -87,7 +87,7 @@ S###Nl....H#Z##G
 === mine-08
 par: 44
 name: Two-Way Street
-idea: Two slingers share the hatch: kick the crate north from below it, or east from beside it. East, the line is blocked by a raised wall over the chasm, and a crate shot now goes off against it. North, the crate flies up to the low wall at the top and goes off there, opening the rubble beside it, and in that nook is the orange switch. Climb the west side, press it, and the east wall goes down. Fetch another crate, shoot it east over the lowered wall into the rubble column, and walk the south round to the goal through the tunnel.
+idea: Two slingers share the hatch: kick the crate north from below it, or east from beside it. East, the line is blocked by a raised wall over the chasm, and a crate shot now goes off against it. North, the crate flies up to the low wall at the top and goes off there, opening the rubble beside it, and in that nook is the green switch. Climb the west side, press it, and the east wall goes down. Fetch another crate, shoot it east over the lowered wall into the rubble column, and walk the south round to the goal through the tunnel.
 switches: 0
 flow: ^ >
 ...K............
@@ -104,7 +104,7 @@ flow: ^ >
 === mine-09
 par: 42
 name: Creeping Barrage
-idea: Three switch walls stand across the slinger's line, and beside the tile in front of each is a rubble wall on the walkway to the goal. A crate blows up against the first wall still standing, so each blast lands where the walls let it. Orange works the first and third walls (the third starts down), purple the middle one. Press orange and the shot reaches the middle wall; press purple too and it reaches the third; press orange again and the first stands back up for the last shot. Three blasts, three gaps in the rubble, and the walkway is open.
+idea: Three switch walls stand across the slinger's line, and beside the tile in front of each is a rubble wall on the walkway to the goal. A crate blows up against the first wall still standing, so each blast lands where the walls let it. Green works the first and third walls (the third starts down), purple the middle one. Press green and the shot reaches the middle wall; press purple too and it reaches the third; press green again and the first stands back up for the last shot. Three blasts, three gaps in the rubble, and the walkway is open.
 switches: 0 1
 flow: >
 .####Z##Z##Z####G
@@ -116,7 +116,7 @@ o###o............
 === mine-10
 par: 57
 name: Kickback
-idea: The slinger faces west, back over the chasm, and the only way across is to be in its line: kick the crate in from the west and it comes straight back, blows up beside you and throws you over. First the crate has to get there, kicked west along the top ledge and then down twice onto the line, and the far side's orange wall has to be down, held by the stone on its switch at the foot of the column. The stone sits just under the ledge, where you turn round between kicks, so kicks and nudges take turns: two kicks, a nudge, a kick, two nudges, the last three kicks. One crate, no button: kick it off an edge and it's gone.
+idea: The slinger faces west, back over the chasm, and the only way across is to be in its line: kick the crate in from the west and it comes straight back, blows up beside you and throws you over. First the crate has to get there, kicked west along the top ledge and then down twice onto the line, and the far side's green wall has to be down, held by the stone on its switch at the foot of the column. The stone sits just under the ledge, where you turn round between kicks, so kicks and nudges take turns: two kicks, a nudge, a kick, two nudges, the last three kicks. One crate, no button: kick it off an edge and it's gone.
 switches: 0
 flow: <
 .........###....
@@ -142,7 +142,7 @@ flow: <
 === mine-12
 par: 35
 name: No Way Back
-idea: A mine sits just in front of the cracked wall on the back row, with a stone beside it: stand west of the stone and nudge it onto the mine, and the blast opens the wall, so the way runs east along the back, past the orange wall, to the goal. But a mine takes the floor around it for good, and the corridor down to the orange switch, which lowers that wall, starts on the tile in front of the mine. So go down the corridor and press the switch first, climb back out, come round behind the stone, and only then nudge it in. Blow it first and the switch is out of reach.
+idea: A mine sits just in front of the cracked wall on the back row, with a stone beside it: stand west of the stone and nudge it onto the mine, and the blast opens the wall, so the way runs east along the back, past the green wall, to the goal. But a mine takes the floor around it for good, and the corridor down to the green switch, which lowers that wall, starts on the tile in front of the mine. So go down the corridor and press the switch first, climb back out, come round behind the stone, and only then nudge it in. Blow it first and the switch is out of reach.
 switches: 0
 ....###Z##HG..
 ...###B(......
@@ -187,3 +187,34 @@ idea: Two fuse lines of mines run back across the chasm from the far island, eac
 ###l#.....H.K
 ###N##.......
 S#####)......
+
+=== mine-16
+par: 37
+name: Last Out
+switches: 0
+bridges-on: 0
+idea: The crate throws you east onto a charged island, and the fuse beside its charge is the only way off: it throws you north and drops the island, stone and all. So the stone leaves first. Nudge it up and along to the bridge, then north across it onto the held switch on the little shore: the bridge pulls in behind it, stranding you, and the landing strip by the goal comes out. Now stand up onto the fuse north of the charge and you're thrown onto the strip as the island falls away. Blow it before the stone is out and there's no strip; nudge the stone onto the fuse, or off an edge, and it's lost.
+...........#G...
+............a...
+............a...
+.......#O.......
+........0.......
+.##....####.....
+####...#####F#..
+####...#.B##/#..
+S#NF...#######..
+##.......####...
+
+=== mine-17
+par: 39
+name: Sinkhole
+switches: 0
+flow: >
+idea: Out on the islet a stone rests on a held switch you can never reach, and its weight keeps the green walls up: one across the corridor to the goal, one on the islet in the slinger's line. The charge sits right beside where a crate blows up against that wall. So kick the crate north, then east into the slinger: it bursts against the islet's wall, the charge goes off, and the islet drops with the stone and its switch. Every green wall flips. The corridor opens, but so does the other lane by the hatch, and the first one closes: raise a fresh crate with the button, kick it east, then north into the slinger. This time nothing stands in the line, and it flies the whole chasm to tunnel the rubble by the goal.
+...............
+.###...........
+.)###...###.#Z#
+.##H#l..#h#.#ZG
+.##hN#../#\.#Z#
+.#S#####....##.
+.###..#h######.

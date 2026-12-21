@@ -259,7 +259,7 @@ flow: @H v > > v*
 === cinder-18
 par: 20
 name: Burn Rate
-idea: Fill up and lie across the lava to the splitter: both cubes get the three ash left, twice what the block had. One crosses a tile of lava to the orange held switch and stays, lowering the orange wall; the other goes through it, over a tile of lava to the purple switch and back. Then the holder comes home over its tile. The join keeps the lower count: one each, exactly the one move of lava the last crossing takes lying. Waste a move of lava, or leave a cube waiting on lava while the other moves, and the joined block is a move short.
+idea: Fill up and lie across the lava to the splitter: both cubes get the three ash left, twice what the block had. One crosses a tile of lava to the green held switch and stays, lowering the green wall; the other goes through it, over a tile of lava to the purple switch and back. Then the holder comes home over its tile. The join keeps the lower count: one each, exactly the one move of lava the last crossing takes lying. Waste a move of lava, or leave a cube waiting on lava while the other moves, and the joined block is a move short.
 ash: 4
 switches: 1 0
 .......G....
@@ -274,7 +274,7 @@ switches: 1 0
 === cinder-19
 par: 24
 name: Crossfire
-idea: Each stream's switch sits across the other, and the order matters: purple's press raises a wall on the one tile orange's switch can be reached from. So orange first. Fill up and cross the orange stream, stand on the purple wall's tile, and lie across the pouring purple stream onto orange's switch, for the last ash. With orange cut, the goal's wall is down and its dry bed is the road to purple's switch, whose press dries the purple bed for the way out. Press purple first and the wall shuts you out of orange's switch: the way back is a refill and a second purple press.
+idea: Each stream's switch sits across the other, and the order matters: purple's press raises a wall on the one tile green's switch can be reached from. So green first. Fill up and cross the green stream, stand on the purple wall's tile, and lie across the pouring purple stream onto green's switch, for the last ash. With green cut, the goal's wall is down and its dry bed is the road to purple's switch, whose press dries the purple bed for the way out. Press purple first and the wall shuts you out of green's switch: the way back is a refill and a second purple press.
 ash: 3
 switches: 1 0
 flow: @H >*12 @I >*12

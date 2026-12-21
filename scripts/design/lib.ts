@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { formatBuried, formatFlows, formatLamps, formatLevel } from '../../src/game/ascii';
 import { Pour, StepResult, blockCells, initialState, play } from '../../src/game/rules';
 import { Block, DIR_DELTA, Dir, Level, Move, PAINT_NAMES, Paint, Tile } from '../../src/game/types';
-import { switchOrder } from './checks';
+import { switchOrder, useWorldColors } from './checks';
 export { paintOpts } from './checks';
 export { build, parseBlock } from './block';
 import { build, parseBlock } from './block';
@@ -94,6 +94,8 @@ export async function loadDesigns(arg: string): Promise<Design[]> {
         return { name, rows: formatLevel(level).split('\n'), switches, on, level };
       });
   }
+  // A level id or prefix names its world, and so the names of its switch colors.
+  if (!process.env.WORLD) useWorldColors(arg.split('-')[0]);
   // Imported lazily: the chapters pull in Vite's ?raw imports, which only vite-node understands.
   const { HANDMADE } = await import('../../src/levels');
   const exact = HANDMADE.filter((h) => h.id === arg);

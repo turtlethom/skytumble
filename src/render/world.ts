@@ -2051,8 +2051,9 @@ export class World {
       sw.add(edge, plate);
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         for (const along of [0, 1]) {
-          const bar = box(along ? 0.2 : 0.05, 0.05, along ? 0.05 : 0.2, rimColor(color, 0.4), { roughness: 0.6 });
-          bar.position.set(sx * 0.42 - (along ? sx * 0.075 : 0), -0.02, sz * 0.42 - (along ? 0 : sz * 0.075));
+          // Out at the tile's corners, past a stone's foot, so a stone sunk into the switch still shows its color.
+          const bar = box(along ? 0.24 : 0.07, 0.05, along ? 0.07 : 0.24, rimColor(color, 0.4), { roughness: 0.6 });
+          bar.position.set(sx * 0.455 - (along ? sx * 0.085 : 0), -0.02, sz * 0.455 - (along ? 0 : sz * 0.085));
           g.add(bar);
         }
       }
@@ -2726,9 +2727,14 @@ export class World {
       m.userData.lodged = false;
       m.visible = c !== undefined;
       if (c === undefined) return;
-      m.position.set(c % width, STONE_Y, Math.floor(c / width));
+      m.position.set(c % width, this.stoneY({ x: c % width, y: Math.floor(c / width) }), Math.floor(c / width));
       m.rotation.set(0, 0, 0);
     });
+  }
+
+  /** A resting stone's height: sunk into a held switch under it (ground only, like stones). */
+  private stoneY(at: { x: number; y: number }): number {
+    return this.holdSwitches.has(at.y * 10000 + at.x) ? STONE_Y - STONE_SINK : STONE_Y;
   }
 
   private stoneMesh(at: { x: number; y: number }): THREE.Mesh | undefined {
@@ -2743,7 +2749,7 @@ export class World {
     void this.tween(BUMP_SHAKE_MS, (t) => {
       if (epoch !== this.stoneEpoch) return;
       const s = BUMP_SHAKE * Math.sin(t * Math.PI);
-      m.position.set(at.x + dx * s, STONE_Y, at.y + dy * s);
+      m.position.set(at.x + dx * s, this.stoneY(at), at.y + dy * s);
     });
   }
 
@@ -2849,7 +2855,9 @@ export class World {
       if (!m || epoch !== this.stoneEpoch) return;
       const e = Math.min(Math.max((t - NUDGE_TOUCH) / (1 - NUDGE_TOUCH), 0), 1);
       const k = 1 - (1 - e) ** 3;
-      m.position.set(n.from.x + dx * k, STONE_Y, n.from.y + dy * k);
+      // Up out of a held switch it leaves as it starts; down into one it reaches as it stops.
+      const y = STONE_Y + (this.stoneY(n.from) - STONE_Y) * (1 - Math.min(e / 0.25, 1)) + (this.stoneY(n.to) - STONE_Y) * Math.max((e - 0.75) / 0.25, 0);
+      m.position.set(n.from.x + dx * k, y, n.from.y + dy * k);
     };
     await this.tween(NUDGE_MS, (t) => {
       pivot.rotation[axis] = lean * Math.sin(Math.PI * Math.min(t / (2 * NUDGE_TOUCH + 0.2), 1));
@@ -2898,7 +2906,7 @@ export class World {
       this.dropStone(m, last.dx, last.dy);
       return;
     }
-    m.position.set(end.x, STONE_Y, end.y);
+    m.position.set(end.x, lodged ? STONE_Y : this.stoneY(end), end.y);
     m.rotation.set(0, 0, 0);
     if (!lodged) return;
     this.sound(water ? 'stoneLodge' : 'stoneCool');
@@ -3910,18 +3918,29 @@ export class World {
     }
   }
 
-  /** Sink the held switches something rests on, and raise the ones let go. */
+  /**
+   * Sink the held switches something rests on, and raise the ones let go. Stones hold too (on the ground; the
+   * crate never does, as in `applyHolds`): the plate under a stone used to stay up,
+   * hidden, so a stone holding walls from far off read as nothing (the user, 2026-12-21, Sinkhole).
+   */
   setHolds(state: State, animate = true): void {
     const layer = state.layer ?? 0;
-    const resting = new Set([...blockCells(state.block), ...(state.other ? [[state.other.x, state.other.y]] : [])].map(([x, y]) => layer * 1e8 + y * 10000 + x));
+    const w = this.level?.width ?? 1;
+    const resting = new Set([
+      ...[...blockCells(state.block), ...(state.other ? [[state.other.x, state.other.y]] : [])].map(([x, y]) => layer * 1e8 + y * 10000 + x),
+      ...(state.stones ?? []).map((i) => Math.floor(i / w) * 10000 + (i % w)),
+    ]);
     for (const [key, h] of this.holdSwitches) {
       const down = resting.has(key);
       if (down === h.down) continue;
       h.down = down;
       const [from, to] = down ? [1, 0.35] : [0.35, 1];
-      if (!animate) h.obj.scale.y = to;
-      else this.sound(down ? 'holdDown' : 'holdUp');
-      if (animate) void this.tween(160, (t) => (h.obj.scale.y = from + (to - from) * easeOut(t)));
+      const show = (t: number) => (h.obj.scale.y = from + (to - from) * t);
+      if (!animate) show(1);
+      else {
+        this.sound(down ? 'holdDown' : 'holdUp');
+        void this.tween(160, (t) => show(easeOut(t)));
+      }
     }
   }
 
@@ -4394,7 +4413,7 @@ export class World {
         const i = this.cellKey(0, Math.round(m.position.x), Math.round(m.position.z), width, this.level?.height ?? 1);
         const delay = ((i * 7919) % 97) / 97 * 0.4;
         const local = Math.min(Math.max((t - delay) / 0.6, 0), 1);
-        m.position.y = STONE_Y - 6 * (1 - easeOut(local));
+        m.position.y = this.stoneY({ x: Math.round(m.position.x), y: Math.round(m.position.z) }) - 6 * (1 - easeOut(local));
       }
     });
     let landed = false;
@@ -5367,6 +5386,12 @@ const STONE_COLOR = 0x8d877d;
 const STONE_SIZE = 0.9;
 const STONE_HEIGHT = 0.7;
 const STONE_Y = STONE_HEIGHT / 2;
+/**
+ * How far a stone resting on a held switch sinks into it, pressing it down (the user, 2026-12-21: "make the
+ * stone sink into the switch instead", over a colored collar round its foot), so a stone holding walls from
+ * out of reach reads as a weight on a switch.
+ */
+const STONE_SINK = 0.18;
 const NUDGE_MS = 300;
 const NUDGE_TOUCH = 0.3;
 const NUDGE_LEAN = 0.2;

@@ -6,10 +6,11 @@ import { Flow, Lamp, buryLevel, formatFlows, formatLevel, parseFlows, parseLevel
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
-import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, lavaOf, lavaRuns, layerView, play, step, successors, tileAt, unburied, wallUp } from '../../src/game/rules';
+import { blockCells, findGoal, flight, heldSwitches, initialState, isCurrent, isSolid, landing, lavaOf, lavaRuns, layerView, play, step, successors, tileAt, unburied, wallUp, widestIsland } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { closest, explore, padArrow } from './explore';
+import { CHAPTER_THEMES } from '../../src/render/themes';
 
 /**
  * What a move did on the water that only *held where it's stopped* allows (2026-11-29): `water nudge`, a stone
@@ -164,8 +165,21 @@ export interface Draft {
   buried?: string;
 }
 
+/**
+ * The switch colors' names, groups 0-3, as the level's world draws them: Cinderfall and Copperhill Mines draw
+ * green and white for orange and red, and the tools once called their green "orange", which went into
+ * Sinkhole's text (the user, 2026-12-21). A level id picks its world's names (`loadDesigns`); a draft file
+ * names none, so `WORLD=mine` does; else the usual ones.
+ */
 export const COLOR = ['orange', 'purple', 'blue', 'red'];
-const SWITCH_CHARS = 'oxXO';
+const STANDARD_COLORS = [...COLOR];
+export function useWorldColors(chapter: string): void {
+  COLOR.splice(0, 4, ...(CHAPTER_THEMES[chapter]?.groupNames ?? STANDARD_COLORS));
+}
+// Through globalThis: tests type-check this file without Node's types.
+const WORLD = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.WORLD;
+if (WORLD) useWorldColors(WORLD);
+const SWITCH_CHARS = 'oxXO\\'; // `\` is a held switch a stone starts on
 const isWall = (t: Tile) => t === Tile.WallUp || t === Tile.WallDown;
 export const isSwitch = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch;
 
@@ -811,7 +825,9 @@ export function idleSpecials(l: Level): string[] {
   const out: string[] = [...leaks.values()];
   // A stone the block can never stand beside and nudge is a rock in the way, or scenery.
   for (const c of l.stones ?? []) {
-    if (!acted.has(`stone ${c.x},${c.y}`)) out.push(`WARN: the stone at ${c.x},${c.y} is never nudged from any position the block can reach: a standing block has to get beside it`);
+    if (acted.has(`stone ${c.x},${c.y}`)) continue;
+    const release = weightReleased(l, c);
+    out.push(release ?? `WARN: the stone at ${c.x},${c.y} is never nudged from any position the block can reach: a standing block has to get beside it`);
   }
   l.tiles.forEach((t, i) => {
     const [x, y] = [i % l.width, Math.floor(i / l.width)];
@@ -869,6 +885,18 @@ export function lightText(r: LightReport): string {
 }
 
 /**
+ * A stone that starts on a held switch (`\\`, Sinkhole) out of the block's reach on a charge's island: a weight
+ * only the drop lets go of. A note saying which charge, or null when the cell isn't that.
+ */
+function weightReleased(l: Level, c: { x: number; y: number }): string | null {
+  const i = c.y * l.width + c.x;
+  if (l.tiles[i] !== Tile.HoldSwitch || !l.stones?.some((s) => s.x === c.x && s.y === c.y)) return null;
+  const charge = (l.charges ?? []).find((ch) => widestIsland(l, ch).includes(i));
+  if (!charge) return null;
+  return `note: the stone on the held switch at ${c.x},${c.y} is out of reach: it holds ${COLOR[l.groups[i]] ?? l.groups[i]} until the charge at ${charge.x},${charge.y} drops its island`;
+}
+
+/**
  * Lint for the Chasm: the validator's color rules, light switches and held switches nothing can rest
  * on, and on a solvable draft, a route that steps on dark tiles never shown (a guess) or crosses every
  * dark tile lit (no memory at all).
@@ -888,7 +916,7 @@ export function lightLint(l: Level): string[] {
         if (state.other) covered.add(`${state.other.x},${state.other.y}`);
       }
       for (const m of lamps) if (!covered.has(`${m.x},${m.y}`)) out.push(`WARN: the light switch at ${m.x},${m.y} is never rested on from any position the block can reach`);
-      for (const h of holds) if (!covered.has(`${h.x},${h.y}`)) out.push(`WARN: the held switch at ${h.x},${h.y} is never rested on from any position the block can reach`);
+      for (const h of holds) if (!covered.has(`${h.x},${h.y}`) && !weightReleased(l, h)) out.push(`WARN: the held switch at ${h.x},${h.y} is never rested on from any position the block can reach`);
     }
   }
   const sol = solve(l);

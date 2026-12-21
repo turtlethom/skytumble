@@ -47,6 +47,7 @@ function board(rows: string[], full: Level, s: State): string {
           if (isWall(t)) return wallUp(t, g, s.bridges, level.bridgesOn) ? c.toUpperCase() : c.toLowerCase();
           if (t === Tile.Hedge && hedgeFell(g, s.hedges ?? 0)) return '_';
           if (isBridged(level, x, y, s.hedges ?? 0)) return '_';
+          if (c === '\\') return 'O'; // a held switch its stone has left
           return c;
         })
         .join('');

@@ -147,7 +147,7 @@ for (const arg of process.argv.slice(2)) {
     console.log(rows.map((r, y) => [...r].map((c, x) => ('.-'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));
     // Special pieces the solution never touches read as clutter (toy-17's stray cube switch). Raised walls
     // are left out: one the solution never bumps can still be doing its job.
-    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*BgF]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
+    const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*BgF\\]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
     const lights = lightReport(level, sol.steps);
     if (lights) console.log(`lights: ${lightText(lights)}`);
     // A cracked wall no blast opens is only a wall: say so (it may be meant, as a decoy).

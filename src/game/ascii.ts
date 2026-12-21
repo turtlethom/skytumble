@@ -42,6 +42,7 @@ const MAX_HEDGES = 9;
  *   [ ] A V  splitter: a normal block standing on it splits into two cubes, the second to the
  *            west / east / north / south
  *   O  held switch: its group's walls, bridges and rings stay switched while anything rests on it
+ *   \  a held switch with a stone already resting on it (in the `switches` order like `O`)
  *   B  a pushable stone on floor: a standing block beside it nudges it one tile
  *   Y  spring: the stone block a current pours out of, beside the current's first tile; solid like a wall
  *   _  water: its flow from `flows` in reading order (`>` `v` `<` `^`, `o` an eddy, or an arrow and a
@@ -192,6 +193,11 @@ export function parseLevel(rows: string[], switchGroups: number[] = [], bridgesO
           if (!ground) throw new Error(`The start must be on the ground, not the ceiling (${x},${y})`);
           tile = Tile.Floor;
           start = { x, y };
+        } else if (c === '\\') {
+          if (!ground) throw new Error(`Stones go on the ground, not the ceiling (${x},${y})`);
+          tile = Tile.HoldSwitch;
+          group = switchGroups[switchIndex++] ?? 0;
+          stones.push({ x, y });
         } else if (c === 'o' || c === 'x' || c === 'X' || c === 'O') {
           tile = c === 'o' ? Tile.SoftSwitch : c === 'x' ? Tile.HeavySwitch : c === 'O' ? Tile.HoldSwitch : Tile.ExtraHeavy;
           group = switchGroups[switchIndex++] ?? 0;
@@ -504,6 +510,7 @@ export function formatLevel(level: Level): string {
         const t = l.tiles[i];
         if (layer === 0 && x === level.start.x && y === level.start.y) row += 'S';
         else if (layer === 0 && t === Tile.Floor && level.stones?.some((c) => c.x === x && c.y === y)) row += 'B';
+        else if (layer === 0 && t === Tile.HoldSwitch && level.stones?.some((c) => c.x === x && c.y === y)) row += '\\';
         else if (layer === 0 && t === Tile.Floor && level.bomb?.x === x && level.bomb.y === y) row += level.bombEmpty ? '}' : 'N';
         else if (t === Tile.Bridge) row += String(l.groups[i]);
         else if (t === Tile.BridgeReversed) row += BRIDGES_REVERSED[l.groups[i]];
