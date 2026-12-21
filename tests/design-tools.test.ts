@@ -479,7 +479,7 @@ describe('lava in the tools', () => {
     expect(mineLint(stop).join('\n')).toMatch(/Z@8,1: in the blast where l@3,2's crate hits[\s\S]*blows up at 8,2, against the low wall at 9,2/);
     expect(mineWork(stop, solve(stop)!.steps)).toEqual(expect.arrayContaining(['kick', 'fling impact', 'blast wall']));
     // Shoot First: the rubble is in the tunnel the line makes once its switch lowers the wall.
-    expect(mineLint(findLevel('mine-07')!.level).join('\n')).toContain("Z@12,1: in l@5,1's tunnel with the wall at 10,1 lowered");
+    expect(mineLint(findLevel('mine-07')!.level).join('\n')).toContain("Z@12,1: in l@5,1's tunnel with orange pressed");
     expect(mineLint(build(['SNlH#G'], [], [], 2, undefined, [], [], parseFlows('>'))).join('\n')).toMatch(/WARN: something stands right in front of it/);
     const tunnel = findLevel('minelab-06')!.level;
     const r = play(tunnel, initialState(tunnel), 'right');

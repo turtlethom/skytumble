@@ -5,7 +5,7 @@ import { initialState, play, StepResult } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { DIR_DELTA, DIRS, Level, Move, State, Tile } from '../../src/game/types';
 import { crossOf, holed, islandOf, tileAt, widestIsland } from '../../src/game/rules';
-import { isSwitch } from './checks';
+import { COLOR, isSwitch } from './checks';
 
 type Played = ReturnType<typeof play>;
 
@@ -237,11 +237,12 @@ function mineLintBody(level: Level): string[] {
         open.add(c);
       }
     }
-    // A switch's wall on the line, flipped: the tunnel or blast that gives (Shoot First, 2026-12-20).
-    for (const flipped of switchedLines(level, s)) {
+    // Switch colors pressed, alone or together: the tunnel or blast that gives (Shoot First and Creeping
+    // Barrage, 2026-12-20: one color moves two walls on the line, the third rubble needs both colors).
+    for (const flipped of colorFlips(level)) {
       const other = flightEnd(flipped.level, s);
-      for (const c of other.opens) if (!slung.has(c)) slung.set(c, `l@${s.x},${s.y}'s tunnel with the wall at ${flipped.x},${flipped.y} ${flipped.how}`);
-      if (other.stop) for (const k of DIRS) { const c = `${other.stop.x + DIR_DELTA[k].dx},${other.stop.y + DIR_DELTA[k].dy}`; if (!slung.has(c)) slung.set(c, `the blast where l@${s.x},${s.y}'s crate hits with the wall at ${flipped.x},${flipped.y} ${flipped.how}`); }
+      for (const c of other.opens) if (!slung.has(c)) slung.set(c, `l@${s.x},${s.y}'s tunnel with ${flipped.how} pressed`);
+      if (other.stop) for (const k of DIRS) { const c = `${other.stop.x + DIR_DELTA[k].dx},${other.stop.y + DIR_DELTA[k].dy}`; if (!slung.has(c)) slung.set(c, `the blast where l@${s.x},${s.y}'s crate hits with ${flipped.how} pressed`); }
     }
     // Blown up against a wall: its blast reaches the four sides.
     if (end.stop) for (const k of DIRS) slung.set(`${end.stop.x + DIR_DELTA[k].dx},${end.stop.y + DIR_DELTA[k].dy}`, `the blast where l@${s.x},${s.y}'s crate hits`);
@@ -315,6 +316,18 @@ function hidesFromCamera(level: Level, c: { x: number; y: number }): string | nu
     if ((t === Tile.WallUp || t === Tile.WallDown) && pressed.has(level.groups[(c.y + dy) * level.width + c.x])) return `the wall at ${c.x},${c.y + dy}`;
   }
   return null;
+}
+
+/** The board with the walls of each nonempty set of switch colors flipped, named by their colors. */
+function colorFlips(level: Level): { level: Level; how: string }[] {
+  const colors = [...new Set(level.tiles.flatMap((t, i) => (isSwitch(t) ? [level.groups[i]] : [])))].sort();
+  const out: { level: Level; how: string }[] = [];
+  for (let m = 1; m < 1 << colors.length; m++) {
+    const set = colors.filter((_, k) => m & (1 << k));
+    const tiles = level.tiles.map((t, i) => (!set.includes(level.groups[i]) ? t : t === Tile.WallUp ? Tile.WallDown : t === Tile.WallDown ? Tile.WallUp : t));
+    out.push({ level: { ...level, tiles }, how: set.map((g) => COLOR[g]).join(' and ') });
+  }
+  return out;
 }
 
 /** The board with each switch's wall on a slinger's line flipped, in turn, up to the first that starts raised. */
