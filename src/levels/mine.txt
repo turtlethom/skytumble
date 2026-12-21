@@ -112,3 +112,29 @@ flow: >
 #)...............
 S##..............
 o###o............
+
+=== mine-10
+par: 57
+name: Kickback
+idea: The slinger faces west, back over the chasm, and the only way across is to be in its line: kick the crate in from the west and it comes straight back, blows up beside you and throws you over. First the crate has to get there, kicked west along the top ledge and then down twice onto the line, and the far side's orange wall has to be down, held by the stone on its switch at the foot of the column. The stone sits just under the ledge, where you turn round between kicks, so kicks and nudges take turns: two kicks, a nudge, a kick, two nudges, the last three kicks. One crate, no button: kick it off an edge and it's gone.
+switches: 0
+flow: <
+.........###....
+........#####N#.
+........##.#B##.
+..G#H...##l####.
+............###.
+............O#..
+............##S.
+
+=== mine-11
+par: 42
+name: Backfire
+idea: One slinger, aimed west over the chasm, loaded from two sides. Kick the crate east off the hatch to its north side, go round and kick it down in: the block stands off the line, so the crate flies the chasm and tunnels the rubble on the far edge. Press the button for a second crate, kick it south onto the line, then stand west of it and kick it east into the slinger: it comes straight back, blows up beside you and throws you over the chasm onto the ground the tunnel cleared. Recoil first, and the rubble cuts the flight short.
+flow: <
+.G.......###..
+.##.....######
+.##.Z...#N#)##
+..##Z...##l###
+....Z...######
+........#####S
