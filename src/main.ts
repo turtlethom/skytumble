@@ -51,6 +51,13 @@ const HOWTO_ROLL_GAP_MS = 240;
 /** A move onto the way of a stone this close to settling waits for it; any further off, the block stays put. */
 const STONE_WAIT_MS = 700;
 const HOWTO_REST_MS = 800;
+/**
+ * The scenes that play themselves have their sounds (the user, 2026-12-21, over their silence since
+ * 2026-12-18), softer than play: the main menu's loops behind its buttons for as long as it's open, so it's
+ * the quieter; How To Play's is what you're watching. Gains on the clip (0.3 ≈ −10.5 dB, the user: "slightly quieter" than 0.4; 0.7 ≈ −3 dB).
+ */
+const MENU_SCENE_GAIN = 0.3;
+const HOWTO_SCENE_GAIN = 0.7;
 /** An extension's Esc can arrive as both a key and a lost focus: count them once. */
 const ESC_REPEAT_MS = 200;
 const BURNED_DETAIL = 'Lava burns the block if any part of it touches. Take back the last move, or try the island again.';
@@ -139,15 +146,25 @@ class Game {
   );
   private howTo = new Menu(
     $('howto'),
-    (action) => action === 'back' && this.back(),
+    (action) => {
+      if (action === 'back') this.back();
+      else if (action.startsWith('section:')) this.toggleSection(action.slice('section:'.length));
+    },
     (root) => this.refreshHowTo(root),
     (button) => this.previewMechanic(button.dataset.mechanic),
+    (button, delta) => this.sectionKey(button, delta),
   );
+  /** How To Play's open section ('basics', a world's id, 'labs'), or null with all of them closed. */
+  private openSection: string | null = null;
   private howToPanel: Panel = {
     show: () => {
       this.howTo.forget();
       this.shownMechanic = null;
+      this.openSection = null;
       this.howTo.show();
+      // It opens on the first entry of the section it chose, playing its scene.
+      const first = this.sectionEntries(this.openSection)[0];
+      if (first) this.howTo.choose(first);
     },
     // How To Play has the world to itself, so give it back to the main menu's scene.
     hide: () => {
@@ -179,6 +196,8 @@ class Game {
   private skipWin: (() => void) | null = null;
   /** Play sounds for the block: off for the scenes that play themselves (the main menu's, How To Play's). */
   private audible = false;
+  /** A scene's sounds' gain while one plays (`playScene`), else 0. */
+  private sceneGain = 0;
   private settings = new Menu($('settings'), (action) => this.settingsAction(action), () => this.refreshSettings(), undefined, (button, delta) => this.adjustVolume(button.dataset.action!, delta));
   private confirmReset = new Menu($('confirm-reset'), (action) => this.confirmResetAction(action));
   /** The open screens, bottom first; empty during play. */
@@ -244,18 +263,21 @@ class Game {
     $('lessons').querySelector('nav')!.prepend(...TUTORIAL.levels.map(lessonButton));
     // How To Play: the basics, then each world's entries under its name, in play order (the user's
     // call, 2026-11-29); entries no campaign level uses yet go under the Labs, seen only in dev mode.
+    // Each group is a section that opens and closes (the user, 2026-12-21: "it is getting a bit unmanageable"),
+    // one open at a time, so ↑ ↓ walk the headings and one world's entries, not every entry in the game.
     const back = $('howto').querySelector('[data-action=back]')!;
-    const group = (name: string, mechanics: Mechanic[], data: Record<string, string>) => {
+    const group = (key: string, name: string, mechanics: Mechanic[], data: Record<string, string>) => {
       if (!mechanics.length) return;
-      const head = document.createElement('h3');
-      head.textContent = name;
+      const head = sectionButton(key, name, mechanics.length);
       Object.assign(head.dataset, data);
-      back.before(head, ...mechanics.map(mechanicButton));
+      const entries = mechanics.map(mechanicButton);
+      entries.forEach((b) => (b.dataset.in = key));
+      back.before(head, ...entries);
     };
     const others = MECHANICS.filter((m) => !m.basic);
-    group('Basics', MECHANICS.filter((m) => m.basic), {});
-    for (const c of CAMPAIGN) group(c.title, others.filter((m) => introducedIn(m, CAMPAIGN) === c), { world: c.id });
-    group('Labs', others.filter((m) => !introducedIn(m, CAMPAIGN)), { labs: '' });
+    group('basics', 'Basics', MECHANICS.filter((m) => m.basic), {});
+    for (const c of CAMPAIGN) group(c.id, c.title, others.filter((m) => introducedIn(m, CAMPAIGN) === c), { world: c.id });
+    group('labs', 'Labs', others.filter((m) => !introducedIn(m, CAMPAIGN)), { labs: '' });
     // For the headless play driver (scripts/design/play.mjs): which arrow key (0 up, 1 right, 2 down,
     // 3 left) rolls the block in a grid direction from the current view.
     (window as unknown as { skytumbleKeyFor: (d: Dir) => number }).skytumbleKeyFor = (d) =>
@@ -404,7 +426,10 @@ class Game {
   }
 
   private sound(id: SoundId, delay = 0, rate = 1): StopSound {
-    return this.audible ? sfx(id, delay, rate) : () => {};
+    if (this.audible) return sfx(id, delay, rate);
+    // A scene is heard only while its own screen is in front: not behind the map, Settings or the Tutorial list.
+    const front = this.topPanel === this.mainMenu || this.topPanel === this.howToPanel;
+    return this.sceneGain && front ? sfx(id, delay, rate, this.sceneGain) : () => {};
   }
 
   /** A landing's sound: the world's roll on its floor, a glass clink on ice (and both with one end on each). */
@@ -423,6 +448,7 @@ class Game {
     $('loading').classList.remove('show');
     this.level = level;
     this.audible = true;
+    this.sceneGain = 0;
     // A campaign world's own sounds; the Tutorial, the Labs and generated levels use the defaults.
     const chapter = this.mode.kind === 'hand' ? chapterOf(this.mode.id) : undefined;
     setSoundWorld(chapter && CAMPAIGN.includes(chapter) ? chapter.id : null);
@@ -453,11 +479,11 @@ class Game {
 
   /** The main menu's island: the block drops in and solves its puzzle on the real rules, over and over. */
   private playMenuScene(): Promise<void> {
-    return this.playScene(MENU_LEVEL, solve(MENU_LEVEL)!.moves, NEUTRAL, MENU_ROLL_GAP_MS, MENU_REST_MS);
+    return this.playScene(MENU_LEVEL, solve(MENU_LEVEL)!.moves, NEUTRAL, MENU_ROLL_GAP_MS, MENU_REST_MS, MENU_SCENE_GAIN);
   }
 
   /** Play these moves on the real rules, over and over, until another scene takes over the world. */
-  private async playScene(level: Level, moves: Move[], theme: Theme, rollGap: number, rest: number): Promise<void> {
+  private async playScene(level: Level, moves: Move[], theme: Theme, rollGap: number, rest: number, gain: number): Promise<void> {
     const scene = this.scene;
     await this.animating;
     await revealPage();
@@ -465,6 +491,7 @@ class Game {
     const start = initialState(level);
     const pause = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
     this.audible = false;
+    this.sceneGain = gain;
     setSoundWorld(null);
     this.lastChapter = null;
     this.world.setViewShift(MENU_VIEW_SHIFT);
@@ -1525,17 +1552,67 @@ class Game {
 
   private refreshHowTo(root: HTMLElement): void {
     root.querySelector('[data-back-label]')!.textContent = this.backLabel();
-    root.querySelectorAll<HTMLElement>('h3[data-world]').forEach((h) => {
+    // A locked world's heading shows its lock and doesn't open.
+    root.querySelectorAll<HTMLButtonElement>('[data-section][data-world]').forEach((h) => {
       const c = CAMPAIGN.find((ch) => ch.id === h.dataset.world)!;
-      h.classList.toggle('locked', !!this.lockOf(c));
+      const locked = !!this.lockOf(c);
+      h.classList.toggle('locked', locked);
+      h.disabled = locked;
     });
-    root.querySelectorAll<HTMLElement>('h3[data-labs]').forEach((h) => (h.hidden = !this.dev));
+    root.querySelectorAll<HTMLElement>('[data-section][data-labs]').forEach((h) => (h.hidden = !this.dev));
     for (const m of MECHANICS) {
       const button = root.querySelector<HTMLButtonElement>(`[data-mechanic="${m.id}"]`)!;
       const open = this.mechanicOpen(m);
       button.disabled = !open;
       button.textContent = open ? m.name : '???';
     }
+    this.openSection ??= this.defaultSection();
+    this.showSections();
+  }
+
+  /** How To Play opens on the basics, playing their first entry; the player picks from there (the user, 2026-12-21). */
+  private defaultSection(): string {
+    return 'basics';
+  }
+
+  /** Show the open section's entries and hide the rest. */
+  private showSections(): void {
+    const root = $('howto');
+    root.querySelectorAll<HTMLElement>('[data-mechanic]').forEach((b) => (b.hidden = b.dataset.in !== this.openSection));
+    root.querySelectorAll<HTMLElement>('[data-section]').forEach((h) => {
+      const open = h.dataset.section === this.openSection;
+      h.classList.toggle('open', open);
+      h.setAttribute('aria-expanded', String(open));
+    });
+  }
+
+  private sectionEntries(key: string | null): HTMLButtonElement[] {
+    return [...$('howto').querySelectorAll<HTMLButtonElement>(`[data-in="${key}"]:not(:disabled)`)];
+  }
+
+  /** Enter or a click on a heading: open its section (closing the one open) on its first entry, or close it. */
+  private toggleSection(key: string): void {
+    const head = $('howto').querySelector<HTMLButtonElement>(`[data-section="${key}"]`)!;
+    this.openSection = this.openSection === key ? null : key;
+    this.showSections();
+    const first = this.sectionEntries(this.openSection)[0];
+    this.howTo.choose(this.openSection && first ? first : head);
+    head.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** → opens a heading's section; ← closes it, from its heading or any of its entries. */
+  private sectionKey(button: HTMLButtonElement, delta: number): boolean {
+    const key = button.dataset.section ?? button.dataset.in;
+    if (!key) return false;
+    const open = this.openSection === key;
+    if (delta > 0 && button.dataset.section && !open) {
+      sfx('menuSelect');
+      this.toggleSection(key);
+    } else if (delta < 0 && open) {
+      sfx('menuBack');
+      this.toggleSection(key);
+    }
+    return true;
   }
 
   /** Describe a mechanic and let the world behind the list play it. */
@@ -1546,7 +1623,8 @@ class Game {
     $('howto').querySelector('.howto-text')!.innerHTML = keysIn(m.text);
     this.scene++;
     this.world.finishAnimations();
-    void this.playScene(m.level, m.moves, THEMES.studio, HOWTO_ROLL_GAP_MS, HOWTO_REST_MS);
+    const theme = m.bamboo ? { ...THEMES.studio, finish: { ...THEMES.studio.finish, bamboo: true } } : THEMES.studio;
+    void this.playScene(m.level, m.moves, theme, HOWTO_ROLL_GAP_MS, HOWTO_REST_MS, HOWTO_SCENE_GAIN);
   }
 
   private openLessons(): void {
@@ -1806,6 +1884,22 @@ function shareUrl(): string {
 }
 
 /** A mechanic's entry in How To Play. */
+/** A How To Play section's heading: its name, how many entries it holds, and a chevron that turns when open. */
+function sectionButton(key: string, name: string, count: number): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.className = 'howto-section';
+  button.dataset.action = `section:${key}`;
+  button.dataset.section = key;
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = name;
+  const n = document.createElement('span');
+  n.className = 'count';
+  n.textContent = String(count);
+  button.append(label, n);
+  return button;
+}
+
 function mechanicButton(mechanic: Mechanic): HTMLButtonElement {
   const button = document.createElement('button');
   button.dataset.action = 'look';

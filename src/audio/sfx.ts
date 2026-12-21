@@ -296,14 +296,15 @@ function playAmbient(): void {
 /** Stops a playing sound: at once, or fading out over `fade` seconds (a slide's glass tone as the block stops). */
 export type StopSound = (fade?: number) => void;
 
-export function sfx(id: SoundId, delay = 0, rate = 1): StopSound {
+/** `gain` plays it softer: the scenes that play themselves behind the main menu and How To Play. */
+export function sfx(id: SoundId, delay = 0, rate = 1, gain = 1): StopSound {
   if (!effects || volume.effects === 0) return () => {};
   const own = world && clips.has(`${world}:${id}`) ? `${world}:${id}` : `default:${id}`;
-  return start(own, effects, delay, rate);
+  return start(own, effects, delay, rate, gain);
 }
 
 /** `rate` plays a clip faster and higher (a chain of mines going off a step higher each). */
-function start(key: string, bus: GainNode, delay: number, rate = 1): StopSound {
+function start(key: string, bus: GainNode, delay: number, rate = 1, gain = 1): StopSound {
   const set = clips.get(key);
   if (!ctx || ctx.state !== 'running' || !set) return () => {};
   let pick = Math.floor(Math.random() * set.length);
@@ -313,13 +314,14 @@ function start(key: string, bus: GainNode, delay: number, rate = 1): StopSound {
   src.buffer = set[pick];
   src.playbackRate.value = rate;
   const level = ctx.createGain();
+  level.gain.value = gain;
   src.connect(level).connect(bus);
   src.start(ctx.currentTime + delay);
   return (fade = 0) => {
     if (!ctx) return;
     const now = ctx.currentTime;
     if (fade <= 0) return src.stop();
-    level.gain.setValueAtTime(1, now);
+    level.gain.setValueAtTime(gain, now);
     level.gain.linearRampToValueAtTime(0, now + fade);
     src.stop(now + fade + 0.02);
   };

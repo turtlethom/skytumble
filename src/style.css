@@ -1854,13 +1854,69 @@ body[data-theme='studio'] .menu-list button.danger.selected {
   color: var(--ink-soft);
 }
 
-/* A world that isn't open yet: its heading carries a lock over rows of ???. */
-.howto-side h3.locked::after {
-  content: ' 🔒';
+/*
+ * A section's heading: a row like the entries, small caps, with its count and a chevron that points down when
+ * it's open. One section is open at a time.
+ */
+.howto-side .menu-list button.howto-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 5px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--ink-soft);
 }
 
-.howto-side h3[hidden] {
+.howto-section .label {
+  flex: 1;
+}
+
+.howto-section .count {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.howto-section::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.howto-section.open::after {
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+
+.howto-side .menu-list button.howto-section.selected,
+.howto-side .menu-list button.howto-section.open {
+  color: var(--title);
+}
+
+/* A world that isn't open yet: its heading carries a lock and doesn't open. */
+.howto-section.locked .count {
   display: none;
+}
+
+.howto-section.locked::after {
+  content: '🔒';
+  width: auto;
+  height: auto;
+  border: 0;
+  transform: none;
+  font-size: 11px;
+}
+
+/* An open section's entries sit indented under its heading. */
+.howto-side .menu-list button[data-in] {
+  margin-left: 12px;
 }
 
 .howto-side .menu-list {

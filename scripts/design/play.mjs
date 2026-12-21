@@ -202,6 +202,8 @@ if (process.env.FRAMERATE === '1') {
   const found = await evalJs(`(() => {
     const b = document.querySelector('[data-mechanic="${id}"]');
     if (!b || b.disabled) return false;
+    // How To Play's sections: open the entry's own first (closing the others).
+    if (b.hidden) document.querySelector('[data-section="' + b.dataset.in + '"]').click();
     b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     return true;
   })()`);

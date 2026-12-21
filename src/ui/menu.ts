@@ -48,6 +48,11 @@ export class Menu {
     this.selected = null;
   }
 
+  /** Select this entry from outside, keeping it in view (How To Play's sections). */
+  choose(button: HTMLButtonElement): void {
+    this.select(button, true);
+  }
+
   hide(): void {
     this.root.classList.add('hidden');
   }

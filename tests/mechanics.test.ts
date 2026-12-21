@@ -104,15 +104,20 @@ describe('How To Play scenes', () => {
     expect(results.some((r) => r.toggled)).toBe(true);
   });
 
-  it('show a wall stopping a roll, then one press flipping walls and bridges together', () => {
+  it('show a wall stopping a roll, then one press flipping walls and bridges together, one waiting under the block', () => {
     const results = run(entry('walls'));
     expect(results[0].outcome).toBe('bump');
-    expect(results[0].bumped).toEqual({ x: 2, y: 1 });
-    expect(results[1].toggled).toBe(1);
+    expect(results[0].bumped).toEqual({ x: 2, y: 2 });
+    // Lying across the switch and a lowered wall: the press raises that wall under the block, which waits.
+    expect(results[2].toggled).toBe(1);
+    expect(results[2].state.block).toEqual({ x: 1, y: 0, o: 'Y' });
     const { level } = entry('walls');
-    const up = (x: number, y: number) => wallUp(tileAt(level, x, y), 0, results[1].state.bridges, level.bridgesOn);
-    expect(up(2, 1)).toBe(false);
+    const up = (x: number, y: number) => wallUp(tileAt(level, x, y), 0, results[2].state.bridges, level.bridgesOn);
+    expect(up(2, 2)).toBe(false);
     expect(up(1, 0)).toBe(true);
+    // The block stands up off it and rolls on: nothing stops it, and the wall is up behind it.
+    expect(results[3].outcome).toBe('ok');
+    expect(results[3].state.block).toEqual({ x: 1, y: 2, o: 'S' });
   });
 
   it('show a hedge holding against a lying block, then toppling into a gap for a standing one', () => {
@@ -216,7 +221,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'mines', 'dispenser', 'charge', 'buried'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -284,6 +289,19 @@ describe('How To Play unlocks', () => {
     expect(sling[2].blast?.opened.map((c) => c.x).sort()).toEqual([4, 5, 6]);
     expect(sling[8].outcome).toBe('win');
     expect(mechanicsIn(entry('slinger').level)).toEqual(['bomb', 'slinger']);
+  });
+
+  it('show the bomb flung straight back at the block that kicked it in, throwing it over the gap', () => {
+    const recoil = run(entry('recoil'));
+    expect(recoil[2].fling).toEqual({ from: { x: 9, y: 0 }, to: { x: 8, y: 0 }, dir: 'left', end: 'block' });
+    expect(recoil[2].state.block).toEqual({ x: 2, y: 0, o: 'X' });
+    expect(recoil[3].outcome).toBe('win');
+    expect(mechanicsIn(entry('recoil').level)).toEqual(['bomb', 'slinger', 'recoil']);
+    // Mine-10 and mine-11 are the first to load a slinger from in front, along its line.
+    expect(mechanicsIn(findLevel('mine-10')!.level)).toContain('recoil');
+    expect(mechanicsIn(findLevel('mine-08')!.level)).not.toContain('recoil');
+    // Coral Cay's tubes are bamboo; the scene that teaches them there is too.
+    expect(MECHANICS.filter((m) => m.bamboo).map((m) => m.id)).toEqual(['tubesWater']);
   });
 
   it('show a stone nudged onto a mine: the cracked wall falls, the floor behind it is gone for good', () => {

@@ -4,13 +4,13 @@
 // included: standing and lying, pressed and pressed again. `[Z]` in a text is drawn as a key.
 import { buryLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { lavaOf } from '../game/rules';
-import { Level, Move, PAINT_NAMES, Tile } from '../game/types';
+import { DIR_DELTA, DIRS, Level, Move, PAINT_NAMES, Tile } from '../game/types';
 import type { Chapter } from './format';
 
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'mines' | 'dispenser' | 'charge' | 'buried';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried';
 
 export interface Mechanic {
   id: MechanicId;
@@ -21,6 +21,8 @@ export interface Mechanic {
   level: Level;
   /** Rolls, and `swap` (Tab) between split cubes. A roll that burns the block is shown, then taken back. */
   moves: Move[];
+  /** The scene's tubes are Coral Cay's bamboo, not the studio's glass (the user, 2026-12-21). */
+  bamboo?: boolean;
 }
 
 const DIR: Record<string, Move> = { U: 'up', D: 'down', L: 'left', R: 'right', T: 'swap' };
@@ -75,9 +77,12 @@ export const MECHANICS: Mechanic[] = [
     name: 'Stone walls',
     text: 'A raised wall stops any roll that would land on it, even two tiles ahead, and that isn\'t a move. The thin colored line around it names its switch: every press of that color raises or lowers its walls and bridges together. A lowered wall is floor, and one that comes up under the block waits until the block moves off.',
     basic: true,
-    // A bump from two tiles away, then one press: the wall in the way sinks, another rises, and the bridge comes out.
-    level: parseLevel(['.h........', 'S#H####00G', '#.........', 'o.........']),
-    moves: moves('RDURRRRRR'),
+    // A bump from two tiles away; then lying across the switch and a lowered wall, one press: the wall in the
+    // way sinks, the bridge comes out, and the wall under the block waits, rising once it stands up off it
+    // (the user, 2026-12-21: the text said so, the scene didn't show it).
+    // The waiting wall is north of the switch, so standing up it never hides it.
+    level: parseLevel(['#h......', '#o......', 'S#H##00G']),
+    moves: moves('RURDRRRR'),
   },
   {
     id: 'ice',
@@ -314,12 +319,13 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'tubesWater',
     name: 'Tubes and water',
-    text: 'A glass tube takes whatever fits it. The water carries a cube, or a block lying along the tube, into its open end and through, out past the far end; over another stream, it rides on in the same move. A standing block doesn\'t fit: the water holds it against the tube, out on the stream, and so does a tube met side on. Tubes need no ground, so one can carry you across the sky.',
+    text: 'A bamboo tube takes whatever fits it. The water carries a cube, or a block lying along the tube, into its open end and through, out past the far end; over another stream, it rides on in the same move. A standing block doesn\'t fit: the water holds it against the tube, out on the stream, and so does a tube met side on. Tubes need no ground, so one can carry you across the sky.',
     basic: false,
     // tidelab-21: standing on the stream, held at the tube's mouth; tipped over along the stream, carried
     // through and out lying on the far shore, a roll from the goal.
     level: parseLevel(['Y_____==##G', '...#.......', '...#.......', '...S.......'], [], 0, 2, [], [], parseFlows('>*5')),
     moves: moves('UULR'),
+    bamboo: true,
   },
   {
     id: 'lava',
@@ -396,6 +402,17 @@ export const MECHANICS: Mechanic[] = [
     // and the 3×1 opens all three; back up and along to the goal.
     level: parseLevel(['...SZZZ##G', '...#......', '...#......', '...#Nl....'], [], 0, 2, [], [], parseFlows('^')),
     moves: moves('DDRUURRRR'),
+  },
+  {
+    id: 'recoil',
+    name: 'Flung back at you',
+    text: 'Stand in a slinger\'s line, with the bomb between you and the slinger, and kick the bomb in: the slinger flings it straight back at you. It blasts on the tile beside you and throws you on along its line, as far as a launch pad flies, over any gap in between. It\'s the one way some chasms are crossed: be where the bomb is going.',
+    basic: false,
+    // Up the column onto the slinger's line, the bomb between the block and the slinger: kicked in, it comes
+    // straight back, blows up beside the block and throws it west over the gap, lying; one roll stands it on
+    // the goal (mine-10, mine-11).
+    level: parseLevel(['.G##...#Nl', '.......#..', '.......#..', '.......S..'], [], 0, 2, [], [], parseFlows('<')),
+    moves: moves('UURL'),
   },
   {
     id: 'mines',
@@ -502,6 +519,17 @@ export function mechanicsIn(level: Level): MechanicId[] {
   // The mine.
   if (level.bomb) found.add('bomb');
   if (tiles.includes(Tile.Slinger)) found.add('slinger');
+  // The recoil: two tiles of ground straight out along a slinger's line, for the bomb and the block kicking it in.
+  level.tiles.forEach((t, i) => {
+    if (t !== Tile.Slinger) return;
+    const { dx, dy } = DIR_DELTA[DIRS[level.groups[i]]];
+    const [x, y] = [i % level.width, Math.floor(i / level.width)];
+    const ground = (k: number) => {
+      const [gx, gy] = [x + dx * k, y + dy * k];
+      return gx >= 0 && gy >= 0 && gx < level.width && gy < level.height && level.tiles[gy * level.width + gx] !== Tile.Empty;
+    };
+    if (ground(1) && ground(2)) found.add('recoil');
+  });
   if (level.mines?.length) found.add('mines');
   if (tiles.includes(Tile.Dispenser)) found.add('dispenser');
   if (level.charges?.length) found.add('charge');
