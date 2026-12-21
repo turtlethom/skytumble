@@ -1066,6 +1066,14 @@ export class MineView {
       if (b.holes) {
         const m = (b.charge ? this.charges : this.mines).find((n) => n.x === b.x && n.y === b.y);
         if (m) m.lid.visible = false;
+        // A crate kicked onto the mine goes off with it (the user, 2026-12-21: it was left floating over the hole).
+        const crateHere = this.crate.visible && Math.round(this.crate.position.x) === b.x && Math.round(this.crate.position.z) === b.y;
+        if (crateHere) {
+          this.stopRise();
+          this.hideReach();
+          this.crate.visible = false;
+          this.shown = undefined;
+        }
         void this.blast(b, stoneShattered, false, k);
         // A charge's island falls away in a wave out from it, a beat a tile (the user: the blast "fun to watch").
         for (const h of b.holes) this.blowOut(h.x, h.y, b, b.charge ? WAVE_MS * (Math.abs(h.x - b.x) + Math.abs(h.y - b.y)) : 0);
