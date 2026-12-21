@@ -18,12 +18,15 @@ export type Command =
   | { kind: 'phrase'; text: string };
 
 /**
- * Phrase hashes and what they do. Only dev mode for now; a secret round would add a line here
- * (typed every time, nothing on the map: the user's call).
+ * Phrase hashes and what they do: dev mode toggles; the three-star phrase gives every level three stars (the
+ * user, 2026-12-21). A secret round would add a line here (typed every time, nothing on the map: the user's call).
  */
-export const PHRASES: Record<string, 'dev'> = {
+export type PhraseAction = 'dev' | 'stars';
+export const PHRASES: Record<string, PhraseAction> = {
   // The user's dev-mode phrase (2026-11-29), from `npm run -s devhash`.
   bfbb748e1dd367e1f099ba8569314ee9d69904b183309e31cc919b6401a3de15: 'dev',
+  // The user's three-star phrase (2026-12-21), from `npm run -s devhash`.
+  '3ed1217fa7073c32d739a3522132e4da62a57cfeab1028f495b10a982ec491fc': 'stars',
 };
 
 const SCREENS: Record<string, Screen> = {

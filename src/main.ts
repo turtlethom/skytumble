@@ -19,7 +19,7 @@ import { FrameReadout } from './ui/fps';
 import { esc } from './ui/html';
 import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
-import { loadProgress, resetProgress, saveProgress, starsFor } from './ui/progress';
+import { loadProgress, resetProgress, saveProgress, starsFor, withAllStars } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
 import { bedPlaying, mapSounds, muffleWorld, pauseAmbience, prepareSounds, previewWorld, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId, type StopSound } from './audio/sfx';
 import { normalizePhrase, phraseHash } from './ui/phrase';
@@ -1259,12 +1259,19 @@ class Game {
       $('cmd-note').textContent = '';
       this.peek(false);
       this.renderPrompt();
+      sfx('promptOpen');
       return true;
     }
+    // The prompt's sounds (the user, 2026-12-21): a key as it types, backspace only when there's something to take.
     if (e.code === 'Escape') this.closePrompt();
     else if (e.code === 'Enter' || e.code === 'NumpadEnter') void this.submitPrompt();
-    else if (e.code === 'Backspace') this.promptText = this.promptText.slice(0, -1);
-    else if (e.key.length === 1 && this.promptText.length < 60) this.promptText += e.key;
+    else if (e.code === 'Backspace') {
+      if (this.promptText) sfx('promptBackspace');
+      this.promptText = this.promptText.slice(0, -1);
+    } else if (e.key.length === 1 && this.promptText.length < 60) {
+      this.promptText += e.key;
+      sfx('promptKey');
+    }
     this.renderPrompt();
     return true;
   }
@@ -1274,9 +1281,12 @@ class Game {
     $('cmd-text').textContent = this.promptText ?? '';
   }
 
-  private closePrompt(): void {
+  /** Close the prompt; `quiet` when a phrase's own sound says it closed. */
+  private closePrompt(quiet = false): void {
+    if (this.promptText === null) return;
     this.promptText = null;
     this.renderPrompt();
+    if (!quiet) sfx('promptClose');
   }
 
   private async submitPrompt(): Promise<void> {
@@ -1285,16 +1295,39 @@ class Game {
     const cmd = parseCommand(typed, this.dev);
     if (cmd.kind === 'phrase') {
       const hash = await phraseHash(cmd.text);
-      if (hash && PHRASES[hash] === 'dev') {
-        this.closePrompt();
-        this.setDev(!this.dev);
+      const action = hash ? PHRASES[hash] : undefined;
+      if (action) {
+        this.closePrompt(true);
+        sfx('phraseAccepted');
+        if (action === 'dev') this.setDev(!this.dev);
+        else this.allStars();
         return;
       }
+      sfx('phraseRefused');
       return this.promptNote(promptHelp(this.dev));
     }
-    if (cmd.kind === 'action' && this.mode.kind === 'menu') return this.promptNote(`Open a level first, then type ${cmd.action}.`);
+    if (cmd.kind === 'action' && this.mode.kind === 'menu') {
+      sfx('phraseRefused');
+      return this.promptNote(`Open a level first, then type ${cmd.action}.`);
+    }
     this.closePrompt();
     this.runCommand(cmd);
+  }
+
+  /** The three-star phrase: every level at three stars, and what's on screen redrawn to match. */
+  private allStars(): void {
+    const all = [...CAMPAIGN, ...LABS].flatMap((c) => c.levels);
+    this.progress = withAllStars(
+      this.progress,
+      all.map((l) => l.id),
+      TUTORIAL.levels.map((l) => l.id),
+      [...all, ...TUTORIAL.levels].flatMap((l) => mechanicsIn(l.level)),
+    );
+    saveProgress(this.progress);
+    // The world locks read the stars: an open map or How To Play redraws with them, as dev mode does.
+    if (this.topPanel === this.mapPanel || this.topPanel === this.labsPanel || this.topPanel === this.howToPanel) this.topPanel.show();
+    if (this.mode.kind !== 'menu') this.renderChrome();
+    this.toast('Every level at three stars');
   }
 
   /** Keep the prompt open, emptied, with a note under it. */
@@ -1423,7 +1456,9 @@ class Game {
     const now = performance.now();
     if (now - this.lastEscape < ESC_REPEAT_MS) return;
     this.lastEscape = now;
-    if (this.arrival.active) this.arrival.dismiss();
+    // Vimium turns Esc into a blur of the key sink, which lands here: the prompt closes first (the user, 2026-12-21).
+    if (this.promptText !== null) this.closePrompt();
+    else if (this.arrival.active) this.arrival.dismiss();
     else if (!this.topPanel) this.openPause();
     else if (this.topPanel.escape?.()) sfx('menuBack');
     else if (this.topPanel !== this.mainMenu) this.back();

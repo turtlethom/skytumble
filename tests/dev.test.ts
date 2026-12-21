@@ -8,6 +8,7 @@ import { findLevel } from '../src/levels';
 import { PHRASES, parseCommand, promptHelp } from '../src/ui/commands';
 import { aheadOf, routeOf } from '../src/ui/dev';
 import { normalizePhrase, phraseHash } from '../src/ui/phrase';
+import { loadProgress, withAllStars } from '../src/ui/progress';
 import { explore } from '../scripts/design/explore';
 
 describe('the / prompt', () => {
@@ -54,6 +55,15 @@ describe('phrases', () => {
 
   it('are stored only as hashes', () => {
     for (const key of Object.keys(PHRASES)) expect(key).toMatch(/^[0-9a-f]{64}$/);
+    for (const action of Object.values(PHRASES)) expect(['dev', 'stars']).toContain(action);
+  });
+
+  it('the three-star phrase fills every level, never lowering a star, and meets their mechanics', () => {
+    const before = { ...loadProgress(), best: { 'level:mine-01': 2, 'level:lesson-01': 1, 'tier:easy:5': 2 }, seen: ['ice'] };
+    const after = withAllStars(before, ['mine-01', 'glade-01'], ['lesson-01', 'lesson-02'], ['ice', 'pads', 'pads']);
+    expect(after.best).toEqual({ 'level:mine-01': 3, 'level:glade-01': 3, 'level:lesson-01': 1, 'level:lesson-02': 1, 'tier:easy:5': 2 });
+    expect(after.seen).toEqual(['ice', 'pads']);
+    expect(before.best['level:mine-01']).toBe(2);
   });
 });
 

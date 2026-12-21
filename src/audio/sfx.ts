@@ -21,6 +21,7 @@ import { renderAll, type SoundDef } from './synth';
 export type SoundId =
   | 'roll' | 'stand' | 'arrive' | 'bump' | 'tipIn' | 'fall' | 'sink' | 'win' | 'perfect' | 'star1' | 'star2' | 'star3' | 'unlock' | 'undo' | 'restart'
   | 'menuMove' | 'menuSelect' | 'menuBack' | 'turnLeft' | 'turnRight'
+  | 'promptOpen' | 'promptClose' | 'promptKey' | 'promptBackspace' | 'phraseAccepted' | 'phraseRefused'
   | 'switch' | 'heavySwitch' | 'wallUp' | 'wallDown' | 'bridgeOut' | 'bridgeIn' | 'bridgeStep'
   | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'plankCreak' | 'plankBreak'
   | 'iceStep' | 'iceSlide' | 'beltPush'

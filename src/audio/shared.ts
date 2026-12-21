@@ -363,4 +363,81 @@ export const SHARED: SoundDef[] = [
       knock(k, { body: 150, wood: 400, click: 1800, weight: 0.5 }, filtered(k, 'lowpass', 2800, gainTo(k.ctx, r, 0.5)));
     },
   },
+  // The `/` prompt (the user, 2026-12-21: "sounds effects when i open/close the prompt, when i am typing in the
+  // prompt and backspacing, and when a passphrase is successful/unsuccessful"). Small and dry, like the menus: a
+  // little wooden drawer slid open and shut, keys like soft wooden typewriter keys, and bells only for a phrase taken.
+  ...(['promptOpen', 'promptClose'] as const).map((id): SoundDef => ({
+    id,
+    name: id === 'promptOpen' ? 'Prompt: open (/)' : 'Prompt: close (Esc, or a command run)',
+    group: 'The prompt',
+    seconds: 0.45,
+    parts: [
+      'A small wooden drawer: a soft slide of air (noise through a band filter kept under 1.5 kHz, smooth, never gritty), up from 450 to 1300 Hz as it opens, down from 1300 to 450 as it shuts, over about a fifth of a second.',
+      'A light wooden tick where the drawer stops: at the end of the slide opening (a touch higher, 980 Hz), at its start closing (lower, 720 Hz), as if pushed shut from the front.',
+    ],
+    recipe: (k) => {
+      const open = id === 'promptOpen';
+      const r = room(k, { seconds: 0.22, mix: 0.16, tone: 2400 });
+      const [from, to] = open ? [450, 1300] : [1300, 450];
+      noise(k, { t: open ? 0 : 0.03, attack: 0.05, decay: 0.16, gain: 0.32, filter: 'bandpass', freq: from, sweepTo: to, q: 0.9 }, filtered(k, 'lowpass', 1500, r));
+      const soft = filtered(k, 'lowpass', 2600, r);
+      bar(k, { freq: open ? 980 : 720, t: open ? 0.17 : 0, gain: 0.14, decay: 0.035, ratios: WOOD, gains: [1, 0.3, 0.1] }, soft);
+      noise(k, { t: open ? 0.17 : 0, decay: 0.004, gain: 0.035, filter: 'bandpass', freq: 3000 }, soft);
+    },
+  })),
+  {
+    id: 'promptKey',
+    name: 'Prompt: a key typed',
+    group: 'The prompt',
+    seconds: 0.12,
+    variants: 5,
+    parts: ['A soft wooden typewriter key: a very short high tap (about 20 ms, near 1.5 kHz, a little different each key) and a faint click of contact, under a lowpass. Quieter than the menu tick, since a phrase is a dozen of them in a row.'],
+    recipe: (k) => {
+      const soft = filtered(k, 'lowpass', 3200, k.out);
+      bar(k, { freq: vary(k.rand, 1500, 0.07), gain: 0.085, decay: 0.02, ratios: WOOD, gains: [1, 0.25, 0.08] }, soft);
+      noise(k, { decay: 0.003, gain: 0.03, filter: 'bandpass', freq: vary(k.rand, 3600, 0.1) }, soft);
+    },
+  },
+  {
+    id: 'promptBackspace',
+    name: 'Prompt: backspace',
+    group: 'The prompt',
+    seconds: 0.15,
+    variants: 3,
+    parts: ['The key\'s tap lower and duller (near 950 Hz), with a tiny sine under it dropping from 900 to 600 Hz in 40 ms: a letter taken back. Only when there is a letter to take.'],
+    recipe: (k) => {
+      const soft = filtered(k, 'lowpass', 2400, k.out);
+      bar(k, { freq: vary(k.rand, 950, 0.05), gain: 0.09, decay: 0.025, ratios: WOOD, gains: [1, 0.25, 0.08] }, soft);
+      tone(k, { freq: 900, glideTo: 600, glideTime: 0.04, decay: 0.05, gain: 0.04 }, soft);
+    },
+  },
+  {
+    id: 'phraseAccepted',
+    name: 'Prompt: a phrase accepted',
+    group: 'The prompt',
+    seconds: 1.3,
+    parts: [
+      'Two small soft bells a fifth apart, rising (G5 then D6, 90 ms apart), each dying over about a second: a secret taken, the one place the prompt is allowed a little tune.',
+      'Through a lowpass at 5 kHz and a short warm room, so they sit with the chimes of the wins rather than ringing out over them.',
+    ],
+    recipe: (k) => {
+      const r = room(k, { seconds: 0.8, mix: 0.3, tone: 3500 });
+      const soft = filtered(k, 'lowpass', 5000, r);
+      bar(k, { freq: 783.99, gain: 0.095, decay: 0.9, ratios: BELL, gains: [1, 0.16, 0.05, 0.015] }, soft);
+      bar(k, { freq: 1174.66, t: 0.09, gain: 0.09, decay: 1.0, ratios: BELL, gains: [1, 0.16, 0.05, 0.015] }, soft);
+    },
+  },
+  {
+    id: 'phraseRefused',
+    name: 'Prompt: a word not known',
+    group: 'The prompt',
+    seconds: 0.5,
+    parts: ['Two soft, low wooden knocks, the second lower (a "nuh-uh"), 110 ms apart, muffled under 1.8 kHz: no buzzer. The prompt stays open, emptied, with its list of what it knows.'],
+    recipe: (k) => {
+      const r = room(k, { seconds: 0.22, mix: 0.16, tone: 2200 });
+      const soft = filtered(k, 'lowpass', 1800, gainTo(k.ctx, r, 0.5));
+      knock(k, { body: 170, wood: 430, click: 1600, weight: 0.45, clickGain: 0.12 }, soft);
+      knock(k, { body: 130, wood: 340, click: 1400, weight: 0.4, clickGain: 0.1, t: 0.11 }, soft);
+    },
+  },
 ];

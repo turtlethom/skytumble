@@ -63,3 +63,15 @@ export function starsFor(moves: number, par: number): number {
   if (moves <= par + Math.max(3, Math.ceil(par * 0.3))) return 2;
   return 1;
 }
+
+/**
+ * The three-star phrase (the user, 2026-12-21: "automatically set all levels to 3 star completion"): every level
+ * at three stars, every lesson done (a lesson's win is one star), and every mechanic in them met, so the worlds and
+ * How To Play open as they would for someone who had played it all. Stars already there are never lowered.
+ */
+export function withAllStars(p: Progress, levels: string[], lessons: string[], mechanics: string[]): Progress {
+  const best = { ...p.best };
+  for (const id of levels) best[`level:${id}`] = Math.max(best[`level:${id}`] ?? 0, 3);
+  for (const id of lessons) best[`level:${id}`] = Math.max(best[`level:${id}`] ?? 0, 1);
+  return { ...p, best, seen: [...new Set([...p.seen, ...mechanics])] };
+}
