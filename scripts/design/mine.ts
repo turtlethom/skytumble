@@ -141,12 +141,12 @@ export function oneBombPar(level: Level): number | null | undefined {
 }
 
 /** Cells the bomb can be kicked onto, as lint reads the board: switched walls and bridges count as open. */
-function kickable(level: Level, open = false): (x: number, y: number) => boolean {
+function kickable(level: Level, open = false, stonesAway = false): (x: number, y: number) => boolean {
   const switched = new Set<number>();
   level.tiles.forEach((t, i) => {
     if (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.HoldSwitch || t === Tile.ExtraHeavy) switched.add(level.groups[i]);
   });
-  const stones = new Set((level.stones ?? []).map((c) => c.y * level.width + c.x));
+  const stones = new Set(stonesAway ? [] : (level.stones ?? []).map((c) => c.y * level.width + c.x));
   return (x, y) => {
     if (x < 0 || y < 0 || x >= level.width || y >= level.height) return false;
     const i = y * level.width + x;
@@ -192,13 +192,13 @@ function mineLintBody(level: Level): string[] {
   if (level.bombEmpty) out.push(`}@${start.x},${start.y}: the hatch starts empty, so the first crate needs a button`);
   for (const b of buttons) out.push(`)@${b.x},${b.y}: dispense button, ${Math.abs(b.x - start.x) + Math.abs(b.y - start.y)} tiles from the hatch`);
   if (!buttons.length) out.push('one crate only: no dispense button, so a crate lost or spent is gone for good');
-  const stand = (open: boolean) => {
-    const can = kickable(level, open);
+  const stand = (open: boolean, stonesAway = false) => {
+    const can = kickable(level, open, stonesAway);
     return (x: number, y: number) => can(x, y) || tileAt(level, x, y) === Tile.Fuse || tileAt(level, x, y) === Tile.Goal || (level.start.x === x && level.start.y === y);
   };
-  const distances = (open: boolean) => {
-    const onto = kickable(level, open);
-    const from = stand(open);
+  const distances = (open: boolean, stonesAway = false) => {
+    const onto = kickable(level, open, stonesAway);
+    const from = stand(open, stonesAway);
     const dist = new Map<number, number>([[start.y * w + start.x, 0]]);
     const queue = [start.y * w + start.x];
     while (queue.length) {
@@ -220,7 +220,11 @@ function mineLintBody(level: Level): string[] {
   const dist = distances(false);
   const openDist = distances(true);
   const slingBeside = DIRS.some((k) => tileAt(level, start.x + DIR_DELTA[k].dx, start.y + DIR_DELTA[k].dy) === Tile.Slinger && stand(false)(start.x - DIR_DELTA[k].dx, start.y - DIR_DELTA[k].dy));
-  if (dist.size === 1 && !slingBeside) out.push(`WARN: no kick moves the bomb at ${start.x},${start.y} from its start: only a fuse or a mine beside it can use it`);
+  // A stone in the way can be nudged off (Broken Chain, 2026-12-21): name it instead of warning.
+  const blockers = (level.stones ?? []).filter((c) => Math.abs(c.x - start.x) + Math.abs(c.y - start.y) <= 2);
+  if (dist.size === 1 && !slingBeside && blockers.length && distances(false, true).size > 1)
+    out.push(`N@${start.x},${start.y}: no kick moves it until the stone at ${blockers.map((c) => `${c.x},${c.y}`).join(' ')} is nudged away`);
+  else if (dist.size === 1 && !slingBeside) out.push(`WARN: no kick moves the bomb at ${start.x},${start.y} from its start: only a fuse or a mine beside it can use it`);
   const targets = [...(level.cracks ?? []).map((c) => ({ ...c, what: 'Z' })), ...(level.stones ?? []).map((c) => ({ ...c, what: 'B' }))];
   const beside = (t: { x: number; y: number }, d: Map<number, number>) => Math.min(...DIRS.map((k) => d.get((t.y + DIR_DELTA[k].dy) * w + t.x + DIR_DELTA[k].dx) ?? Infinity));
   const slung = new Map<string, string>();
@@ -250,6 +254,11 @@ function mineLintBody(level: Level): string[] {
   for (const t of targets) {
     if (t.what === 'Z' && slung.has(`${t.x},${t.y}`)) {
       out.push(`Z@${t.x},${t.y}: in ${slung.get(`${t.x},${t.y}`)}`);
+      continue;
+    }
+    // A mine beside the wall opens it (No Way Back, Broken Chain, 2026-12-21): minefieldLint says which.
+    if (t.what === 'Z' && (level.mines ?? []).some((m) => Math.abs(m.x - t.x) + Math.abs(m.y - t.y) === 1)) {
+      out.push(`Z@${t.x},${t.y}: opened by the mine beside it`);
       continue;
     }
     const near = beside(t, dist);

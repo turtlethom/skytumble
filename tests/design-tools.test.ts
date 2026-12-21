@@ -480,6 +480,11 @@ describe('lava in the tools', () => {
     expect(mineWork(stop, solve(stop)!.steps)).toEqual(expect.arrayContaining(['kick', 'fling impact', 'blast wall']));
     // Shoot First: the rubble is in the tunnel the line makes once its switch lowers the wall.
     expect(mineLint(findLevel('mine-07')!.level).join('\n')).toContain("Z@12,1: in l@5,1's tunnel with orange pressed");
+    // A stone in the crate's lane, and a cracked wall a mine opens (Broken Chain, 2026-12-21): named, not warned.
+    const chain = mineLint(findLevel('mine-13')!.level).join('\n');
+    expect(chain).toContain('N@5,3: no kick moves it until the stone at 5,2 is nudged away');
+    expect(chain).toContain('Z@6,0: opened by the mine beside it');
+    expect(chain).not.toMatch(/WARN/);
     expect(mineLint(build(['SNlH#G'], [], [], 2, undefined, [], [], parseFlows('>'))).join('\n')).toMatch(/WARN: something stands right in front of it/);
     const tunnel = findLevel('minelab-06')!.level;
     const r = play(tunnel, initialState(tunnel), 'right');
