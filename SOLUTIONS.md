@@ -2241,6 +2241,20 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 41-41  ←✔
 ```
 
+## `mine-19` Cave-In
+
+```
+ 1- 5  →◼✸ ↑ → → ↑
+ 6-10  → ↓ ← ← ↓
+11-15  → →◼ ↑ → ↓
+16-20  →◼● ↓ → ↓ ←
+21-25  ← ↓ ↑ → →
+26-30  ↑ ↑ →◼● ← ↑
+31-35  ↑ ← ↓ ← ↓
+36-40  →◼✸ ↑ → → →
+41-45  ↓ → → → →✔
+```
+
 ## `lab-01` Glide
 
 ```

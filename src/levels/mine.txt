@@ -231,3 +231,19 @@ idea: The cracked wall on the back row glows green: a heavy switch is buried und
 GH###.##.
 ..###.#..
 ..##S##..
+
+=== mine-19
+par: 45
+name: Cave-In
+switches: 0
+flow: >
+buried: O0
+idea: You start behind the crate: kick it into the slinger and it tunnels the near rubble, uncovering a green held switch. Something resting there puts out the bridge to the dispense button, but it also raises the green wall in the slinger's line, so the stone does the holding, and only for a while. Nudge it east twice along the row above the slinger onto the switch, cross the bridge and press the button for a fresh crate, then come back and nudge the stone on, off the switch: the bridge pulls in and the wall drops. Now the line is clear: go round behind the crate, kick it in, and it flies through the open tunnel and over the stone to tunnel the far rubble in front of the goal. Fire with the stone still on and the crate bursts against the wall.
+.####......
+#####......
+###B#Z##Z..
+SNl##Z#hZG.
+#####Z##Z..
+#####......
+.0.........
+.)#........
