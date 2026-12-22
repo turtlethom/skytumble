@@ -247,3 +247,18 @@ SNl##Z#hZG.
 #####......
 .0.........
 .)#........
+
+=== mine-20
+par: 54
+name: Mother Lode
+switches: 0
+flow: >
+buried: - - - F
+idea: The charged island across the chasm takes three crates, each with its own job. Kick the first up into the slinger: it bursts against the green wall in front of the landing, and that lights the line of mines running around the island, the last of them opening the rubble over the fuse beside the charge. For the second, lower the wall from the switch across the chasm first, and the shot sails over the blown floor to tunnel the far rubble (lower it before the first shot and that one tunnels instead, so the wall has to go back up for the chain). The third crosses you: walk it east and up beside the slinger, get round to its far side and kick it in, and it flies straight back at you and throws you over onto the landing. Through the tunnel, stand on the charge and roll onto the fuse: the charge throws you onto the goal as the island drops behind you.
+#####.####Z###..
+##l##.#H##Z###..
+####o.(###Z###..
+##N##.(###./Z#.G
+#####.(###..(#..
+#####.(((((((...
+)#S##...........

@@ -374,13 +374,48 @@ const MORTAR = 0x4a3f34;
  *
  * With a piece buried under it (World 10, phase 3, the face settled 2026-12-20 as "glow and tip"): over a switch,
  * its color glows through the joints and down the crack, and its shape is inlaid on top (a disc for a press
- * switch, a cross for a heavy one, corner brackets for a held one); over a fuse, a brass fuse tip pokes out of a
- * course on every face, its cord's end glowing.
+ * switch, a cross for a heavy one, corner brackets for a held one); over a fuse, the same in the fuse's amber,
+ * with the fuse plate's coil and flame inlaid on top (the user, 2026-12-21, after Mother Lode: a buried fuse
+ * showed only small brass tips, unreadable beside the switches' marks), and a brass fuse tip still pokes out of
+ * a course on every face, its cord's end glowing.
  */
 export interface BuriedMark {
   kind: 'press' | 'heavy' | 'held' | 'fuse';
-  /** The switch's group color; unused for a fuse. */
+  /** The switch's group color; unused for a fuse, which glows in FUSE_GLOW. */
   color: number;
+}
+
+/** A buried fuse's glow through its rubble: the amber of the fuse plate's coil and its cord's lit end. */
+const FUSE_GLOW = 0xffa040;
+
+/** The fuse plate's coil and flame on a clear ground, lit, for the inlay on a buried fuse's rubble. Made once. */
+let fuseInlay: THREE.CanvasTexture | undefined;
+function fuseInlayTexture(): THREE.CanvasTexture {
+  if (fuseInlay) return fuseInlay;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = '#ffb860';
+  g.lineWidth = 9;
+  g.lineCap = 'round';
+  g.beginPath();
+  for (let a = 0; a < Math.PI * 3.6; a += 0.1) {
+    const r = 52 - a * 1.6;
+    const [x, y] = [64 + Math.cos(a - 1.2) * r, 64 + Math.sin(a - 1.2) * r];
+    if (a === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  g.stroke();
+  g.save();
+  g.translate(64, 64);
+  g.scale(0.55, 0.55);
+  g.translate(-64, -64);
+  flame(g, '#ffd27a');
+  g.restore();
+  fuseInlay = new THREE.CanvasTexture(c);
+  fuseInlay.colorSpace = THREE.SRGBColorSpace;
+  fuseInlay.anisotropy = 4;
+  return fuseInlay;
 }
 
 export function makeCrackedWall(jitter: number, mark?: BuriedMark): THREE.Group {
@@ -445,10 +480,11 @@ export function makeCrackedWall(jitter: number, mark?: BuriedMark): THREE.Group 
   // The dark core between the stones, its top under the top course's. Over a buried switch it takes only a hint
   // of the switch's color, unlit (the user, 2026-12-20: the all-glowing core made the wall "so orange"; it should
   // look like the wall, with the crack and the inlay saying something is underneath).
-  const glows = mark && mark.kind !== 'fuse';
+  const glows = !!mark;
+  const hue = mark ? (mark.kind === 'fuse' ? FUSE_GLOW : mark.color) : 0;
   const glow: THREE.BufferGeometry[] = [];
   const core = new THREE.BoxGeometry(W - 0.06, WALL_H - 0.06, W - 0.06).translate(0, (WALL_H - 0.06) / 2, 0);
-  parts.push(paint(core, glows ? new THREE.Color(MORTAR).lerp(new THREE.Color(mark.color), 0.22).getHex() : MORTAR, 0, 0));
+  parts.push(paint(core, glows ? new THREE.Color(MORTAR).lerp(new THREE.Color(hue), 0.22).getHex() : MORTAR, 0, 0));
   // A jagged crack down the faces, zigzagging through the stones: thin dark slivers just proud of them.
   for (const face of [0, 1, 2, 3]) {
     let cx = (rand() - 0.5) * 0.4;
@@ -514,15 +550,24 @@ function buriedFace(mark: BuriedMark, glow: THREE.BufferGeometry[]): THREE.Objec
       cords.push(new THREE.CylinderGeometry(0.024, 0.024, 0.16, 8).rotateX(-0.9).translate(x, y - 0.05, 0.66).rotateY((face * Math.PI) / 2));
       embers.push(new THREE.SphereGeometry(0.035, 10, 8).translate(x, y - 0.11, 0.71).rotateY((face * Math.PI) / 2));
     }
-    // A brass cap on top, for the view from above.
-    tips.push(new THREE.CylinderGeometry(0.1, 0.12, 0.07, 16).translate(0, WALL_H + 0.03, 0));
-    cords.push(new THREE.CylinderGeometry(0.026, 0.026, 0.14, 8).rotateZ(0.5).translate(0.04, WALL_H + 0.11, 0));
-    embers.push(new THREE.SphereGeometry(0.04, 10, 8).translate(0.075, WALL_H + 0.18, 0));
     for (const [geos, mat] of [[tips, brass], [cords, cord], [embers, ember]] as const) {
       const m = new THREE.Mesh(mergeGeometries(geos)!, mat);
       m.castShadow = true;
       g.add(m);
     }
+    // As over a switch: the crack lit in the fuse's amber, and on top, in a dark bed, the fuse plate's own mark.
+    const amber = new THREE.Color(FUSE_GLOW);
+    const lit = new THREE.MeshStandardMaterial({ color: amber, emissive: amber, emissiveIntensity: 0.6, roughness: 0.5 });
+    const bed = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.35, 0.03, 24).translate(0, WALL_H + 0.005, 0), new THREE.MeshStandardMaterial({ color: CRACK, roughness: 1 }));
+    bed.receiveShadow = true;
+    const map = fuseInlayTexture();
+    const icon = new THREE.Mesh(
+      new THREE.CircleGeometry(0.3, 28),
+      new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.7, transparent: true, roughness: 0.5 }),
+    );
+    icon.rotation.x = -Math.PI / 2;
+    icon.position.y = WALL_H + 0.022;
+    g.add(bed, icon, new THREE.Mesh(mergeGeometries(glow)!, lit));
     return g;
   }
   const color = new THREE.Color(mark.color);

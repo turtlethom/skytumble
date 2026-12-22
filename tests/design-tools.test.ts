@@ -535,6 +535,10 @@ describe('lava in the tools', () => {
     expect(mineLint(toLevel({ rows: ['S#F/0#', '......', 'G.....'], switches: [], on: [], shape: 2 })).join('\n')).toContain('/@3,0: drops 4 tiles (6 with every bridge out)');
     // A charge no fuse sits beside, with none on its island: only a blast sets it off; the trace names it.
     expect(mineLint(toLevel({ rows: ['SB(/#G', '......', '#####.'], switches: [], on: [], shape: 2 })).join('\n')).toMatch(/WARN: no fuse on its island/);
+    // Mother Lode: a fuse buried beside the charge is its fuse, once a blast opens the rubble over it.
+    const deep = mineLint(toLevel({ rows: ['SB(/Z#', '......', 'G.....'], switches: [], on: [], shape: 2, buried: 'F' })).join('\n');
+    expect(deep).toContain('fuses on it 4,0 (buried), buried fuse 4,0 throws right');
+    expect(deep).not.toMatch(/no fuse on its island/);
     const chain = toLevel({ rows: ['SB(/#B', '......', 'G#####'], switches: [], on: [], shape: 2 });
     const r = play(chain, initialState(chain), 'right');
     expect(mineUses(chain, initialState(chain), r)).toEqual(expect.arrayContaining(['mine stone', 'charge chain', 'charge took stone', 'charge drop']));

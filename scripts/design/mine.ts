@@ -4,7 +4,7 @@
 import { initialState, play, StepResult } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { DIR_DELTA, DIRS, Level, Move, State, Tile } from '../../src/game/types';
-import { crossOf, holed, islandOf, tileAt, widestIsland } from '../../src/game/rules';
+import { crossOf, holed, islandOf, tileAt, unburied, widestIsland } from '../../src/game/rules';
 import { COLOR, isSwitch } from './checks';
 
 type Played = ReturnType<typeof play>;
@@ -429,11 +429,14 @@ function chargeLint(level: Level): string[] {
   for (const c of level.charges ?? []) {
     const now = islandOf(level, level.bridgesOn, c);
     const most = widestIsland(level, c);
-    const fuses = most.filter((i) => level.tiles[i] === Tile.Fuse);
+    // A fuse buried under a cracked wall counts once a blast opens it (Mother Lode): read the board with them showing.
+    const open = unburied(level);
+    const fuses = most.filter((i) => open.tiles[i] === Tile.Fuse);
+    const buried = (i: number) => level.tiles[i] !== Tile.Fuse;
     const beside = DIRS.flatMap((d) => {
       const [x, y] = [c.x + DIR_DELTA[d].dx, c.y + DIR_DELTA[d].dy];
       // A block on a fuse beside it is thrown away from it: the way the fuse lies from it.
-      return tileAt(level, x, y) === Tile.Fuse ? [`fuse ${x},${y} throws ${d}`] : [];
+      return tileAt(open, x, y) === Tile.Fuse ? [`${buried(y * w + x) ? 'buried ' : ''}fuse ${x},${y} throws ${d}`] : [];
     });
     const stones = (level.stones ?? []).filter((s) => most.includes(s.y * w + s.x)).map((s) => `${s.x},${s.y}`);
     const switches = most.filter((i) => isSwitch(level.tiles[i])).map(xy);
@@ -450,7 +453,7 @@ function chargeLint(level: Level): string[] {
     });
     const parts = [
       `drops ${now.length} tile${now.length === 1 ? '' : 's'}${most.length > now.length ? ` (${most.length} with every bridge out)` : ''}`,
-      fuses.length ? `fuses on it ${fuses.map(xy).join(' ')}` : lines.length ? `no fuse on its island: set off from afar, ${lines.join(' ')}'s line runs beside it` : 'WARN: no fuse on its island, only a blast sets it off',
+      fuses.length ? `fuses on it ${fuses.map((i) => `${xy(i)}${buried(i) ? ' (buried)' : ''}`).join(' ')}` : lines.length ? `no fuse on its island: set off from afar, ${lines.join(' ')}'s line runs beside it` : 'WARN: no fuse on its island, only a blast sets it off',
       beside.length ? beside.join(', ') : fuses.length ? 'note: no fuse beside it, so pressing one there drops the block with the island unless it stands beside the charge' : '',
       level.bomb && fuses.length ? 'note: its fuses also fire a crate out on the board' : '',
       most.includes(level.start.y * w + level.start.x) ? 'note: the start is on it' : '',
