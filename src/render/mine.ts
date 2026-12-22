@@ -360,7 +360,13 @@ export function makeHatch(floorColor: number): { group: THREE.Group; shutters: T
 
 /** Rubble's stone tones: warm greys and browns, mixed stone by stone. */
 const RUBBLE_TONES = [0x8a7d6c, 0x7a6e60, 0x9a8b76, 0x6e6458, 0x857565, 0x93887a, 0x75695b];
-const MOSS = 0x6b7a45;
+/**
+ * Rock dust settled on the rubble (the user, 2026-12-21, on the tile sheet's open question: green moss read wrong
+ * down a mine; Claude's call): pale drifts on the top course and little heaps at the foot, the dust of the blast
+ * that brought it down.
+ */
+const DUST = 0xc4baa8;
+const DUST_HEAP = 0xb2a794;
 const CRACK = 0x1c1611;
 /** The mortar showing between stones: dark, but a stone's shadow, not a hole. */
 const MORTAR = 0x4a3f34;
@@ -369,7 +375,7 @@ const MORTAR = 0x4a3f34;
  * Rubble (the user, 2026-12-19: "more defined and natural looking rather than clean stone bricks. i like the
  * stone bricks look, but they look very plain"): courses of rough laid stones, two or three to a course with
  * the joints staggered, each a lumpy box with chipped corners in its own tone, deep dark gaps between them, a
- * jagged crack running down through them, moss on top and at the foot, and pebbles round it. The full tile,
+ * jagged crack running down through them, rock dust on top and at the foot, and pebbles round it. The full tile,
  * as a raised wall fills it. One mesh, colored per vertex, so a dozen walls cost a dozen draws.
  *
  * With a piece buried under it (World 10, phase 3, the face settled 2026-12-20 as "glow and tip"): over a switch,
@@ -503,7 +509,7 @@ export function makeCrackedWall(jitter: number, mark?: BuriedMark): THREE.Group 
       [cx, cy] = [nx, ny];
     }
   }
-  // Moss in tufts on the top and at the foot, and pebbles round it.
+  // Rock dust in flat drifts on the top and in heaps at the foot, and pebbles round it.
   const lump = (r: number, x: number, yy: number, z: number, squash: number, hex: number) => {
     const g = new THREE.DodecahedronGeometry(r, 0);
     g.scale(1, squash, 1);
@@ -512,16 +518,16 @@ export function makeCrackedWall(jitter: number, mark?: BuriedMark): THREE.Group 
     parts.push(paint(g, hex, 0.08, 0.04));
   };
   for (let i = 0; i < 4; i++) {
-    // Over a buried piece, the moss keeps to the corners, clear of what's inlaid on top.
+    // Over a buried piece, the dust keeps to the corners, clear of what's inlaid on top.
     const [mx, mz] = mark ? [(i % 2 ? 1 : -1) * (0.34 + rand() * 0.06), (i < 2 ? 1 : -1) * (0.34 + rand() * 0.06)] : [(rand() - 0.5) * 0.7, (rand() - 0.5) * 0.7];
-    lump(0.07 + rand() * 0.06, mx, WALL_H + 0.005, mz, 0.35, MOSS);
+    lump(0.09 + rand() * 0.06, mx, WALL_H + 0.002, mz, 0.2, DUST);
   }
   for (let i = 0; i < 5; i++) {
     const a = rand() * Math.PI * 2;
     const side = Math.floor(rand() * 4);
     const along = (rand() - 0.5) * 0.9;
     const [px, pz] = side < 2 ? [along, (side ? 1 : -1) * 0.5] : [(side === 2 ? 1 : -1) * 0.5, along];
-    lump(0.04 + rand() * 0.05, px + Math.cos(a) * 0.02, 0.03, pz + Math.sin(a) * 0.02, 0.6, rand() < 0.4 ? MOSS : RUBBLE_TONES[Math.floor(rand() * RUBBLE_TONES.length)]);
+    lump(0.04 + rand() * 0.05, px + Math.cos(a) * 0.02, 0.03, pz + Math.sin(a) * 0.02, 0.6, rand() < 0.4 ? DUST_HEAP : RUBBLE_TONES[Math.floor(rand() * RUBBLE_TONES.length)]);
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
   mesh.castShadow = mesh.receiveShadow = true;
