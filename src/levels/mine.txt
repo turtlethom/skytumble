@@ -218,3 +218,16 @@ idea: Out on the islet a stone rests on a held switch you can never reach, and i
 .##hN#../#\.#Z#
 .#S#####....##.
 .###..#h######.
+
+=== mine-18
+par: 41
+name: Pay Dirt
+switches: 0
+buried: x0
+idea: The cracked wall on the back row glows green: a heavy switch is buried under it, and the green wall in front of the goal comes down only once it's pressed. A mine sits on each side of the wall, and the stone stands two nudges below the west one: the obvious shot. But a mine takes the floor beside it, and the west mine's blast takes the west column, the only place you can lie from to roll into the lane below the switch and stand up onto it. So the stone goes round to the east mine: nudge it north once, east twice along the top of the lane, then up onto the mine from the east side. The wall opens and only the east side's floor goes. Come back round, stand below the west column, lie up along it, roll across into the lane and stand up onto the switch. The green wall drops; the goal is west.
+....(Z(..
+...####..
+...#B###.
+GH###.##.
+..###.#..
+..##S##..
