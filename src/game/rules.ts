@@ -1,3 +1,4 @@
+import { hasLight, isCrystal, receiverMask, traceLight } from './beams';
 import { ASH_MOVES, Block, DIR_DELTA, DIRS, Dir, Level, Move, Paint, State, Tile } from './types';
 
 /** `bump`: something in the way stopped the roll, and nothing changed: it isn't a move. */
@@ -671,7 +672,7 @@ function standsUp(level: Level, x: number, y: number, state: State): boolean {
   const t = tileAt(level, x, y);
   if (isWall(t)) return wallUp(t, groupAt(level, x, y), state.bridges, level.bridgesOn);
   if (isSluice(t)) return sluiceUp(t, groupAt(level, x, y), state.bridges, level.bridgesOn);
-  if (t === Tile.Spring || t === Tile.Vent || t === Tile.Slinger) return true;
+  if (t === Tile.Spring || t === Tile.Vent || t === Tile.Slinger || isCrystal(t)) return true;
   return t === Tile.Hedge && !hedgeFell(groupAt(level, x, y), state.hedges ?? 0);
 }
 
@@ -976,7 +977,7 @@ export function holdMask(level: Level): number {
   const cached = holdMasks.get(level.tiles);
   if (cached !== undefined) return cached;
   let mask = 0;
-  for (const l of [level, ...(level.ceiling ? [level.ceiling] : [])]) l.tiles.forEach((t, i) => t === Tile.HoldSwitch && (mask |= 1 << l.groups[i]));
+  for (const l of [level, ...(level.ceiling ? [level.ceiling] : [])]) l.tiles.forEach((t, i) => (t === Tile.HoldSwitch || t === Tile.Receiver) && (mask |= 1 << l.groups[i]));
   holdMasks.set(level.tiles, mask);
   return mask;
 }
@@ -997,7 +998,24 @@ export function applyHolds(level: Level, layer: number, block: Block, other: { x
   for (const [x, y] of blockCells(block)) rest(x, y);
   if (other) rest(other.x, other.y);
   for (const i of stones) rest(i % level.width, Math.floor(i / level.width));
-  return (bridges & ~mask) | ((level.bridgesOn ^ held) & mask);
+  const holding = (bridges & ~mask) | ((level.bridgesOn ^ held) & mask);
+  return hasLight(view) ? applyLight(view, block, holding, level.bridgesOn) : holding;
+}
+
+/**
+ * The crystal world: a receiver's color is switched while a beam reaches it. A beam can run through mirrors and walls
+ * that colors move, so the light is worked out again until it settles; validation keeps a receiver's own color from
+ * cutting its beam, so it settles in a few rounds.
+ */
+function applyLight(view: Level, block: Block, bridges: number, startBridges: number): number {
+  const mask = receiverMask(view);
+  let now = bridges;
+  for (let round = 0; round < 6; round++) {
+    const next = (now & ~mask) | ((startBridges ^ traceLight(view, block, now, startBridges).lit) & mask);
+    if (next === now) break;
+    now = next;
+  }
+  return now;
 }
 
 /** The held switches with something resting on them in this state, on its floor. */

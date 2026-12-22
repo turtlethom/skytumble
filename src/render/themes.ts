@@ -4,7 +4,7 @@
  */
 export interface Theme {
   /** Also set as `data-theme` on the page body, where the sky gradient and text colors are styled. */
-  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine';
+  id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine' | 'crystal';
   /** What surrounds the level. */
   sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine';
   /**
@@ -346,6 +346,23 @@ const MINE: Theme = {
   },
 };
 
+/**
+ * World 11, the crystal world (settled 2026-12-21): a stand-in for its tile sheet, before the spires' scenery. Open sky
+ * (the neutral clouds for now), a pale quartz-grey stone floor the gold beams read on, and a slate-blue block apart
+ * from the beams' gold, so a beam running over a lying block shows against it.
+ */
+const CRYSTAL: Theme = {
+  id: 'crystal',
+  sky: 'clouds',
+  hemi: { sky: 0xdcecff, ground: 0x7c7890, intensity: 1.35 },
+  sun: { color: 0xfff6e6, intensity: 2.1 },
+  block: { color: 0x5f6f96, edge: 0x2c3352, roughness: 0.55 },
+  floor: { color: 0x9e9bb0, detail: [0x7f7c92, 0x8e8ba1, 0x9e9bb0, 0xb2afc3] },
+  earth: { soil: 0x6d6880, hanging: 0x5c5870, style: 'shards' },
+  fragile: { light: 0xcfc7e0, dark: 0x9d93b5 },
+  finish: {},
+};
+
 /** Chapters with a world of their own; any other chapter uses NEUTRAL. */
 export const CHAPTER_THEMES: Record<string, Theme> = {
   tutorial: STUDIO,
@@ -378,7 +395,7 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
 };
 
 /** Every theme by id, so `?theme=forest` can preview one on any level or on the tile sheet. */
-export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW, lagoon: LAGOON, crater: CRATER, mine: MINE };
+export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, forest: FOREST, frost: FROST, peaks: PEAKS, toybox: TOYBOX, studio: STUDIO, splatter: SPLATTER, hollow: HOLLOW, lagoon: LAGOON, crater: CRATER, mine: MINE, crystal: CRYSTAL };
 
 /** The theme for a handmade level, from the chapter in its id (`star-03` is in `star`). */
 export function themeForLevel(id: string): Theme {

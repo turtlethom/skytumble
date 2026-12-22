@@ -1,0 +1,166 @@
+// The crystal world's light (World 11, settled 2026-12-21; DESIGN.md *World 11: the crystal world*).
+// Light is worked out from where things stand, like held switches, so it adds nothing to the state.
+import { blockCells, blockLength, groupAt, isSluice, isWall, sluiceUp, tileAt, wallUp } from './rules';
+import { Block, DIR_DELTA, DIRS, Level, Tile } from './types';
+
+/** A straight run of a beam, in cell coordinates (a cell's center is its x, y), for drawing. */
+export interface BeamRun {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** A merged beam, out of a prism's point. */
+  strong: boolean;
+  /** It leaves the map: drawn fading out past the edge. */
+  edge: boolean;
+}
+
+export interface Light {
+  runs: BeamRun[];
+  /** Switch colors whose receiver a beam reaches, a bit per color. */
+  lit: number;
+  /** Cells (y × width + x) of the receivers a beam reaches. */
+  litCells: number[];
+  /** Cells of the prisms merging two beams into a strong one. */
+  merges: number[];
+  /** Cells of the prisms splitting a beam. */
+  splits: number[];
+}
+
+/** Quarter turns clockwise seen from above (north is up): up → right → down → left. */
+const CW = [3, 2, 0, 1];
+const CCW = [2, 3, 1, 0];
+const OPPOSITE = [1, 0, 3, 2];
+/** A beam going each way (an index into DIRS), turned by `/` and by `\`. */
+const SLASH = [3, 2, 1, 0];
+const BACKSLASH = [2, 3, 0, 1];
+
+/** Whether this color has been switched since the start (as walls read it). */
+const flipped = (color: number, bridges: number, startBridges: number) => color >= 0 && (((bridges ^ startBridges) >> color) & 1) === 1;
+
+/** A mirror's slant now: 0 `/`, 1 `\`. */
+export function mirrorSlant(group: number, bridges: number, startBridges: number): number {
+  const color = (group >> 1) - 1;
+  return (group & 1) ^ (flipped(color, bridges, startBridges) ? 1 : 0);
+}
+
+/** A mirror's or prism's switch color, or -1 for a fixed one. */
+export function crystalColor(tile: Tile, group: number): number {
+  if (tile === Tile.Mirror) return (group >> 1) - 1;
+  if (tile === Tile.Prism) return (group >> 2) - 1;
+  return -1;
+}
+
+/** The way a prism points now (an index into DIRS). */
+export function prismPoints(group: number, bridges: number, startBridges: number): number {
+  const color = (group >> 2) - 1;
+  return flipped(color, bridges, startBridges) ? CW[group & 3] : group & 3;
+}
+
+export function isCrystal(t: Tile): boolean {
+  return t >= Tile.Emitter && t <= Tile.CrystalWall;
+}
+
+/** Whether a level has any beams to work out (cached per level). */
+const HAS_LIGHT = new WeakMap<Tile[], boolean>();
+export function hasLight(level: Level): boolean {
+  let has = HAS_LIGHT.get(level.tiles);
+  if (has === undefined) HAS_LIGHT.set(level.tiles, (has = level.tiles.includes(Tile.Emitter)));
+  return has;
+}
+
+/**
+ * Every beam on this floor: from each emitter in a straight line, at chest height. It passes over gaps, the floor
+ * and anything low (a lying block, a cube, a stone); a standing block, a raised wall or a crystal wall stops it at
+ * its face; a receiver takes it; a mirror turns it; a prism splits it, or merges two into one strong beam.
+ */
+export function traceLight(view: Level, block: Block, bridges: number, startBridges: number): Light {
+  const { width, height } = view;
+  const runs: BeamRun[] = [];
+  const litCells: number[] = [];
+  const merges: number[] = [];
+  const splits: number[] = [];
+  let lit = 0;
+  const standing = block.o === 'S' && blockLength(block) >= 2 ? blockCells(block)[0] : null;
+  const seen = new Set<number>();
+  /** Which ways beams came into each prism from its sides (bit per way), and the prisms already merging. */
+  const sides = new Map<number, number>();
+  const merged = new Set<number>();
+  const work: { x: number; y: number; d: number; strong: boolean }[] = [];
+  view.tiles.forEach((t, i) => {
+    if (t === Tile.Emitter) work.push({ x: i % width, y: Math.floor(i / width), d: view.groups[i], strong: false });
+  });
+  const stops = (x: number, y: number): boolean => {
+    if (standing && standing[0] === x && standing[1] === y) return true;
+    const t = tileAt(view, x, y);
+    if (isWall(t)) return wallUp(t, groupAt(view, x, y), bridges, startBridges);
+    if (isSluice(t)) return sluiceUp(t, groupAt(view, x, y), bridges, startBridges);
+    return t === Tile.CrystalWall || t === Tile.Emitter;
+  };
+  while (work.length) {
+    const beam = work.pop()!;
+    const key = ((beam.y * width + beam.x) * 4 + beam.d) * 2 + (beam.strong ? 1 : 0);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const { dx, dy } = DIR_DELTA[DIRS[beam.d]];
+    let [x, y] = [beam.x + dx, beam.y + dy];
+    const run = (x1: number, y1: number, edge = false) => runs.push({ x0: beam.x, y0: beam.y, x1, y1, strong: beam.strong, edge });
+    for (;;) {
+      if (x < 0 || y < 0 || x >= width || y >= height) {
+        run(x - dx / 2, y - dy / 2, true);
+        break;
+      }
+      if (stops(x, y)) {
+        run(x - dx / 2, y - dy / 2);
+        break;
+      }
+      const t = tileAt(view, x, y);
+      const g = groupAt(view, x, y);
+      const cell = y * width + x;
+      if (t === Tile.Receiver) {
+        run(x, y);
+        lit |= 1 << g;
+        if (!litCells.includes(cell)) litCells.push(cell);
+        break;
+      }
+      if (t === Tile.Mirror) {
+        run(x, y);
+        const d = (mirrorSlant(g, bridges, startBridges) ? BACKSLASH : SLASH)[beam.d];
+        work.push({ x, y, d, strong: beam.strong });
+        break;
+      }
+      if (t === Tile.Prism) {
+        run(x, y);
+        const p = prismPoints(g, bridges, startBridges);
+        if (beam.d === p) {
+          // Into its back: out both sides.
+          if (!splits.includes(cell)) splits.push(cell);
+          work.push({ x, y, d: CW[p], strong: beam.strong }, { x, y, d: CCW[p], strong: beam.strong });
+        } else if (beam.d !== OPPOSITE[p]) {
+          const from = (sides.get(cell) ?? 0) | (1 << beam.d);
+          sides.set(cell, from);
+          if (from === ((1 << CW[p]) | (1 << CCW[p])) && !merged.has(cell)) {
+            merged.add(cell);
+            merges.push(cell);
+            work.push({ x, y, d: p, strong: true });
+          }
+        }
+        break;
+      }
+      x += dx;
+      y += dy;
+    }
+  }
+  return { runs, lit, litCells, merges, splits };
+}
+
+/** Switch colors that have a receiver, a bit per color. */
+const RECEIVERS = new WeakMap<Tile[], number>();
+export function receiverMask(level: Level): number {
+  let mask = RECEIVERS.get(level.tiles);
+  if (mask !== undefined) return mask;
+  mask = 0;
+  level.tiles.forEach((t, i) => t === Tile.Receiver && (mask! |= 1 << level.groups[i]));
+  RECEIVERS.set(level.tiles, mask);
+  return mask;
+}

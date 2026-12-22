@@ -26,6 +26,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
+import { CrystalView, makeCrystalWall, makeEmitter, makeMirror, makePrism, makeReceiver } from './crystal';
 import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeChargeLid, makeHatch, makeMineLid, makeSlinger } from './mine';
 
 const COLORS = {
@@ -352,6 +353,8 @@ export class World {
   private stoneMeshes: THREE.Mesh[] = [];
   /** The mine's bomb, fuse plates and cracked walls (World 10); null in a level without them. */
   private mine: MineView | null = null;
+  /** The crystal world's pieces and beams (World 11), in levels that have any. */
+  private crystal: CrystalView | null = null;
   private stoneMat = new THREE.MeshStandardMaterial({ color: STONE_COLOR, roughness: 0.92, flatShading: true });
   private stoneGeom = makeStoneGeometry();
   /** Bumped by every sync, so a stone still falling from before an undo stops moving its mesh. */
@@ -818,6 +821,9 @@ export class World {
     this.mine?.dispose();
     this.mine = level.bomb || level.cracks || level.mines || level.charges ? new MineView(level, (ms, f) => this.tween(ms, f), (id, delay, rate) => void this.sound(id, delay, rate)) : null;
     if (this.mine) this.frames[0].add(this.mine.group);
+    this.crystal?.dispose();
+    this.crystal = CrystalView.wanted(level) ? new CrystalView(level, (ms, f) => this.tween(ms, f)) : null;
+    if (this.crystal) this.frames[0].add(this.crystal.group);
 
     const layers = this.hasCeiling ? [0, 1] : [0];
     for (const layer of layers) {
@@ -1932,6 +1938,24 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Emitter || tile === Tile.Receiver || tile === Tile.Mirror || tile === Tile.Prism || tile === Tile.CrystalWall) {
+      // The crystal world (World 11): stand-in pieces for its tile sheet, the beams drawn by `CrystalView`.
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
+      if (tile === Tile.Emitter) g.add(makeEmitter(group));
+      else if (tile === Tile.CrystalWall) g.add(makeCrystalWall(jitter));
+      else if (tile === Tile.Receiver) {
+        const r = makeReceiver(this.groupColor(group));
+        g.add(r.group);
+        this.crystal?.addReceiver(x, y, r);
+      } else {
+        const color = tile === Tile.Mirror ? (group >> 1) - 1 : (group >> 2) - 1;
+        const piece = (tile === Tile.Mirror ? makeMirror : makePrism)(color < 0 ? null : this.groupColor(color));
+        g.add(piece.group);
+        this.crystal?.addTurner(tile, group, piece.turn);
+      }
+      return g;
+    }
+
     if (tile === Tile.Slinger) {
       // A slinger (the mine, phase 2): a catapult arm on a timber frame, cocked toward its way.
       const { group: frame, arm } = makeSlinger(DIRS[group]);
@@ -2277,7 +2301,7 @@ export class World {
   private hasSwitch(group: number): boolean {
     const level = this.level;
     if (!level) return false;
-    const presses = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch;
+    const presses = (t: Tile) => t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch || t === Tile.Receiver;
     // A buried switch (World 10, phase 3) counts: its walls are in plain sight from the start.
     const open = unburied(level);
     return [open, ...(level.ceiling ? [level.ceiling] : [])].some((l) => l.tiles.some((t, i) => presses(t) && l.groups[i] === group));
@@ -3924,6 +3948,7 @@ export class World {
    * hidden, so a stone holding walls from far off read as nothing (the user, 2026-12-21, Sinkhole).
    */
   setHolds(state: State, animate = true): void {
+    this.crystal?.sync(state, animate);
     const layer = state.layer ?? 0;
     const w = this.level?.width ?? 1;
     const resting = new Set([

@@ -1,4 +1,4 @@
-import { buryLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
+import { buryLevel, lightLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { Level } from '../game/types';
 
 /**
@@ -227,4 +227,33 @@ export function mineSheet(bridgesOn: number): Level {
     parseFlows('>'),
   );
   return buryLevel(level, '- o1 F');
+}
+
+/**
+ * World 11's pieces (`?sheet=crystal`, the crystal world, before its scenery): every piece in play, wired so one move
+ * shows the light working. The block starts standing in the top beam, its shadow keeping the orange receiver dark; lie
+ * it down and the beam passes over it, the orange wall sinks, the next beam reaches the purple receiver, and purple turns
+ * the mirror below, which sends that beam north and leaves the prism's split (and the blue receiver) dark. Along the way:
+ * a beam over a gap, a fixed mirror, a crystal wall stopping a beam, two beams merging in a prism into a strong one
+ * that lights the red receiver, and red turning a second prism. The chain runs on: with blue dark, the blue wall rises
+ * into one of the merging beams, red goes dark, and that prism turns back and splits its beam again. Not a puzzle.
+ */
+export function crystalSheet(): Level {
+  const level = parseLevel(
+    [
+      '`#S###``###',
+      '###########',
+      '`##H#.#`###',
+      '#########``',
+      '`##`#####I#',
+      '#####`#####',
+      '#`#`####`##',
+      '###########',
+      '`####`##J#`',
+      '##########G',
+    ],
+    [],
+    0,
+  );
+  return lightLevel(level, 'e> r0 r1 e> / p<3 e< e> \\1 r3 w pv r2 e> p^ e<');
 }

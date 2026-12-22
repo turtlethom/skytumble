@@ -128,6 +128,26 @@ export enum Tile {
    * as the crate does, then its whole island drops: every tile joined to it edge to edge, up to the gaps.
    */
   Charge = 39,
+  /**
+   * The crystal world (World 11, settled 2026-12-21; DESIGN.md *World 11: the crystal world*): an emitter, a
+   * crystal pillar that always shines a beam its way (group = an index into DIRS). Solid, like a spring.
+   */
+  Emitter = 40,
+  /** A receiver (group = its switch color): its color stays switched while a beam reaches it, like a held switch. Solid. */
+  Receiver = 41,
+  /**
+   * A mirror (group = slant + 2 × (color + 1): slant 0 is `/`, 1 is `\`; color -1 is a fixed one): it bends a beam
+   * a quarter turn. One of a switch color takes the other slant while its color is switched. Solid.
+   */
+  Mirror = 42,
+  /**
+   * A prism (group = the way it points + 4 × (color + 1), color -1 for a fixed one): a beam into its back splits out
+   * both sides; beams into both sides merge out its point as one strong beam. Its color turns it a quarter turn
+   * clockwise while switched. Solid.
+   */
+  Prism = 43,
+  /** A crystal wall: stands like a raised wall to the block and to beams (phase 2: a strong beam melts it). */
+  CrystalWall = 44,
 }
 
 /**

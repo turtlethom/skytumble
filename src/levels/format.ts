@@ -1,4 +1,4 @@
-import { buryLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
+import { buryLevel, lightLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { Level, PAINT_NAMES, Paint } from '../game/types';
 
 /**
@@ -18,6 +18,7 @@ import { Level, PAINT_NAMES, Paint } from '../game/types';
  *   paint: red blue               optional: the block's paint at the start, bottom then top (one word: all over)
  *   ash: 3                        optional: moves on lava an ash switch's press gives (1-7; default 3)
  *   buried: o1 - F                optional: what's under each cracked wall Z in reading order (`buryLevel`)
+ *   light: e> /0 r1 p^ w          optional: what each crystal piece ` is in reading order (`lightLevel`)
  *   gates: red purple             optional: gate colors in reading order (default red)
  *   lamps: 6 held/1               optional: light switches in reading order, a timer or `held`, then
  *                                 `/color` (0-3, default 0); the default lamp is `6`
@@ -121,7 +122,7 @@ export function parseChapter(id: string, text: string): Chapter {
 
   const levels = drafts.map((d): HandmadeLevel => {
     for (const key of d.fields.keys()) {
-      if (!['name', 'idea', 'par', 'switches', 'bridges-on', 'guard', 'shape', 'paint', 'gates', 'lamps', 'flow', 'ash', 'buried'].includes(key)) fail(d.line, `unknown field '${key}'`);
+      if (!['name', 'idea', 'par', 'switches', 'bridges-on', 'guard', 'shape', 'paint', 'gates', 'lamps', 'flow', 'ash', 'buried', 'light'].includes(key)) fail(d.line, `unknown field '${key}'`);
     }
     if (d.rows.length === 0) fail(d.line, `${d.id} has no grid`);
     const numbers = (key: string) =>
@@ -141,6 +142,7 @@ export function parseChapter(id: string, text: string): Chapter {
       if (paint) level.startPaint = paint;
       if (d.fields.has('ash')) level.ash = numbers('ash')[0];
       buryLevel(level, d.fields.get('buried') ?? '');
+      lightLevel(level, d.fields.get('light') ?? '');
     } catch (err) {
       return fail(d.line, `${d.id}: ${(err as Error).message}`);
     }
