@@ -7,7 +7,7 @@
 // whole set; no sand-like grain in any sound, as for Cinderfall's lava).
 
 import { DROP_PARTS, dropIn } from './shared';
-import { BELL, METAL, STONE, WOOD, air, bar, far, filtered, gainTo, hum, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
+import { BELL, METAL, STONE, WOOD, air, bar, drive, far, filtered, gainTo, hum, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
 
 /** Slate: layered rock, a flatter, duller ring than stone's, dying fast. */
 const SLATE = [1, 2.05, 3.4];
@@ -23,6 +23,38 @@ function boom(k: Kit, o: { t?: number; freq: number; gain: number; len: number }
   air(k, { t, seconds: o.len * 1.4, filter: 'lowpass', q: 0.7, freq: [420, 200, 90], gain: (x) => o.gain * 0.45 * (x < 0.02 ? x / 0.02 : Math.exp(-(x - 0.02) / (o.len * 0.35))) }, to);
   bar(k, { freq: vary(k.rand, o.freq * 5.5, 0.06), t, gain: o.gain * 0.22, decay: 0.035, ratios: STONE }, to);
   noise(k, { t, decay: 0.008, gain: o.gain * 0.25, filter: 'lowpass', freq: 2600, q: 0.7 }, to);
+}
+
+/**
+ * A near blast, with weight (2026-12-21, the user: "i don't really feel the power in the boom sound when either the
+ * bomb or the mines detonate"). The boom's thump, its octave below and a punch at its start (a sine diving from two
+ * and a half times its pitch in 40 ms: the shock you feel) all go through hard saturation, so the low end grows
+ * overtones a laptop's speakers can play instead of vanishing under 100 Hz. Under them a rumble rolls on for `rumble`
+ * seconds (two low tones beating, driven too), a heavier swell of low air, rock splitting (struck stone near twice
+ * the boom's pitch), and the sharp crack at the start. No hiss.
+ */
+function blast(k: Kit, o: { t?: number; freq: number; gain: number; len: number; rumble: number }, to: AudioNode): void {
+  const t = o.t ?? 0;
+  const heavy = drive(k, 2.6, gainTo(k.ctx, to, 0.5));
+  tone(k, { freq: o.freq * 2.5, glideTo: o.freq, glideTime: 0.04, t, decay: 0.1, gain: o.gain * 0.8 }, heavy);
+  tone(k, { freq: o.freq, glideTo: o.freq * 0.32, glideTime: o.len, t, decay: o.len, gain: o.gain }, heavy);
+  tone(k, { type: 'triangle', freq: o.freq * 0.5, glideTo: o.freq * 0.22, glideTime: o.len * 1.2, t, decay: o.len * 1.2, gain: o.gain * 0.7 }, heavy);
+  const env = (s: number) => Math.min(1, s / 0.06) * Math.exp(-s / (o.rumble * 0.35));
+  for (const [f, g] of [[o.freq * 0.42, 0.45], [o.freq * 0.445, 0.35]] as const) hum(k, { t, seconds: o.rumble, type: 'triangle', freq: [f, f * 0.8], gain: (s) => o.gain * g * env(s), tone: 420 }, heavy);
+  air(k, { t, seconds: o.rumble, filter: 'lowpass', q: 0.8, freq: [520, 260, 110], gain: (x) => o.gain * 0.6 * (x < 0.015 ? x / 0.015 : Math.exp(-(x - 0.015) / (o.len * 0.5))) }, to);
+  bar(k, { freq: vary(k.rand, o.freq * 2, 0.06), t: t + 0.004, gain: o.gain * 0.35, decay: 0.12, ratios: STONE }, to);
+  bar(k, { freq: vary(k.rand, o.freq * 5.5, 0.06), t, gain: o.gain * 0.3, decay: 0.035, ratios: STONE }, to);
+  noise(k, { t, decay: 0.01, gain: o.gain * 0.35, filter: 'lowpass', freq: 2600, q: 0.7 }, to);
+}
+
+/** Big chunks landing after a blast: low thuds, each a body falling in pitch under a stone knock. */
+function thuds(k: Kit, o: { t: number; seconds: number; count: number; gain: number }, to: AudioNode): void {
+  for (let i = 0; i < o.count; i++) {
+    const at = o.t + o.seconds * (i / o.count + k.rand() * 0.15);
+    const g = o.gain * (1 - (0.5 * i) / o.count);
+    tone(k, { freq: vary(k.rand, 85, 0.15), glideTo: 55, t: at, decay: 0.1, gain: g }, to);
+    bar(k, { freq: vary(k.rand, 260, 0.2), t: at, gain: g * 0.35, decay: 0.05, ratios: STONE }, to);
+  }
 }
 
 /**
@@ -170,18 +202,21 @@ export const MINE_MECHANICS: SoundDef[] = [
     id: 'crateBlast',
     name: 'The crate\'s blast',
     group: MECH_GROUP,
-    seconds: 2.2,
+    seconds: 2.4,
     variants: 3,
     parts: [
-      'A deep boom (the user\'s pick, 2026-12-20, from tones and knocking stone, no hiss): a thump falling 120 → 38 Hz over half a second, its octave below, a smooth swell of low air under 400 Hz, and a sharp crack at its start.',
+      'A deep boom (the user\'s pick, 2026-12-20, from tones and knocking stone, no hiss), made heavier 2026-12-21 ("i don\'t really feel the power in the boom"): a punch diving 275 → 110 Hz in 40 ms, a thump falling 110 → 35 Hz over 0.7 s and its octave below, all driven through hard saturation so their overtones reach a laptop\'s speakers; rock splitting (struck stone near 220 Hz), a swell of low air under 520 Hz and a sharp crack at its start.',
+      'The rumble rolling on through the shaft for a second and a half: two low tones near 47 Hz beating slowly, driven too.',
       'The crate in splinters: a few quick wooden snaps in the first tenth of a second.',
-      'Rock coming down: about ten chunks knocking on the floor over a second, struck stone from 300 to 1100 Hz, thinning out, then two or three pebbles settling, all in the shaft\'s echo.',
+      'Rock coming down: three or four big chunks thudding (a body near 85 Hz under a stone knock), about twelve smaller ones knocking on the floor over a second, struck stone from 250 to 1100 Hz, thinning out, then two or three pebbles settling, all in the shaft\'s echo.',
+      'All of it through a gentle saturation at the end, so it is louder without clipping: the loudest sound in the game.',
     ],
     recipe: (k) => {
-      const r = room({ ...k, out: gainTo(k.ctx, k.out, 0.8) }, { seconds: 1.0, mix: 0.3, tone: 2000 });
-      boom(k, { freq: vary(k.rand, 120, 0.05), gain: 0.75, len: 0.55 }, r);
+      const r = room({ ...k, out: drive(k, 1.5, gainTo(k.ctx, k.out, 0.9)) }, { seconds: 1.2, mix: 0.32, tone: 2000 });
+      blast(k, { freq: vary(k.rand, 110, 0.05), gain: 0.85, len: 0.7, rumble: 1.6 }, r);
       for (let i = 0; i < 4; i++) bar(k, { freq: vary(k.rand, 1100, 0.3), t: 0.01 + k.rand() * 0.09, gain: 0.08, decay: 0.03, ratios: WOOD }, r);
-      rubble(k, { t: 0.15, seconds: 0.95, count: 10, gain: 0.13, lo: 300, hi: 1100 }, r);
+      thuds(k, { t: 0.25, seconds: 0.6, count: 3 + Math.floor(k.rand() * 2), gain: 0.4 }, r);
+      rubble(k, { t: 0.15, seconds: 0.95, count: 12, gain: 0.13, lo: 250, hi: 1100 }, r);
       rubble(k, { t: 1.05, seconds: 0.5, count: 3, gain: 0.05, lo: 1200, hi: 1900 }, r);
     },
   },
@@ -192,12 +227,12 @@ export const MINE_MECHANICS: SoundDef[] = [
     seconds: 1.8,
     variants: 3,
     parts: [
-      'Smaller and higher than the crate\'s blast (the user\'s pick, 2026-12-20): a boom falling 170 → 54 Hz over a third of a second, and an iron clank as its lid is thrown (iron at 380 Hz). Each mine a chain reaches plays a step higher than the one before it.',
+      'Smaller and higher than the crate\'s blast (the user\'s pick, 2026-12-20), made heavier 2026-12-21 as the crate\'s was: the driven boom falling 155 → 50 Hz over 0.45 s with its punch, rock splitting and a rumble of a second, and an iron clank as its lid is thrown (iron at 380 Hz). Each mine a chain reaches plays a step higher than the one before it.',
       'Its cross of floor blown out: a few chunks knocking, then the tiles falling away, a far dull knock below after most of a second.',
     ],
     recipe: (k) => {
-      const r = room({ ...k, out: gainTo(k.ctx, k.out, 0.82) }, { seconds: 0.8, mix: 0.28, tone: 2200 });
-      boom(k, { freq: vary(k.rand, 170, 0.05), gain: 0.55, len: 0.35 }, r);
+      const r = room({ ...k, out: drive(k, 1.5, gainTo(k.ctx, k.out, 0.74)) }, { seconds: 0.9, mix: 0.28, tone: 2200 });
+      blast(k, { freq: vary(k.rand, 155, 0.05), gain: 0.7, len: 0.45, rumble: 1.0 }, r);
       bar(k, { freq: vary(k.rand, 380, 0.04), t: 0.02, gain: 0.16, decay: 0.14, ratios: METAL }, filtered(k, 'lowpass', 2600, r));
       rubble(k, { t: 0.1, seconds: 0.4, count: 5, gain: 0.1, lo: 500, hi: 1300 }, r);
       const out = far({ ...k, out: gainTo(k.ctx, k.out, 1.2) }, { tone: 1300, mix: 0.5, seconds: 0.8 });
@@ -212,13 +247,13 @@ export const MINE_MECHANICS: SoundDef[] = [
     seconds: 3,
     variants: 3,
     parts: [
-      'The charge\'s blast: the crate\'s boom, a little lower (105 Hz).',
+      'The charge\'s blast: the crate\'s driven boom (2026-12-21), a little lower (100 Hz).',
       'The island giving way under it (the user\'s pick, 2026-12-20): a long rumble of rock, two low tones (42 and 44.5 Hz, beating slowly) and their octave swelling over half a second and dying over two, with stones knocking as they break off and fall, darker as they go down.',
       'Far below, two or three dull thuds as the island lands, mostly echo.',
     ],
     recipe: (k) => {
-      const r = room({ ...k, out: gainTo(k.ctx, k.out, 0.84) }, { seconds: 1.0, mix: 0.3, tone: 2000 });
-      boom(k, { freq: vary(k.rand, 105, 0.05), gain: 0.7, len: 0.55 }, r);
+      const r = room({ ...k, out: drive(k, 1.5, gainTo(k.ctx, k.out, 1.0)) }, { seconds: 1.0, mix: 0.3, tone: 2000 });
+      blast(k, { freq: vary(k.rand, 100, 0.05), gain: 0.8, len: 0.65, rumble: 1.2 }, r);
       const len = 2.6;
       const env = (s: number) => Math.max(0, Math.min(1, (s - 0.15) / 0.5, (len - s) / 2));
       for (const [f, g] of [[42, 0.28], [44.5, 0.22], [84, 0.1]] as const) hum(k, { t: 0.1, seconds: len, type: 'triangle', freq: [f, f * 0.9], gain: (s) => g * env(s), tone: 260 }, r);
@@ -378,6 +413,7 @@ export const MINE_BED: SoundDef = {
   loop: 20,
   parts: [
     'A far pump\'s low thrum: 38 Hz and its octave (triangles through a dark lowpass), swelling on each stroke, eight strokes a loop.',
+    'The pump heard on small speakers (2026-12-21): a buzz at 76 Hz on each stroke, and the stroke\'s chug, a low thump and the valve\'s muffled iron clank (320 Hz).',
     'Water dripping down the shaft: a plink every second or two, its pitch from 700 to 1500 Hz, now and then a second drop just after, each echoing long in the shaft.',
   ],
   recipe: (k) => {
@@ -385,6 +421,15 @@ export const MINE_BED: SoundDef = {
     const out = gainTo(k.ctx, k.out, 0.5);
     const stroke = (s: number) => 0.45 + 0.55 * Math.sin((Math.PI * 8 * s) / L) ** 4;
     for (const [f, g] of [[38, 0.2], [76, 0.08]] as const) hum(k, { seconds: L + 0.5, type: 'triangle', freq: [f, f], gain: (s) => g * stroke(s), tone: 220 }, out);
+    // The pump heard on a laptop (2026-12-21: "something is missing from the ambient sounds"; the 38 Hz thrum alone
+    // is under what small speakers play): a buzz at 76 Hz whose overtones they do play, and each stroke's chug.
+    const pump = far({ ...k, out }, { tone: 1200, mix: 0.4, seconds: 1 });
+    hum(k, { seconds: L + 0.5, freq: [76, 76], gain: (s) => 0.05 * stroke(s), tone: 320 }, pump);
+    for (let j = 0; j < 8; j++) {
+      const t = (L / 16) * (2 * j + 1) - 0.08;
+      tone(k, { freq: 120, glideTo: 80, t, decay: 0.12, gain: 0.3 }, pump);
+      bar(k, { freq: vary(k.rand, 320, 0.03), t: t + 0.03, gain: 0.08, decay: 0.15, ratios: METAL }, pump);
+    }
     const echo = room({ ...k, out }, { seconds: 1.5, mix: 0.5, tone: 3200 });
     for (let t = 0.3 + k.rand(); t < L - 0.2; t += 0.9 + k.rand() * 1.6) {
       const f = 700 + 800 * k.rand();
@@ -397,40 +442,65 @@ export const MINE_BED: SoundDef = {
 export const MINE_AMBIENCE: SoundDef[] = [
   {
     id: 'pick',
-    name: 'A pick chipping down a side tunnel',
+    name: 'A pick swinging down a side tunnel',
     group: WORLD_GROUP,
-    seconds: 2.4,
+    seconds: 4,
     variants: 3,
-    weight: 3,
-    parts: ['A miner far down a side tunnel: three or four strikes of a pick on rock half a second apart (iron at 1100 Hz on stone at 700), a chip knocking down after the last, far and echoing.'],
+    weight: 4,
+    parts: [
+      'A miner down a side tunnel, nearer than it was (2026-12-21, the user: "i don\'t really hear any minecarts or pickaxe sounds occassionally"): three to five swings about two thirds of a second apart, each the pick\'s iron head striking rock and ringing (iron near 2.1 kHz, ringing a tenth of a second) over the rock\'s dull crack (stone near 650 Hz) and the thud of the blow (a body falling 160 → 90 Hz).',
+      'One or two chips of rock knocking down after each strike (small stone knocks, 1.4 to 2.4 kHz), and a breath of a pause before the last swing, the hardest.',
+      'In the side tunnel\'s echo, muffled above 5 kHz (it was 2.6 kHz, which took the pick\'s ring away).',
+    ],
     recipe: (k) => {
-      const out = far({ ...k, out: gainTo(k.ctx, k.out, 1.29) }, { tone: 2600, mix: 0.5, seconds: 1 });
-      const n = 3 + Math.floor(k.rand() * 2);
+      const out = far({ ...k, out: gainTo(k.ctx, k.out, 1.22) }, { tone: 5000, mix: 0.4, seconds: 1 });
+      const n = 3 + Math.floor(k.rand() * 3);
       let t = 0.05;
       for (let i = 0; i < n; i++) {
-        bar(k, { freq: vary(k.rand, 1100, 0.05), t, gain: 0.12, decay: 0.05, ratios: METAL }, out);
-        bar(k, { freq: vary(k.rand, 700, 0.08), t, gain: 0.12, decay: 0.04, ratios: STONE }, out);
-        t += 0.42 + k.rand() * 0.12;
+        const g = i === n - 1 ? 1.25 : 0.85 + 0.3 * k.rand();
+        bar(k, { freq: vary(k.rand, 2100, 0.05), t, gain: 0.09 * g, decay: 0.11, ratios: METAL }, out);
+        bar(k, { freq: vary(k.rand, 650, 0.08), t, gain: 0.12 * g, decay: 0.04, ratios: STONE }, out);
+        tone(k, { freq: 160, glideTo: 90, t, decay: 0.06, gain: 0.25 * g }, out);
+        const chips = 1 + Math.floor(k.rand() * 2);
+        for (let c = 0; c < chips; c++) bar(k, { freq: 1400 + 1000 * k.rand(), t: t + 0.08 + c * 0.07 + k.rand() * 0.04, gain: 0.03 * g, decay: 0.025, ratios: STONE }, out);
+        t += (i === n - 2 ? 0.9 : 0.6) + k.rand() * 0.12;
       }
-      bar(k, { freq: vary(k.rand, 1400, 0.1), t: t - 0.25, gain: 0.04, decay: 0.03, ratios: STONE }, out);
     },
   },
   {
     id: 'cart',
-    name: 'A mine cart on its rails',
+    name: 'A mine cart rattling by',
     group: WORLD_GROUP,
-    seconds: 4.5,
+    seconds: 5,
     variants: 3,
-    weight: 2,
-    parts: ['A cart rolling along a far tunnel: a low rumble of iron wheels (55 Hz, swelling over a second and a half and dying over two), and the rail joints clacking under it in pairs, a third of a second apart.'],
+    weight: 3,
+    parts: [
+      'A loaded cart pushed along a near tunnel, coming and going (rebuilt 2026-12-21: the far rumble at 55 Hz was lost on a laptop): its iron wheels rumbling, a buzz near 110 Hz through a dark lowpass, driven so small speakers play it, over its octave below; swelling as it nears, fading as it goes, its pitch dropping a little as it passes.',
+      'The rail joints under it, clack-clack, front wheels then back (iron near 900 Hz over a small thump), every 0.4 s.',
+      'A dry wheel squealing once or twice (a thin wavering tone near 2.3 kHz, a fifth of a second), and the iron tub rattling (small loose clanks, 500 to 900 Hz).',
+    ],
     recipe: (k) => {
-      const out = far({ ...k, out: gainTo(k.ctx, k.out, 1.52) }, { tone: 1800, mix: 0.45, seconds: 1 });
-      const len = 3.8;
-      const env = (s: number) => Math.max(0, Math.min(1, s / 1.5, (len - s) / 2));
-      hum(k, { t: 0.05, seconds: len, type: 'triangle', freq: [55, 58, 52], gain: (s) => 0.18 * env(s), tone: 300 }, out);
-      for (let t = 0.2; t < len - 0.2; t += 0.33 + k.rand() * 0.04) {
-        bar(k, { freq: vary(k.rand, 700, 0.04), t, gain: 0.09 * env(t), decay: 0.04, ratios: METAL }, out);
-        bar(k, { freq: vary(k.rand, 660, 0.04), t: t + 0.09, gain: 0.07 * env(t), decay: 0.04, ratios: METAL }, out);
+      const out = far({ ...k, out: gainTo(k.ctx, k.out, 1.5) }, { tone: 3600, mix: 0.4, seconds: 1 });
+      const len = 4.4;
+      const env = (s: number) => Math.max(0, Math.min(1, s / 1.6, (len - s) / 1.8));
+      const pass = (s: number) => 1 + 0.04 * Math.tanh((2.2 - s) * 2);
+      hum(k, { t: 0.05, seconds: len, freq: (s) => 110 * pass(s) * (1 + 0.03 * Math.sin(2 * Math.PI * 7 * s)), gain: (s) => 0.09 * env(s), tone: 380 }, drive(k, 2, gainTo(k.ctx, out, 0.5)));
+      hum(k, { t: 0.05, seconds: len, type: 'triangle', freq: (s) => 55 * pass(s), gain: (s) => 0.14 * env(s), tone: 260 }, out);
+      for (let t = 0.15; t < len - 0.1; t += 0.4 + k.rand() * 0.03) {
+        for (const [dt, f] of [[0, 900], [0.085, 860]] as const) {
+          bar(k, { freq: vary(k.rand, f * pass(t), 0.03), t: t + dt, gain: 0.1 * env(t), decay: 0.04, ratios: METAL }, out);
+          tone(k, { freq: 120, glideTo: 80, t: t + dt, decay: 0.04, gain: 0.12 * env(t) }, out);
+        }
+      }
+      const squeals = 1 + Math.floor(k.rand() * 2);
+      for (let i = 0; i < squeals; i++) {
+        const at = 1.2 + k.rand() * 1.8;
+        const f = 2300 * (0.9 + 0.2 * k.rand());
+        hum(k, { t: at, seconds: 0.22, type: 'sine', freq: (s) => f * (1 + 0.015 * Math.sin(2 * Math.PI * 9 * s)), gain: (s) => 0.035 * Math.sin((Math.PI * s) / 0.22) * env(at + s), tone: 6000 }, out);
+      }
+      for (let i = 0; i < 10; i++) {
+        const at = 0.6 + k.rand() * 3.2;
+        bar(k, { freq: 500 + 400 * k.rand(), t: at, gain: 0.04 * env(at), decay: 0.05, ratios: METAL }, out);
       }
     },
   },
@@ -440,7 +510,7 @@ export const MINE_AMBIENCE: SoundDef[] = [
     group: WORLD_GROUP,
     seconds: 3.2,
     variants: 3,
-    weight: 2,
+    weight: 1,
     parts: ['The lift cage up the shaft: its chain rattling for most of a second (small iron clinks, 1.5 to 2.4 kHz, coming fast), then its signal bell rung twice (a bell at 880 Hz), far off.'],
     recipe: (k) => {
       const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.6) }, { tone: 3200, mix: 0.45, seconds: 1.2 });
@@ -455,7 +525,7 @@ export const MINE_AMBIENCE: SoundDef[] = [
     group: WORLD_GROUP,
     seconds: 2,
     variants: 3,
-    weight: 2,
+    weight: 1,
     parts: ['A few pebbles coming loose from the shaft\'s wall: five to eight small stone knocks (900 to 1800 Hz), quickening then thinning out, the last one far below.'],
     recipe: (k) => {
       const out = far({ ...k, out: gainTo(k.ctx, k.out, 3.8) }, { tone: 3000, mix: 0.45, seconds: 0.9 });

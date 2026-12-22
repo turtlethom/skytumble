@@ -268,6 +268,24 @@ export function air(k: Kit, o: { t?: number; seconds: number; filter?: BiquadFil
   src.stop(t + o.seconds + 0.02);
 }
 
+/**
+ * Soft saturation, an overdriven amplifier (a tanh curve): loud parts are rounded off, so a sound gets louder without
+ * clipping, and a low thump grows overtones a laptop's small speakers can play, so its weight is heard and not lost
+ * under 100 Hz (the blasts, 2026-12-21: "i don't really feel the power in the boom"). `amount` 1 is gentle, 3 driven
+ * hard. Quiet parts come out `amount / tanh(amount)` times louder. Returns the node to send sound into.
+ */
+export function drive(k: Kit, amount: number, to: AudioNode): WaveShaperNode {
+  const shaper = k.ctx.createWaveShaper();
+  const n = 2048;
+  const curve = new Float32Array(n);
+  const norm = Math.tanh(amount);
+  for (let i = 0; i < n; i++) curve[i] = Math.tanh(amount * ((i / (n - 1)) * 2 - 1)) / norm;
+  shaper.curve = curve;
+  shaper.oversample = '4x';
+  shaper.connect(to);
+  return shaper;
+}
+
 /** A far-off sound: muffled (the air takes the highs), quiet, and mostly echo. */
 export function far(k: Kit, o: { tone: number; seconds?: number; mix?: number }): AudioNode {
   const r = room(k, { seconds: o.seconds ?? 1.2, mix: o.mix ?? 0.55, tone: o.tone });

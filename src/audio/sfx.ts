@@ -50,7 +50,7 @@ export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef
   hollow: { sounds: HOLLOW_BLOCK, ambience: HOLLOW_AMBIENCE, bed: HOLLOW_BED, gap: [10, 20] },
   cay: { sounds: CAY_BLOCK, ambience: CAY_AMBIENCE, bed: CAY_BED, gap: [8, 16] },
   cinder: { sounds: CINDER_BLOCK, ambience: CINDER_AMBIENCE, bed: CINDER_BED, gap: [9, 18] },
-  mine: { sounds: MINE_BLOCK, ambience: MINE_AMBIENCE, bed: MINE_BED, gap: [9, 18] },
+  mine: { sounds: MINE_BLOCK, ambience: MINE_AMBIENCE, bed: MINE_BED, gap: [6, 12] },
 };
 
 /** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */
