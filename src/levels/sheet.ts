@@ -232,11 +232,12 @@ export function mineSheet(bridgesOn: number): Level {
 /**
  * World 11's pieces (`?sheet=crystal`, the crystal world, before its scenery): every piece in play, wired so one move
  * shows the light working. The block starts standing in the top beam, its shadow keeping the orange receiver dark; lie
- * it down and the beam passes over it, the orange wall sinks, the next beam reaches the purple receiver, and purple turns
+ * it down and the beam passes over it, the orange wall sinks, the next beam reaches the green receiver, and green turns
  * the mirror below, which sends that beam north and leaves the prism's split (and the blue receiver) dark. Along the way:
  * a beam over a gap, a fixed mirror, a crystal wall stopping a beam, two beams merging in a prism into a strong one
  * that lights the red receiver, and red turning a second prism. The chain runs on: with blue dark, the blue wall rises
- * into one of the merging beams, red goes dark, and that prism turns back and splits its beam again. Not a puzzle.
+ * into one of the merging beams, red goes dark, and that prism turns back and splits its beam again. Planks and a
+ * green bridge lie along the front. Not a puzzle.
  */
 export function crystalSheet(): Level {
   const level = parseLevel(
@@ -250,7 +251,7 @@ export function crystalSheet(): Level {
       '#`#`####`##',
       '###########',
       '`####`##J#`',
-      '##########G',
+      '#ff#11####G',
     ],
     [],
     0,

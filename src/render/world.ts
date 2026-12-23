@@ -1079,7 +1079,11 @@ export class World {
     }
 
     if (tile === Tile.Fragile) {
-      const { light, dark, weathered } = this.theme.fragile;
+      const { light, dark, weathered, crystal } = this.theme.fragile;
+      if (crystal) {
+        g.add(...crystalSlats(light, dark, jitter));
+        return g;
+      }
       if (this.theme.finish.plastic) {
         // Three thin slats on a flimsy frame: still planks, but molded and snapped together.
         for (let p = -1; p <= 1; p++) {
@@ -2650,7 +2654,7 @@ export class World {
     this.activeMarker.visible = this.split;
     this.activeRing.visible = this.split;
     this.showTwinCoat(state);
-    this.blockMat.emissive.set(this.split ? this.blockMat.color : 0x000000);
+    this.blockMat.emissive.set(this.split ? this.theme.block.color : 0x000000);
     this.blockMat.emissiveIntensity = this.split ? 0.18 : 0;
   }
 
@@ -5072,7 +5076,10 @@ export class World {
     this.blockEdgeMat.color.set(theme.block.edge);
     this.blockMat.roughness = theme.block.roughness ?? 0.55;
     // Wood grain over the block where the world asks for it (world 8's teak); the twin cube keeps it plain.
-    const grain = theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
+    // Cut crystal (world 11) carries its own colors.
+    const { facets } = theme.block;
+    if (facets) this.blockMat.color.set(0xffffff);
+    const grain = facets ? crystalBlockMap(facets, theme.block.corners) : theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
     if (this.blockMat.map !== grain) {
       this.blockMat.map = grain;
       this.blockMat.needsUpdate = true;
@@ -5919,7 +5926,7 @@ const dustedMaps = new Map<WallStone, THREE.CanvasTexture>();
 
 function stoneMap(stone: WallStone): THREE.CanvasTexture {
   let map = stoneMaps.get(stone);
-  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : stone.style === 'shoring' ? shoringCanvas(stone) : brickCanvas(stone), true)));
+  if (!map) stoneMaps.set(stone, (map = canvasMap(stone.style === 'ashlar' ? ashlarCanvas(stone) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : stone.style === 'shoring' ? shoringCanvas(stone) : stone.style === 'veined' ? veinedCanvas(stone) : brickCanvas(stone), true)));
   return map;
 }
 
@@ -5927,7 +5934,7 @@ function stoneMap(stone: WallStone): THREE.CanvasTexture {
 function dustedMap(stone: WallStone): THREE.CanvasTexture {
   let map = dustedMaps.get(stone);
   if (map) return map;
-  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : stone.style === 'shoring' ? shoringCanvas(stone) : brickCanvas(stone);
+  const base = stone.style === 'ashlar' ? ashlarCanvas(stone, false) : stone.style === 'timber' ? timberCanvas(stone) : stone.style === 'basalt' ? basaltCanvas(stone) : stone.style === 'shoring' ? shoringCanvas(stone) : stone.style === 'veined' ? veinedCanvas(stone) : brickCanvas(stone);
   const ctx = base.getContext('2d')!;
   const size = base.width;
   let s = 7919;
@@ -6339,6 +6346,49 @@ function ashlarCanvas(stone: WallStone, ledges = true): HTMLCanvasElement {
   return canvas;
 }
 
+/**
+ * Pale cut stone with crystal seams (world 11): the ashlar's blocks, and two fat seams of crystal bedded in them (thin
+ * ones read as cracks, and a cracked wall is one a blast opens), wide in the middle, each cut into lit and shaded facets. Repeats seamlessly.
+ */
+function veinedCanvas(stone: WallStone): HTMLCanvasElement {
+  const canvas = ashlarCanvas(stone);
+  const size = canvas.width;
+  const ctx = canvas.getContext('2d')!;
+  const colors = stone.veins ?? ['#e07cc4'];
+  let s = 2963;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (const [x0, y0, dx, dy, wide] of [[14, 58, 150, 44, 46], [150, 196, 112, -34, 38]]) {
+    const steps = 5;
+    const upper: [number, number][] = [];
+    const lower: [number, number][] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const w = wide * Math.sin(Math.PI * t) * (0.7 + rnd() * 0.6);
+      const [x, y] = [x0 + dx * t + (rnd() - 0.5) * 8, y0 + dy * t + (rnd() - 0.5) * 12];
+      upper.push([x, y - w / 2]);
+      lower.push([x, y + w / 2]);
+    }
+    const shades = upper.map(() => colors[Math.floor(rnd() * colors.length)]);
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const face = (points: [number, number][], fill: string) => {
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          for (const [x, y] of points) ctx.lineTo(x + ox, y + oy);
+          ctx.closePath();
+          ctx.fill();
+        };
+        face([...upper.map(([x, y]): [number, number] => [x, y - 2]), ...lower.map(([x, y]): [number, number] => [x, y + 2]).reverse()], stone.mortar);
+        for (let i = 0; i < steps; i++) {
+          face([upper[i], upper[i + 1], lower[i]], lighten(shades[i], 0.25));
+          face([upper[i + 1], lower[i + 1], lower[i]], lighten(shades[i], -0.12));
+        }
+      }
+    }
+  }
+  return canvas;
+}
+
 /** A CSS color lightened (or, below zero, darkened) by a fraction. */
 function lighten(css: string, by: number): string {
   const n = parseInt(css.slice(1), 16);
@@ -6716,6 +6766,104 @@ function meadowTexture(shades: number[], seed: number): THREE.CanvasTexture {
  * Weathered flagstone (The Hollow Deep): one worn slab per tile, its edges chipped darker, soft blotches
  * of weathering, a few long cracks and pits, all in the floor's own greys. Seeded per variant.
  */
+/** Planks in the crystal world: three thin clear slats with sky between them, crazed with pale cracks, on two dark bars. */
+function crystalSlats(light: number, dark: number, jitter: number): THREE.Object3D[] {
+  const parts: THREE.Object3D[] = [];
+  const crack = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+  for (let p = -1; p <= 1; p++) {
+    const color = p === 0 ? dark : light;
+    const slat = box(0.27, 0.07, 0.96, color, { transparent: true, opacity: 0.82, roughness: 0.12, emissive: color, emissiveIntensity: 0.12 });
+    slat.position.set(p * 0.32, -0.035, 0);
+    parts.push(slat);
+    // A zigzag crack along each, a different way on every tile.
+    let [x, z] = [p * 0.32 + (jitter - 0.5) * 0.1, -0.4];
+    for (let i = 0; i < 4; i++) {
+      const nx = p * 0.32 + (Math.abs(Math.sin((jitter + p + i) * 47.1)) - 0.5) * 0.2;
+      const nz = z + 0.2;
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.003, Math.hypot(nx - x, nz - z)), crack);
+      line.position.set((x + nx) / 2, 0.002, (z + nz) / 2);
+      line.rotation.y = Math.atan2(nx - x, nz - z);
+      parts.push(line);
+      [x, z] = [nx, nz];
+    }
+  }
+  for (const z of [-0.36, 0.36]) {
+    const bar = box(0.92, 0.04, 0.06, rimColor(dark, 0.45), { roughness: 0.6 });
+    bar.position.set(0, -0.09, z);
+    parts.push(bar);
+  }
+  return parts;
+}
+
+const crystalMaps = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * The block as an opaque cut crystal (the user, 2026-12-23), in its full colors, so the material stays white under it:
+ * a bevel round each face, the middle cut into flat facets with bright edges, and metal brackets on
+ * the corners, as on world 10's tool chest ("i liked the corners").
+ */
+function crystalBlockMap(facets: number[], corners?: number): THREE.CanvasTexture {
+  const key = `${facets}-${corners}`;
+  const cached = crystalMaps.get(key);
+  if (cached) return cached;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const face = (points: [number, number][], shade: number) => {
+    ctx.fillStyle = cssColor(facets[shade]);
+    ctx.strokeStyle = cssColor(facets[4]);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(x * size, y * size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  // Everything is drawn four times, a quarter turn apart. When a roll ends the block snaps back to its standard pose
+  // (`placeBlock`), which is the same shape turned, so a face has to look the same after any quarter turn or the
+  // colors jump on every move (the user, 2026-12-23). No light side or dark side, then: the lights do that.
+  const quarter = ([x, y]: [number, number]): [number, number] => [1 - y, x];
+  const a = 0.13;
+  let [out, corner, edge, inner]: [number, number][] = [[0, 0], [a, a], [0.6, a], [0.42, 0.36]];
+  for (let k = 0; k < 4; k++) {
+    const [out2, corner2, inner2] = [quarter(out), quarter(corner), quarter(inner)];
+    face([out, out2, corner2, corner], 2);
+    face([corner, edge, inner], 3);
+    face([edge, corner2, inner2], 1);
+    face([edge, inner2, inner], 2);
+    face([inner, inner2, [0.5, 0.5]], 3);
+    [out, corner, edge, inner] = [out2, corner2, quarter(edge), inner2];
+  }
+  if (corners !== undefined) {
+    const [arm, strap] = [size * 0.2, size * 0.075];
+    for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      ctx.save();
+      ctx.translate(cx * size, cy * size);
+      ctx.scale(cx ? -1 : 1, cy ? -1 : 1);
+      // A dark line under the metal, so it stands off the crystal.
+      ctx.fillStyle = 'rgba(30, 32, 66, 0.55)';
+      ctx.fillRect(0, 0, arm + 3, strap + 3);
+      ctx.fillRect(0, 0, strap + 3, arm + 3);
+      ctx.fillStyle = cssColor(corners);
+      ctx.fillRect(0, 0, arm, strap);
+      ctx.fillRect(0, 0, strap, arm);
+      ctx.fillStyle = 'rgba(70, 58, 96, 0.8)';
+      for (const [rx, ry] of [[strap / 2, strap / 2], [arm - strap / 2, strap / 2], [strap / 2, arm - strap / 2]]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, strap * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  const map = canvasMap(canvas, true);
+  crystalMaps.set(key, map);
+  return map;
+}
+
 const grainMaps = new Map<string, THREE.CanvasTexture>();
 
 /**

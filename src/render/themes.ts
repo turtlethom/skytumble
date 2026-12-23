@@ -16,13 +16,14 @@ export interface Theme {
   groupNames?: [string, string, string, string];
   hemi: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
-  /** `grain`: wood grain in this color over the block (world 8's teak); `corners`: iron brackets on every face's corners (world 10's tool chest). */
-  block: { color: number; edge: number; roughness?: number; grain?: number; corners?: number };
+  /** `grain`: wood grain in this color over the block (world 8's teak); `corners`: iron brackets on every face's corners (world 10's tool chest); `facets`: an opaque cut crystal in these shades, darkest first, its `corners` in metal (world 11). */
+  block: { color: number; edge: number; roughness?: number; grain?: number; corners?: number; facets?: number[] };
   /** Walkable ground. `detail` lists shades of one color, darkest first, painted over each tile: as soft blotches, as snow, as slate, or as holes in a pegboard, or as meadow grass (`volcanic` takes a fifth, an oxidised tint laid on in patches; `seam`, dark slate, takes a fifth and sixth, its copper and gold veins). */
   floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' | 'sand' | 'volcanic' | 'seam' };
   /** Under the tiles: a block of soil, and rock spikes, a clump with dangling roots, icicles, jagged shards, dangling pegs, roots with glowing tips, or nothing more. */
   earth: { soil: number; hanging: number; style: 'rock' | 'roots' | 'icicles' | 'shards' | 'pegs' | 'glowroots' | 'plain' | 'drips' };
-  fragile: { light: number; dark: number; weathered?: boolean };
+  /** Planks. `crystal`: thin cracked slats of clear crystal instead of wood (world 11). */
+  fragile: { light: number; dark: number; weathered?: boolean; crystal?: boolean };
   /**
    * A finish for mechanics. Their shapes and color coding never change. `snow` is a color laid on
    * stone bases, belt rails and plank seams, never on a switch's or bridge's own color. `plastic` makes
@@ -48,8 +49,10 @@ export interface Theme {
 }
 
 export interface WallStone {
-  /** `timber`: upright planks bolted together, a pier's piles rather than stone. `shoring`: a mine's cribbing, square timbers laid in courses, strapped with iron. */
-  style: 'brick' | 'ashlar' | 'timber' | 'basalt' | 'shoring';
+  /** `timber`: upright planks bolted together, a pier's piles rather than stone. `shoring`: a mine's cribbing, square timbers laid in courses, strapped with iron. `veined`: ashlar with seams of crystal running through it, in `veins`. */
+  style: 'brick' | 'ashlar' | 'timber' | 'basalt' | 'shoring' | 'veined';
+  /** The crystal seams' shades, for `veined`. */
+  veins?: string[];
   shades: string[];
   mortar: string;
   deck: number;
@@ -348,19 +351,32 @@ const MINE: Theme = {
 
 /**
  * World 11, the crystal world (settled 2026-12-21): a stand-in for its tile sheet, before the spires' scenery. Open sky
- * (the neutral clouds for now), a pale quartz-grey stone floor the gold beams read on, and a slate-blue block apart
- * from the beams' gold, so a beam running over a lying block shows against it.
+ * (the neutral clouds for now), a mauve stone floor the gold beams read on, pale stone walls with crystal seams, and a
+ * block of opaque blue crystal with metal corners (matte: glossy, a face flashed white mid-roll), apart from the beams' gold, so a beam running over a lying block
+ * shows against it. Green for purple among the switches, which sat too close to the world's own pinks and purples (the
+ * user, 2026-12-23).
  */
 const CRYSTAL: Theme = {
   id: 'crystal',
   sky: 'clouds',
   hemi: { sky: 0xdcecff, ground: 0x7c7890, intensity: 1.35 },
   sun: { color: 0xfff6e6, intensity: 2.1 },
-  block: { color: 0x5f6f96, edge: 0x2c3352, roughness: 0.55 },
-  floor: { color: 0x9e9bb0, detail: [0x7f7c92, 0x8e8ba1, 0x9e9bb0, 0xb2afc3] },
-  earth: { soil: 0x6d6880, hanging: 0x5c5870, style: 'shards' },
-  fragile: { light: 0xcfc7e0, dark: 0x9d93b5 },
+  block: { color: 0x5f6f96, edge: 0x2c3352, roughness: 0.9, corners: 0xdccfe4, facets: [0x44528a, 0x53639c, 0x6476b0, 0x7a8dc6, 0x9aabdc] },
+  floor: { color: 0xbfb3cb, detail: [0xa596b6, 0xb3a5c1, 0xbfb3cb, 0xd6c3d8] },
+  earth: { soil: 0x75658a, hanging: 0x9a5fb4, style: 'shards' },
+  fragile: { light: 0xf4c6e6, dark: 0xc79be0, crystal: true },
   finish: {},
+  groups: [0xf4a940, 0x3fbf5f, 0x4fc3f7, 0xef6f6c],
+  groupNames: ['orange', 'green', 'blue', 'red'],
+  wall: {
+    style: 'veined',
+    // Pale stone, lighter than the floor and far from the crystal walls' violet.
+    shades: ['#d6cdd8', '#cbc1cf', '#ddd5de', '#c4b9c9', '#d1c8d6', '#c9bccb'],
+    mortar: '#85788f',
+    deck: 0xa89bb2,
+    flecks: ['#8d8098', '#f3edf5'],
+    veins: ['#e07cc4', '#a566d8', '#f2a6da'],
+  },
 };
 
 /** Chapters with a world of their own; any other chapter uses NEUTRAL. */
