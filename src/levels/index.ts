@@ -26,6 +26,7 @@ import minelab from './minelab.txt?raw';
 import crystallab from './crystallab.txt?raw';
 import mine from './mine.txt?raw';
 import cinder from './cinder.txt?raw';
+import crystal from './crystal.txt?raw';
 
 /** Every chapter: the Tutorial, then the campaign in play order, then the labs. Add a chapter by adding its .txt file here. */
 export const CHAPTERS: Chapter[] = [
@@ -77,9 +78,11 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('minelab', minelab),
   // Light beams, receivers and mirrors, for world 11's lab playtest (phase 1).
   parseChapter('crystallab', crystallab),
+  // World 11, Amethyst Spires (2026-12-24): its batches, staged among the labs until its scenery is built and it joins the campaign.
+  parseChapter('crystal', crystal),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'crystal']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;

@@ -1,0 +1,27 @@
+title: Amethyst Spires
+
+=== crystal-01
+par: 25
+name: Keep Low
+idea: The green button fires the laser, and the orange bridges are only there while the light reaches their crystal. The way to the goal crosses the beam three times. Lying down it passes over you; stand up in it and the bridges are gone. So it isn't enough to get across, you have to come at each crossing on the right footing.
+switches: 1
+light: e>1 r0
+......##G0..
+..###.###0..
+`.#####0#..`
+..####.0....
+..S.####....
+.....x......
+
+=== crystal-02
+par: 29
+name: Light Fence
+idea: One laser, two mirrors, and a fence of light round three sides of your island. The bridges out are only there while it's whole. The goal is across the eastern one, but from here you'd meet the fence on the wrong footing. Go out to the west first, turn yourself round on the little loop there, and come back for it.
+switches: 1
+light: / \ e^1 r0
+...`.....`...
+####S######..
+#00...x##00#G
+###...##..###
+...........##
+...`.....`...

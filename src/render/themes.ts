@@ -408,6 +408,8 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
   paintlab: SPLATTER,
   // The Hollow Deep's lab: the readability test bed for its look.
   chasmlab: HOLLOW,
+  // World 11, Amethyst Spires: staged among the labs until its scenery is built.
+  crystal: CRYSTAL,
   // The crystal world's lab, in its settled palette (the sky and scenery still to come).
   crystallab: CRYSTAL,
 };
