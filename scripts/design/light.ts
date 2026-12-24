@@ -82,6 +82,15 @@ export function behindCrystal(level: Level): string[] {
   });
 }
 
+/** What matters that the standing block hides as the level opens: it covers the two tiles behind it (Glass Heart's first build, then Too Soon's, whose button was two back). */
+export function behindStart(level: Level): string[] {
+  const matters = [Tile.Gem, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Goal];
+  const { x, y } = level.start;
+  return [1, 2]
+    .filter((d) => y - d >= 0 && matters.includes(level.tiles[(y - d) * level.width + x]))
+    .map((d) => `HIDDEN: the block starts ${d === 1 ? 'right' : 'two tiles'} in front of the crystal tile, a switch or the goal at ${x},${y - d}`);
+}
+
 /** Light panes the best route stands on that a crystal piece right in front covers: a lane running on reads as whole, but not where you must stop (In Your Own Light). */
 export function hiddenStands(level: Level): string[] {
   const out = new Set<string>();
@@ -115,9 +124,7 @@ export function crystalLint(level: Level, names: string[]): string[] {
     const steady = solve({ ...level, steadyPanes: true })?.moves.length;
     if (best !== undefined && steady !== undefined) out.push(`${best - steady < 4 ? 'WARN' : 'note'}: as bridges the light works, with no shadow, par would be ${steady} (it's ${best})`);
   }
-  // The standing block at the start hides the tile right behind it as the level opens (Glass Heart's first build).
-  const behind = [Tile.Gem, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Goal];
-  if (level.start.y > 0 && behind.includes(level.tiles[(level.start.y - 1) * level.width + level.start.x])) out.push(`HIDDEN: the block starts right in front of ${names[(level.start.y - 1) * level.width + level.start.x] ?? 'the crystal tile, a switch or the goal'} at ${level.start.x},${level.start.y - 1}`);
+  out.push(...behindStart(level));
   if (level.tiles.includes(Tile.Gem) && !ex.truncated) {
     if (![...ex.nodes.values()].some((n) => n.state.gem)) out.push('WARN: the block never gets to the crystal tile');
     const without = solve({ ...level, tiles: level.tiles.map((t) => (t === Tile.Gem ? Tile.Floor : t)) })?.moves.length;

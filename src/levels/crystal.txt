@@ -71,3 +71,35 @@ par: 41
 ....#####.
 .......#G.
 .......0#.
+
+=== crystal-06
+name: Two Roads
+idea: A prism lays two roads of light, and the crystal at the end of each holds up a gate beside its own road. Stand on a road and its gate drops, but the rest of that road goes dark ahead of you. Take the upper road out, come down the long way round, and use the lower one to get in to the goal.
+switches: 1
+light: / g g g g g r0 e>1 p> \ g g g g r2
+par: 44
+......###......
+......h##......
+.`..`````.....`
+....##..#.G##..
+``.###..#.###..
+...#xS..#.#....
+...##...#.j....
+.`......`.```.`
+........#####..
+........####...
+
+=== crystal-07
+name: Too Soon
+idea: The crystal wall is in your way, but it's also holding back a laser, and once that gets through the gates go up. The wall falls when both buttons have been pressed, whichever comes second. So before you press the last one, think about which side of the gates you'll be standing on.
+switches: 2 1
+light: e>1 pv e<2 e>2 w r0 w
+par: 42
+...`.....`..`..
+..G............
+..#........##..
+`.#......`.###`
+..22#####`##S#.
+...##....x#h...
+...#x######....
+....###........

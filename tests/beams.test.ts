@@ -10,7 +10,7 @@ import { crystalSheet } from '../src/levels/sheet';
 import { findLevel, HANDMADE } from '../src/levels';
 import { beamErrors } from '../src/levels/validate';
 import { arrived, CrystalView, reachOf } from '../src/render/crystal';
-import { behindCrystal, crystalLint, flipLight, hiddenStands, lightUses } from '../scripts/design/light';
+import { behindCrystal, behindStart, crystalLint, flipLight, hiddenStands, lightUses } from '../scripts/design/light';
 
 const lit = (rows: string[], light: string) => {
   const level = lightLevel(parseLevel(rows), light);
@@ -221,6 +221,13 @@ describe('the crystal world: beams (World 11, settled 2026-12-21)', () => {
     const levels = HANDMADE.filter((l) => l.level.tiles.includes(Tile.Emitter) && !before.includes(l.id));
     expect(levels.length).toBeGreaterThan(2);
     for (const l of levels) expect([l.id, behindCrystal(l.level)]).toEqual([l.id, []]);
+  });
+
+  it('the block never starts in front of a switch, a crystal tile or the goal', () => {
+    // Too Soon's first build: the button the level turns on was two tiles behind the block, all but covered.
+    expect(behindStart(parseLevel(['x..', '#..', 'S#G'], [1])).join()).toContain('two tiles in front');
+    expect(behindStart(parseLevel(['x..', '#..', '#..', 'S#G'], [1]))).toEqual([]);
+    for (const l of HANDMADE.filter((q) => /^crystal-/.test(q.id))) expect([l.id, behindStart(l.level)]).toEqual([l.id, []]);
   });
 
   it('no light pane the solution stands on is behind a crystal', () => {
