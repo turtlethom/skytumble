@@ -30,3 +30,29 @@ switches: 1
 `######.`
 .######..
 .S..##x..
+
+=== crystallab-03
+name: Shutter
+idea: The lit crystal bridges the way to the goal, but it also shuts the gate to the last room. Stand a wall in the beam to slip past, put the laser out from the far side, go back and take the wall away, then cross in the dark and fire it again from there.
+switches: 1 1 2 2
+light: e>2 r0
+par: 36
+`..I..##.###.`
+.xS#J##xh###..
+.###.###.###..
+.x##.###.###0G
+.###.###.#x#..
+
+=== crystallab-04
+name: Bank Shot
+idea: One beam and one turning mirror, which sends it left to the orange crystal or right to the red one. Each room's gate stands in the way while the wrong crystal is lit, so bank the light left to get out of the first room, right to cross the second, and left again to finish.
+switches: 1 1 2 1
+light: r0 /1 r3 e^2
+par: 34
+.###kx##.###.
+.x##.###.###.
+`#x#.#`#.###`
+.###.###ho##.
+.#S#.#.#.###.
+......`..0...
+.........G...

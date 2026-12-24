@@ -155,6 +155,12 @@ describe('design tools', () => {
     expect(hidden(level)).toEqual(['belt at 3,1 is behind the orange wall at 3,2']);
   });
 
+  it('see a shutter hidden behind another wall, in a level with light', () => {
+    const shutter = (row: string) => toLevel({ ...draft([row, 'S#xoJ#G'], [1, 2]), light: 'e> r0' });
+    expect(hidden(shutter('`...I.`'))).toEqual(['purple wall at 4,0 is behind the blue wall at 4,1']);
+    expect(hidden(shutter('`..I..`'))).toEqual([]);
+  });
+
   it('see the crate, a mine and a stone a cracked wall hides, since they are places, not tiles', () => {
     // How To Play's Mines and Buried pieces put the mine and the crate behind their rubble (the user, 2026-12-20).
     expect(hidden(toLevel(draft(['.N(B..', 'SZZZ#G'])))).toEqual([

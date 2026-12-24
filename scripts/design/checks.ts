@@ -580,7 +580,14 @@ export function hidden(level: Level): string[] {
   if (level.bomb) behindWall(level.bomb.x, level.bomb.y, level.bombEmpty ? 'hatch' : 'crate');
   for (const m of level.mines ?? []) behindWall(m.x, m.y, 'mine');
   for (const s of level.stones ?? []) behindWall(s.x, s.y, 'stone');
+  const lit = level.tiles.includes(Tile.Emitter);
   level.tiles.forEach((t, i) => {
+    // In a light level a moving wall is a shutter for the beam: one right behind another color's can't be
+    // seen to rise or sink (Shutter's own shutter hid behind the blue door, crystallab-03's first build).
+    const south = i + level.width;
+    if (lit && isWall(t) && tall(i % level.width, Math.floor(i / level.width)) && isWall(level.tiles[south]) && level.groups[south] !== level.groups[i]) {
+      behindWall(i % level.width, Math.floor(i / level.width), `${COLOR[level.groups[i]] ?? ''} wall`);
+    }
     const what = name[t];
     if (!what) return;
     const [x, y] = [i % level.width, Math.floor(i / level.width)];
