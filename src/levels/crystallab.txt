@@ -56,3 +56,34 @@ par: 34
 .#S#.#.#.###.
 ......`..0...
 .........G...
+
+=== crystallab-05
+name: Daisy Chain
+idea: Two beams, one switch. The first lights the orange crystal, and while orange is lit it holds a mirror that sends the second beam to the blue one. Stand in the first beam and the chain runs: orange goes dark, the mirror turns, the second beam swings onto the red crystal, and the red gate in front of you opens. Past it, the blue gate is simpler: stand in the second beam itself.
+switches: 1
+light: ev1 r3 \0 e<1 r0 r2
+par: 27
+...`.....`....
+.#S#K#####.##.
+.###.#####.##.
+.#x#.####`..#`
+.###.#####j##.
+.###.#####.##.
+.###.#####.##.
+...`.....`.G2.
+
+=== crystallab-06
+name: Sunblind
+idea: Both gates across the ice are open in the dark, so the way to the switch is easy, but the last bridge needs the light, and the light shuts the gates behind you. Sliding at a shut gate only stops you against it. Stand in the beam in line with a gate and tip onto the ice from there: your shadow holds the gate down for as long as the slide lasts.
+switches: 1
+light: ev1 r0 \ /
+par: 30
+...`.....`....
+.####~#.##~~#S
+.~~###~.##~~h#
+.###~~#.#~##.#
+.###~~~h##~~.#
+.#x#~~~.f#~~.#
+.###~~#.#~~~.#
+...`.....`...0
+.............G

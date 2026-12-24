@@ -107,7 +107,7 @@ describe('the crystal world: beams (World 11, settled 2026-12-21)', () => {
     // Lit, the orange wall in its own beam sinks: lit stays lit and dark stays dark.
     expect(errors(['`#H#`', '#S##G'], 'e> r0')).toContain('what came before');
     expect(errors(['`##`', 'S##G'], 'r0 r1')).toContain('no emitter');
-    for (const id of ['crystallab-01', 'crystallab-02', 'crystallab-03', 'crystallab-04']) expect(beamErrors(findLevel(id)!.level)).toEqual([]);
+    for (const id of ['crystallab-01', 'crystallab-02', 'crystallab-03', 'crystallab-04', 'crystallab-05', 'crystallab-06']) expect(beamErrors(findLevel(id)!.level)).toEqual([]);
   });
 
   it('the design tools: a shadow is a use, an idle light is flagged, and a light line turns over with its board', () => {
