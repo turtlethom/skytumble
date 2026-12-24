@@ -1,3 +1,4 @@
+import { explore } from '../scripts/design/explore';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { formatLight, lightLevel, parseLevel } from '../src/game/ascii';
@@ -287,5 +288,26 @@ describe('the crystal block (the user\'s rules, 2026-12-24)', () => {
     const on = level.bridgesOn ^ 2;
     const down = (x: number) => struckWalls(level, traceLight(level, { x, y: 0, o: 'S' }, on, level.bridgesOn, true)).length;
     expect([down(3), down(6)]).toEqual([0, 1]);
+  });
+
+  it('Fork in the Light opens a bridge per wall, by the column the block stands in', () => {
+    const level = findLevel('crystallab-19')!.level;
+    const on = level.bridgesOn ^ 2;
+    const hit = (x: number) => struckWalls(level, traceLight(level, { x, y: 0, o: 'S' }, on, level.bridgesOn, true)).map((c) => c % level.width);
+    expect([hit(4), hit(6), hit(8)]).toEqual([[4], [], [8]]);
+  });
+
+  it('Open Sesame needs both halves: its gates are down only while the crystal block stands in the light', () => {
+    const level = findLevel('crystallab-20')!.level;
+    const lit = (gem: boolean) => traceLight(level, { x: 3, y: 4, o: 'S' }, level.bridgesOn ^ 2, level.bridgesOn, gem).lit;
+    expect([lit(true) & 5, lit(false) & 5]).toEqual([5, 0]);
+    const plain = { ...level, tiles: level.tiles.map((t) => (t === Tile.Gem ? Tile.Floor : t)) };
+    expect(solve(plain)).toBeNull();
+  });
+
+  it('the design tools count a crystal block and a solid one in the same place as two states', () => {
+    const ex = explore(findLevel('crystallab-17')!.level);
+    const poses = (gem: boolean) => new Set([...ex.nodes.values()].filter((n) => !!n.state.gem === gem).map((n) => `${JSON.stringify(n.state.block)}${n.state.bridges}${n.state.melted ?? 0}`));
+    expect([...poses(true)].some((k) => poses(false).has(k))).toBe(true);
   });
 });
