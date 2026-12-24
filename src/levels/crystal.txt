@@ -55,3 +55,19 @@ par: 38
 .x###......#.
 .#####.....#.
 ..0#S#000###.
+
+=== crystal-05
+name: In Your Own Light
+idea: The path of light runs into a crystal that holds two gates up, and the gates are the only way off it to the south. Stand on the path and you put the crystal out yourself: the gates drop and you can step off sideways. You'll do it twice, once to get across and once more, from the far end, for the goal.
+switches: 1
+light: e>1 g g g g g g r0
+par: 41
+..######x.
+..#S#.....
+..###.....
+..0##.....
+`.````#```
+....h0##h.
+....#####.
+.......#G.
+.......0#.

@@ -3,7 +3,7 @@
 import { beltWay, crystalColor, crystalWalls, emitterOn, hasLight, isCrystal, mirrorSlant, prismPoints, traceLight } from '../../src/game/beams';
 import { lightWords } from '../../src/game/ascii';
 import type { StepResult } from '../../src/game/rules';
-import { blockCells, holed, isWall, play } from '../../src/game/rules';
+import { blockCells, holed, initialState, isWall, play } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { Block, DIRS, Level, State, Tile } from '../../src/game/types';
 import { explore } from './explore';
@@ -82,6 +82,19 @@ export function behindCrystal(level: Level): string[] {
   });
 }
 
+/** Light panes the best route stands on that a crystal piece right in front covers: a lane running on reads as whole, but not where you must stop (In Your Own Light). */
+export function hiddenStands(level: Level): string[] {
+  const out = new Set<string>();
+  let s = initialState(level);
+  for (const m of solve(level)?.steps ?? []) {
+    s = play(level, s, m).state;
+    const [[x, y]] = blockCells(s.block);
+    const front = y + 1 < level.height ? level.tiles[(y + 1) * level.width + x] : Tile.Empty;
+    if (s.block.o === 'S' && level.tiles[y * level.width + x] === Tile.Pane && isCrystal(front)) out.add(`HIDDEN: the light pane at ${x},${y}, where the best route stands, is right behind a crystal piece`);
+  }
+  return [...out];
+}
+
 /**
  * Warnings on a draft's light: a solution that never needs a shadow or a turning piece (the light is only a
  * switch that's always on), receivers whose light never changes, and pieces no beam ever reaches.
@@ -135,7 +148,7 @@ export function crystalLint(level: Level, names: string[]): string[] {
     if ((t === Tile.Mirror || t === Tile.Prism) && !ex.truncated && !reached.has(i)) out.push(`WARN: no beam ever reaches the ${t === Tile.Mirror ? 'mirror' : 'prism'} at ${at(i)}`);
   });
   if (!ex.truncated) crystalWalls(level).forEach((c, i) => [...ex.nodes.values()].every((n) => !(((n.state.melted ?? 0) >> i) & 1)) && out.push(`note: nothing ever melts the crystal wall at ${at(c)}`));
-  out.push(...behindCrystal(level));
+  out.push(...behindCrystal(level), ...hiddenStands(level));
   const sol = solve(level);
   if (sol) {
     const uses = new Set<string>();

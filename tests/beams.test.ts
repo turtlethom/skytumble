@@ -10,7 +10,7 @@ import { crystalSheet } from '../src/levels/sheet';
 import { findLevel, HANDMADE } from '../src/levels';
 import { beamErrors } from '../src/levels/validate';
 import { arrived, CrystalView, reachOf } from '../src/render/crystal';
-import { behindCrystal, crystalLint, flipLight, lightUses } from '../scripts/design/light';
+import { behindCrystal, crystalLint, flipLight, hiddenStands, lightUses } from '../scripts/design/light';
 
 const lit = (rows: string[], light: string) => {
   const level = lightLevel(parseLevel(rows), light);
@@ -221,6 +221,13 @@ describe('the crystal world: beams (World 11, settled 2026-12-21)', () => {
     const levels = HANDMADE.filter((l) => l.level.tiles.includes(Tile.Emitter) && !before.includes(l.id));
     expect(levels.length).toBeGreaterThan(2);
     for (const l of levels) expect([l.id, behindCrystal(l.level)]).toEqual([l.id, []]);
+  });
+
+  it('no light pane the solution stands on is behind a crystal', () => {
+    // In Your Own Light's first build: its last pane was right behind the crystal the lane ran into.
+    const first = lightLevel(parseLevel(['.....`.....', '.###0`.....', '.###0`.....', '.#.##`h#...', '.#...`0#...', '.x...###...', '.#...`###0.', '.S...`h#G#.', '.....`.....'], [1]), 'ev1 g*6 r0');
+    expect(hiddenStands(first).join()).toContain('5,7');
+    for (const l of HANDMADE.filter((q) => /^crystal-/.test(q.id))) expect([l.id, hiddenStands(l.level)]).toEqual([l.id, []]);
   });
 });
 
