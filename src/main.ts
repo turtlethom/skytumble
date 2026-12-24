@@ -11,7 +11,7 @@ import { MECHANICS, Mechanic, introducedIn, mechanicsIn } from './levels/mechani
 import { MENU_LEVEL } from './levels/menuScene';
 import { craterSheet, crystalSheet, hollowSheet, lagoonSheet, mineSheet, splatterSheet, tileSheet, toySampleFloor, wallSampleFloor, starWallSampleFloor } from './levels/sheet';
 import { NEUTRAL, THEMES, Theme, themeForLevel } from './render/themes';
-import { World } from './render/world';
+import { World, ROLL_MS } from './render/world';
 import { ChapterArrival } from './ui/arrival';
 import { Command, PHRASES, parseCommand, promptHelp } from './ui/commands';
 import { AheadMove, Route, aheadOf, routeOf } from './ui/dev';
@@ -67,6 +67,7 @@ const ESC_REPEAT_MS = 200;
 const BURNED_DETAIL = 'Lava burns the block if any part of it touches. Take back the last move, or try the island again.';
 /** In an ash level, a burn is the crust running out (or never put on). */
 const ASH_BURNED_DETAIL = 'With no ash left, lava burns the block if any part of it touches. Take back the last move, or try the island again.';
+const UNLIT_DETAIL = 'The light hadn\'t got there yet. A light tile holds you once it has filled.';
 const BURNED_EARLY_DETAIL = 'The stone hadn\'t got there yet: until it settles, the lava still burns. Take back the last move, or try the island again.';
 const FELL_DETAIL = 'Take back the last move, or try the island again.';
 /** A fall in the dark (the Chasm): undo goes back to when the light went out, not one move. */
@@ -289,7 +290,7 @@ class Game {
       [0, 1, 2, 3].find((k) => this.world.gridDirForScreen(k) === d) ?? -1;
     // Whether the game would take a move now: no animation running and none queued. The driver waits
     // for this before each key, since a flip's camera turn changes which arrow rolls which way.
-    (window as unknown as { skytumbleIdle: () => boolean }).skytumbleIdle = () => this.status !== 'busy' && this.queued === null && this.world.stonesSettled();
+    (window as unknown as { skytumbleIdle: () => boolean }).skytumbleIdle = () => this.status !== 'busy' && this.queued === null && this.world.stonesSettled() && !this.world.panesAwaited().length;
     // Frames the scene has drawn, for the driver's frame-rate check (FRAMERATE=1).
     (window as unknown as { skytumbleFrames: () => number }).skytumbleFrames = () => this.world.drawn;
     // Shader programs compiled so far, for finding what stalls a frame the first time it shows.
@@ -530,6 +531,7 @@ class Game {
         await this.animating;
         // A scene has nobody in a hurry: a stone's whole ride is part of what it shows.
         if (result.nudged) await this.world.stoneArrival();
+        await this.world.panesFilled();
         if (result.bombDrop) await this.rising;
         if (scene !== this.scene) return;
         // A scene can show a burn: the block goes up in flames, then the move is taken back, as in play.
@@ -633,7 +635,10 @@ class Game {
     const scene = this.scene;
     const from = this.state;
     const early = this.burnsEarly(level, from, dir);
-    const result = early ?? step(level, from, dir);
+    const unlit = early ? null : this.fallsEarly(level, from, dir);
+    const result = early ?? unlit?.result ?? step(level, from, dir);
+    // What the block falls through: the board without the panes the light hasn't reached.
+    const board = unlit?.board ?? level;
     if (!early && this.world.stonesInWay(cellsMet(result)) > STONE_WAIT_MS) {
       // Nothing else crosses a stone's way until it has settled (the user, 2026-12-04): the block leans and stays. Not a move.
       const { dx, dy } = DIR_DELTA[dir];
@@ -663,7 +668,7 @@ class Game {
     this.world.showSlidePreviews([]);
     this.renderChrome();
 
-    await this.animateStep(from, result, dir, scene, !early);
+    await this.animateStep(from, result, dir, scene, !early, board);
     if (scene !== this.scene) return;
     this.state = result.state;
     if (result.outcome !== 'fall') this.refreshLights();
@@ -681,7 +686,7 @@ class Game {
       else if (result.dropped) {
         fallSound();
         await this.world.dropTwin();
-      } else await this.world.fall(level, result.state.block, result.broke, fallSound);
+      } else await this.world.fall(board, result.state.block, result.broke, fallSound);
       if (scene !== this.scene) return;
       // Keys pressed while the block fell were queued as moves (the status was busy): drop them, or the
       // next real move would be followed by a ghost of the last one (the user's report, 2026-11-25).
@@ -689,7 +694,7 @@ class Game {
       this.status = 'fallen';
       // In the Tutorial the panel says what went wrong, in place of the prompt.
       const id = this.lessonId();
-      $('fell-detail').innerHTML = id ? keysIn(lessonPrompt(id, { level, state: result.state, before: from, last: result, moves: this.moves })) : keep !== null ? DARK_FELL_DETAIL : early && step(level, from, dir).outcome !== 'fall' ? BURNED_EARLY_DETAIL : result.burned ? (level.tiles.includes(Tile.Ash) ? ASH_BURNED_DETAIL : BURNED_DETAIL) : FELL_DETAIL;
+      $('fell-detail').innerHTML = id ? keysIn(lessonPrompt(id, { level, state: result.state, before: from, last: result, moves: this.moves })) : keep !== null ? DARK_FELL_DETAIL : unlit ? UNLIT_DETAIL : early && step(level, from, dir).outcome !== 'fall' ? BURNED_EARLY_DETAIL : result.burned ? (level.tiles.includes(Tile.Ash) ? ASH_BURNED_DETAIL : BURNED_DETAIL) : FELL_DETAIL;
       $('fell-title').textContent = result.burned ? 'You burned up!' : 'You fell!';
       this.showPrompt('');
       $('fell').classList.remove('hidden');
@@ -748,10 +753,29 @@ class Game {
     return { ...r, state: { ...r.state, ...(from.lodged ? { lodged: from.lodged } : {}) } };
   }
 
+  /**
+   * The move as it goes if it takes the block onto a light pane before the light gets there (the user, 2026-12-24):
+   * the rules count a lane as lit from the press, but until a pane fills it's still a gap, and the block falls. Null
+   * if every pane it lands on will have filled by then. `board` is the level without the panes still dark.
+   */
+  private fallsEarly(level: Level, from: State, dir: Dir): { result: ReturnType<typeof step>; board: Level } | null {
+    const awaited = this.world.panesAwaited();
+    if (!awaited.length) return null;
+    const planned = step(level, from, dir);
+    if (planned.outcome === 'fall' || planned.outcome === 'bump') return null;
+    // The roll's own cells are landed on as it ends; anything a slide, a belt or a pad carries it to comes later.
+    const first = blockCells(planned.rolled).map(([x, y]) => y * level.width + x);
+    const dark = new Set(awaited.filter((p) => p.ms > (first.includes(p.cell) ? ROLL_MS : 3 * ROLL_MS)).map((p) => p.cell));
+    if (!dark.size) return null;
+    const board = { ...level, tiles: level.tiles.map((t, i) => (dark.has(i) ? Tile.Empty : t)) };
+    const result = step(board, from, dir);
+    return result.outcome === 'fall' ? { result, board } : null;
+  }
+
   /** Show one move: the roll, whatever carries the block after it, and the switches it presses. */
-  private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait = true): Promise<void> {
+  private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait = true, board = this.level): Promise<void> {
     // A move that ends in a fall plays into it: the roll or slide that goes off keeps its speed.
-    this.world.prepareFall(result.outcome === 'fall' && !result.burned && !result.dropped ? this.level : null, result.state, from);
+    this.world.prepareFall(result.outcome === 'fall' && !result.burned && !result.dropped ? board : null, result.state, from);
     await this.showStep(from, result, dir, scene, wait);
     if (scene !== this.scene) return;
     this.shown = result.state;

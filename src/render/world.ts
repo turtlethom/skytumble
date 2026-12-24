@@ -133,7 +133,7 @@ const BRIDGE_PULSE_MS = 1400;
 /** Each bridge group gets its own colour so you can see which switch drives which bridge. */
 const GROUP_COLORS = [0xf4a940, 0xb57edc, 0x4fc3f7, 0xef6f6c];
 
-const ROLL_MS = 170;
+export const ROLL_MS = 170;
 /** Dark tiles fading in as a light comes on, or out as it goes. */
 const LIGHT_FADE_MS = 320;
 /** How much a dark tile shows while the Hint key reveals them. */
@@ -468,6 +468,8 @@ export class World {
   private gates: { layer: number; x: number; y: number; sheet: THREE.Group; down: boolean }[] = [];
   /** Pad landing marks by cell, and the level and color they are drawn for (see showLandings). */
   private landingMarks = new Map<number, THREE.Object3D>();
+  /** Counts changes to the marks, so one still waiting for dust gives way to a newer one. */
+  private marksTurn = 0;
   private marksFor: { level: Level; color?: number } | null = null;
   /** Set by a crash into a wall: how fast the block is already falling when fall() takes over. */
   private fallSpeed = 0;
@@ -2359,20 +2361,31 @@ export class World {
   /**
    * Blue marks where pad flights land, as the walls stand in `state`: a raised wall on a landing moves
    * the mark to where the flight stops short, or takes it away if the flight would crash. Marks ride on
-   * their tiles, made the first time a cell needs one and hidden when it doesn't.
+   * their tiles, made the first time a cell needs one and hidden when it doesn't. With crystal walls turning to
+   * dust, the marks change once they've gone (the user, 2026-12-24: "those should appear after").
    */
-  private showLandings(state: State): void {
+  private showLandings(state: State, animate = false): void {
     const level = this.marksFor?.level;
     if (!level) return;
+    const turn = ++this.marksTurn;
+    const ms = animate ? this.crystal?.allClearIn() ?? 0 : 0;
+    if (ms > 0) {
+      void this.tween(ms, (t) => t >= 1 && turn === this.marksTurn && this.showLandings(state));
+      return;
+    }
+    // The board as it stands: what's melted, blown out or dropped changes where a flight ends.
+    const board = holed(level, state);
     const want = new Set<number>();
     for (const layer of level.ceiling ? [0, 1] : [0]) {
-      for (const { x, y } of flightLandings(layerView(level, layer), state)) {
+      for (const { x, y } of flightLandings(layerView(board, layer), state)) {
         const key = this.cellKey(layer, x, y, level.width, level.height);
         const tile = this.tiles.get(key);
         if (!tile) continue;
         want.add(key);
         if (!this.landingMarks.has(key)) {
           const mark = makeLandingMark(this.marksFor!.color);
+          // Clear of the cut shards a crystal wall leaves.
+          if (layer === 0 && levelTileAt(level, x, y) === Tile.CrystalWall) mark.position.y = 0.03;
           tile.obj.add(mark);
           this.landingMarks.set(key, mark);
         }
@@ -2526,7 +2539,7 @@ export class World {
 
   private moveWalls(state: State): Promise<void> {
     this.setWater(state);
-    this.showLandings(state);
+    this.showLandings(state, true);
     const rings = this.showLocks(state);
     if (rings.locked) this.sound('ringLock');
     if (rings.opened) this.sound('ringOpen');
@@ -2857,6 +2870,17 @@ export class World {
   /** Resolves once no crystal wall is still turning to dust on these cells: the block doesn't roll through one (the user, 2026-12-24). */
   async crystalsClear(cells: [number, number][]): Promise<void> {
     const ms = this.crystal?.clearIn(cells) ?? 0;
+    if (ms > 0) await this.tween(ms, () => {});
+  }
+
+  /** The light panes the light hasn't got to yet, and how long until each holds the block. */
+  panesAwaited(): { cell: number; ms: number }[] {
+    return this.crystal?.panesAwaited() ?? [];
+  }
+
+  /** When every light pane the light is on its way to holds (a How To Play scene waits for it, a player has to). */
+  async panesFilled(): Promise<void> {
+    const ms = Math.max(0, ...this.panesAwaited().map((p) => p.ms));
     if (ms > 0) await this.tween(ms, () => {});
   }
 

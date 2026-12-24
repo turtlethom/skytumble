@@ -1,13 +1,14 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { formatLight, lightLevel, parseLevel } from '../src/game/ascii';
 import { traceLight } from '../src/game/beams';
-import { holed, initialState, paned, step } from '../src/game/rules';
+import { flightLandings, holed, initialState, paned, step } from '../src/game/rules';
 import { stateKey } from '../src/game/solver';
-import { Tile } from '../src/game/types';
+import { type State, Tile } from '../src/game/types';
 import { crystalSheet } from '../src/levels/sheet';
 import { findLevel, HANDMADE } from '../src/levels';
 import { beamErrors } from '../src/levels/validate';
-import { arrived, reachOf } from '../src/render/crystal';
+import { arrived, CrystalView, reachOf } from '../src/render/crystal';
 import { behindCrystal, crystalLint, flipLight, lightUses } from '../scripts/design/light';
 
 const lit = (rows: string[], light: string) => {
@@ -184,8 +185,33 @@ describe('the crystal world: beams (World 11, settled 2026-12-21)', () => {
     expect(behind(['S##.##G', '...`...', '.......', '......`'])).toEqual(['HIDDEN: the gap at 3,0 is right behind the emitter at 3,1, with floor next to it']);
     expect(behindCrystal(lightLevel(parseLevel(['S.`.G', '..`..', '..`..']), 'g g e^'))).toEqual([]);
     expect(behind(['...`..`', 'S#####G'])).toEqual([]);
+    expect(behindCrystal(lightLevel(parseLevel(['..`..', '..`..', 'S...G']), 'pv w'))).toContain('HIDDEN: the prism at 2,0 is right behind the crystal wall at 2,1');
     expect(flipLight(['`.`', '`..'], 'e^ / r0')).toBe('r0 ev \\');
     expect(flipLight(['`'], 'p^0')).toBeNull();
+  });
+
+  it('panes sound as they fill and go out, and a beam sounds as it hits the block standing up', () => {
+    const level = lightLevel(parseLevel(['`.``````', '..S.....', '..#.....', '..o.....']), 'e> g*6');
+    const heard: string[] = [];
+    const view = new CrystalView(level, () => Promise.resolve(), (id) => (heard.push(id), () => {}));
+    const slab = () => ({ slab: new THREE.Mesh(), mat: new THREE.MeshStandardMaterial() });
+    for (let x = 2; x < 8; x++) view.addPane(x, 0, slab());
+    let s = initialState(level);
+    const go = (state: typeof s, animate = true) => (heard.splice(0), view.sync(state, animate), (s = state), [...heard]);
+    view.sync(s);
+    view.ignite();
+    expect(heard).toEqual(['paneOn']);
+    // The light is still on its way: no pane holds yet, and one further along holds later.
+    const wait = (x: number) => view.panesAwaited().find((p) => p.cell === x)?.ms ?? 0;
+    expect(wait(2)).toBeGreaterThan(50);
+    expect(wait(7)).toBeGreaterThan(wait(2));
+    // Standing in the beam: it lands on the block, and the panes past it go out.
+    const up: typeof s = { ...s, block: { x: 3, y: 0, o: 'S' } };
+    expect(go(up)).toEqual(['beamBlocked', 'paneOff']);
+    expect(go(up)).toEqual([]);
+    expect(go({ ...s, block: { x: 3, y: 0, o: 'X' } })).toEqual(['paneOn']);
+    expect(go(up, false)).toEqual([]);
+    expect(view.panesAwaited()).toEqual([]);
   });
 
   // The user, 2026-12-24: "we seriously need to avoid readability issues". Levels built before the rule are left out.
@@ -194,5 +220,18 @@ describe('the crystal world: beams (World 11, settled 2026-12-21)', () => {
     const levels = HANDMADE.filter((l) => l.level.tiles.includes(Tile.Emitter) && !before.includes(l.id));
     expect(levels.length).toBeGreaterThan(2);
     for (const l of levels) expect([l.id, behindCrystal(l.level)]).toEqual([l.id, []]);
+  });
+});
+
+describe('landing marks and crystal walls', () => {
+  it('Backboard: the pad marks the stop at the wall, then the far side once the walls are gone', () => {
+    const level = findLevel('crystallab-15')!.level;
+    const start = initialState(level);
+    const at = (s: State) => flightLandings(holed(level, s), s).map(({ x, y }) => `${x},${y}`).sort();
+    expect(at(start)).toContain('7,6');
+    expect(at(start)).not.toContain('8,6');
+    const gone = { ...start, melted: 0b111111 };
+    expect(at(gone)).toEqual(expect.arrayContaining(['8,6', '9,6']));
+    expect(at(gone)).not.toContain('7,6');
   });
 });

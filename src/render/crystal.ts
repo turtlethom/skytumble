@@ -329,6 +329,8 @@ export function makeCrystalWall(jitter: number): { group: THREE.Group; body: THR
 
 /** A light pane's light coming on or going out. */
 const PANE_MS = 160;
+/** How much of a pane must have filled before it holds the block. */
+const PANE_HOLDS = 0.5;
 
 /**
  * A light pane (World 11, 2026-12-24): a slim frame of pale crystal round a gap. Out of the light only the frame shows,
@@ -440,7 +442,7 @@ export class CrystalView {
   private receivers = new Map<number, ReceiverView>();
   private emitters: EmitterView[] = [];
   private walls: { cell: number; body: THREE.Mesh; mat: THREE.MeshStandardMaterial; dust: { value: number }; gone: boolean; turn: number; clearAt: number }[] = [];
-  private panes: { cell: number; slab: THREE.Mesh; mat: THREE.MeshStandardMaterial; lit: boolean; shown: number; turn: number }[] = [];
+  private panes: { cell: number; slab: THREE.Mesh; mat: THREE.MeshStandardMaterial; lit: boolean; shown: number; turn: number; holdsAt: number }[] = [];
   /** The board as it stands, melted walls gone. */
   private board: Level;
   private turners: Turner[] = [];
@@ -486,7 +488,7 @@ export class CrystalView {
   }
 
   addPane(x: number, y: number, p: { slab: THREE.Mesh; mat: THREE.MeshStandardMaterial }): void {
-    this.panes.push({ cell: y * this.level.width + x, ...p, lit: false, shown: 0, turn: 0 });
+    this.panes.push({ cell: y * this.level.width + x, ...p, lit: false, shown: 0, turn: 0, holdsAt: 0 });
   }
 
   addTurner(tile: Tile.Mirror | Tile.Prism, group: number, turn: THREE.Group): void {
@@ -500,6 +502,12 @@ export class CrystalView {
   static wanted(level: Level): boolean {
     return level.tiles.some((t) => t >= Tile.Emitter && t <= Tile.CrystalWall);
   }
+
+  /** How fast the light is travelling now, in tiles a millisecond. */
+  private speed = FIRE_SPEED;
+
+  /** The cell where the block stands stopping a beam, or null. */
+  private blocked: string | null = null;
 
   /** The board is set: the emitters that shine from the start fire. */
   ignite(): void {
@@ -549,7 +557,7 @@ export class CrystalView {
       const old = arrived(this.runs, this.reach, this.live.front.value);
       this.runs = light.runs;
       const turn = ++this.turn;
-      const speed = fired ? FIRE_SPEED : RELIGHT_SPEED;
+      const speed = (this.speed = fired ? FIRE_SPEED : RELIGHT_SPEED);
       const coming = reachOf(light.runs, old, CHARGE_MS * speed);
       const going = reachOf(old, light.runs, 0);
       this.reach = coming;
@@ -581,16 +589,30 @@ export class CrystalView {
         if (animate && Number.isFinite(ms)) this.delays.set(color, ms);
       }
     }
+    this.soundBlocked(state, light.runs, animate);
     this.meltWalls(animate, light.runs);
     this.lightPanes(animate, light.panes, light.runs);
   }
 
+  /** A beam landing on the block as it stands up into one, or as one is fired at it (the user, 2026-12-24). */
+  private soundBlocked(state: State, runs: BeamRun[], animate: boolean): void {
+    const { x, y, o } = state.block;
+    const i = o !== 'S' ? -1 : runs.findIndex((r) => !r.edge && Math.abs(r.x1 - x) + Math.abs(r.y1 - y) === 0.5);
+    const was = this.blocked;
+    this.blocked = i < 0 ? null : `${x},${y}`;
+    if (animate && this.blocked && this.blocked !== was) this.pending.push(this.sound('beamBlocked', Math.max(0, this.reach[i]?.end ?? 0) / this.speed / 1000));
+  }
+
   /** Fill the light panes a beam is over as it gets to each, and empty the ones it has left at once: those are holes now. */
   private lightPanes(animate: boolean, lit: number[], runs: BeamRun[]): void {
+    // One sound for each lane filling, as the light gets to its first pane, and one for all that go out together.
+    const lanes = new Map<number, number>();
+    let out = false;
     for (const p of this.panes) {
       const on = lit.includes(p.cell);
       if (on === p.lit && animate) continue;
       p.lit = on;
+      p.holdsAt = 0;
       const turn = ++p.turn;
       const from = p.shown;
       const show = (k: number) => {
@@ -605,12 +627,17 @@ export class CrystalView {
       }
       const [x, y] = [p.cell % this.level.width, Math.floor(p.cell / this.level.width)];
       const i = runs.findIndex((r) => x >= Math.min(r.x0, r.x1) - 0.5 && x <= Math.max(r.x0, r.x1) + 0.5 && y >= Math.min(r.y0, r.y1) - 0.5 && y <= Math.max(r.y0, r.y1) + 0.5 && (r.x0 === r.x1 ? x === r.x0 : y === r.y0));
-      const at = on && i >= 0 ? Math.max(0, this.reach[i].start + Math.abs(x - runs[i].x0) + Math.abs(y - runs[i].y0)) / FIRE_SPEED : 0;
+      const at = on && i >= 0 ? Math.max(0, this.reach[i].start + Math.abs(x - runs[i].x0) + Math.abs(y - runs[i].y0)) / this.speed : 0;
+      if (on) p.holdsAt = performance.now() + at + PANE_MS * PANE_HOLDS;
+      if (on) lanes.set(i, Math.min(at, lanes.get(i) ?? Infinity));
+      else out = true;
       void this.tween(at + PANE_MS, (t) => {
         const k = (t * (at + PANE_MS) - at) / PANE_MS;
         if (p.turn === turn && k >= 0) show(from + ((on ? 1 : 0) - from) * Math.min(1, k));
       });
     }
+    for (const at of lanes.values()) this.pending.push(this.sound('paneOn', at / 1000));
+    if (out) this.pending.push(this.sound('paneOff', 0.03));
   }
 
   /** Evaporate the crystal walls gone from the board, each in its turn (`wallTimes`), and put back any an undo brought back. */
@@ -646,10 +673,26 @@ export class CrystalView {
     }
   }
 
-  /** How long until none of these cells has a crystal wall still going, in milliseconds: the block waits for the dust. */
+  /**
+   * How long until none of these cells has a crystal wall still going, in milliseconds: the block waits for the dust.
+   */
   clearIn(cells: [number, number][]): number {
     const on = new Set(cells.map(([x, y]) => y * this.level.width + x));
     return Math.max(0, ...this.walls.map((w) => (on.has(w.cell) ? w.clearAt - performance.now() : 0)));
+  }
+
+  /** How long until every crystal wall going now has gone, in milliseconds. */
+  allClearIn(): number {
+    return Math.max(0, ...this.walls.map((w) => w.clearAt - performance.now()));
+  }
+
+  /**
+   * The light panes the light is still on its way to, and how long until each holds: until then it's a gap, whatever
+   * the rules say (the user, 2026-12-24: "just make the block fall if they don't wait").
+   */
+  panesAwaited(): { cell: number; ms: number }[] {
+    const now = performance.now();
+    return this.panes.flatMap((p) => (p.holdsAt > now ? [{ cell: p.cell, ms: p.holdsAt - now }] : []));
   }
 
   /** When each wall going now starts to: as the strong beam gets to it, or just after a wall touching it. */
@@ -658,7 +701,7 @@ export class CrystalView {
     for (const cell of going) {
       const [x, y] = [cell % this.level.width, Math.floor(cell / this.level.width)];
       const i = runs.findIndex((r) => r.strong && x >= Math.min(r.x0, r.x1) && x <= Math.max(r.x0, r.x1) && y >= Math.min(r.y0, r.y1) && y <= Math.max(r.y0, r.y1));
-      if (i >= 0) when.set(cell, Math.max(0, this.reach[i].start + Math.abs(x - runs[i].x0) + Math.abs(y - runs[i].y0) - 0.5) / FIRE_SPEED);
+      if (i >= 0) when.set(cell, Math.max(0, this.reach[i].start + Math.abs(x - runs[i].x0) + Math.abs(y - runs[i].y0) - 0.5) / this.speed);
     }
     for (let changed = true; changed; ) {
       changed = false;

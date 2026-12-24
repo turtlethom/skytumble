@@ -62,7 +62,10 @@ export function behindCrystal(level: Level): string[] {
   const walked = (x: number, y: number) => tile(x, y) !== Tile.Empty && !isCrystal(tile(x, y));
   return level.tiles.flatMap((t, i) => {
     const [x, y] = [i % level.width, Math.floor(i / level.width) - 1];
-    if (!name[t] || isCrystal(tile(x, y))) return [];
+    if (!name[t]) return [];
+    const back = tile(x, y);
+    // A crystal wall is the one piece as tall as what's behind it: a prism or a mirror there can't be seen (Backboard's first build).
+    if (isCrystal(back)) return t === Tile.CrystalWall && back !== Tile.CrystalWall ? [`HIDDEN: the ${name[back]} at ${x},${y} is right behind the crystal wall at ${x},${y + 1}`] : [];
     const by = `right behind the ${name[t]} at ${x},${y + 1}`;
     // A lane that carries on past the piece reads as whole, so its frame there needs no warning.
     if (tile(x, y) === Tile.Pane && tile(x, y - 1) === Tile.Pane) return [];

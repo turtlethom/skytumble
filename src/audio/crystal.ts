@@ -1,5 +1,6 @@
 // The crystal world's sounds (*Sound* in DESIGN.md), so far only its mechanics, which every world starts from: a beam
-// firing and going out, a receiver crystal waking and going dark, and a crystal wall melting. Glass and pure tones, never hiss.
+// firing and going out, a receiver crystal waking and going dark, a crystal wall
+// evaporating, light panes filling and going out, and a beam stopped by the block. Glass and pure tones, never hiss.
 
 import { BELL, hum, room, tone, bar, vary, type Kit, type SoundDef } from './synth';
 
@@ -87,6 +88,52 @@ export const CRYSTAL_MECHANICS: SoundDef[] = [
       const f = vary(k.rand, 330, 0.012);
       for (const [m, g] of [[1, 0.15], [1.5, 0.09], [2, 0.06]] as const) tone(k, { type: 'triangle', freq: f * m, glideTo: f * m * 1.12, glideTime: 1.1, attack: 0.38, decay: 0.75, gain: g }, r);
       [4, 5, 6, 8, 9, 10, 12, 13.5, 16].forEach((m, i) => bar(k, { freq: f * m, t: 0.36 + 0.06 * i + 0.006 * i * i, gain: 0.07 * 0.85 ** i, decay: 0.4, ratios: BELL }, r));
+    },
+  },
+  {
+    id: 'paneOn',
+    name: 'Light panes filling as the beam gets to them',
+    group: MECH_GROUP,
+    seconds: 1.1,
+    variants: 3,
+    parts: ['Four small glass notes running up (587, 784, 988 and 1175 Hz), 28 ms apart, as the light runs along the lane, over a soft rounded swell at 294 Hz: something you can stand on. One for each lane, not each pane.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 587, 0.01);
+      [1, 1.335, 1.683, 2].forEach((m, i) => bar(k, { freq: f * m, t: i * 0.028, gain: 0.085 - i * 0.01, decay: 0.42, ratios: BELL }, r));
+      tone(k, { type: 'triangle', freq: f / 2, attack: 0.04, decay: 0.38, gain: 0.13 }, r);
+    },
+  },
+  {
+    id: 'paneOff',
+    name: 'Light panes going out',
+    group: MECH_GROUP,
+    seconds: 0.7,
+    variants: 3,
+    parts: ['Three muffled glass notes running down (988, 784, 587 Hz), 30 ms apart, over a low tone that drops from 294 to about 150 Hz: the floor going from under you. One for all the panes that go at once.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 587, 0.01);
+      [1.683, 1.335, 1].forEach((m, i) => bar(k, { freq: f * m, t: i * 0.03, gain: 0.075, decay: 0.13, ratios: [1, 2.76] }, r));
+      tone(k, { type: 'triangle', freq: f / 2, glideTo: f / 3.9, glideTime: 0.22, attack: 0.008, decay: 0.26, gain: 0.15 }, r);
+    },
+  },
+  {
+    id: 'beamBlocked',
+    name: 'A light beam stopped by the block standing in it',
+    group: MECH_GROUP,
+    seconds: 0.8,
+    variants: 4,
+    parts: [
+      'The hit: a round low knock (220 falling to 130 Hz) with one struck-glass ping on top, as the light lands on the block\'s crystal side.',
+      'The held beam: its own chord (330 Hz and the fifth), choked and trembling a little, dies away in a third of a second.',
+    ],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 330, 0.015);
+      tone(k, { freq: f * 0.67, glideTo: f * 0.4, glideTime: 0.09, attack: 0.003, decay: 0.14, gain: 0.26 }, r);
+      bar(k, { freq: f * 4, gain: 0.08, decay: 0.24, ratios: BELL }, r);
+      for (const [m, g] of [[1, 0.11], [1.03, 0.09], [1.5, 0.05]] as const) tone(k, { type: 'triangle', freq: f * m, t: 0.01, attack: 0.012, decay: 0.3, gain: g }, r);
     },
   },
 ];
