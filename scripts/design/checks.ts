@@ -1085,3 +1085,15 @@ export function block(name: string, d: Draft): string {
 /** Print rows back from a parsed level, so every row has the full width. */
 export const normalize = (d: Draft): Draft => ({ ...d, rows: formatLevel(toLevel(d)).split('\n') });
 
+/** Floor tiles and bridges the level doesn't need: with one taken away, it's still solved in par. */
+export function spareTiles(d: Draft): { x: number; y: number }[] {
+  const par = parOf(toLevel(d));
+  if (par === null) return [];
+  return d.rows.flatMap((row, y) =>
+    [...row].flatMap((c, x) => {
+      if (!'#0123'.includes(c)) return [];
+      const without = parOf(toLevel({ ...d, rows: d.rows.map((r, j) => (j === y ? `${r.slice(0, x)}.${r.slice(x + 1)}` : r)) }));
+      return without !== null && without <= par ? [{ x, y }] : [];
+    }),
+  );
+}

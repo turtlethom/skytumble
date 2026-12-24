@@ -17,6 +17,7 @@
     "strip": "vite-node scripts/design/strip.ts",
     "plankify": "vite-node scripts/design/plankify.ts",
     "walls": "vite-node scripts/design/walls.ts",
+    "needed": "vite-node scripts/design/needed.ts",
     "regrow": "vite-node scripts/design/regrow.ts",
     "lint": "vite-node scripts/design/lint.ts",
     "locks": "vite-node scripts/design/locks.ts",

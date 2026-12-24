@@ -114,6 +114,8 @@ npm run -s lint -- <file|id>...           # before solving: switches in reading 
                                           #   flipped, and HIDDEN where it parks behind a tall wall
 npm run -s walls -- <file|id>...          # each switch color's walls, bridges and sluices fixed one way, then the
                                           #   other: must both change par. PLAIN=1 turns unneeded walls to floor
+npm run -s needed -- <file|id>...         # takes each floor tile and bridge away in turn: NOT NEEDED if par holds without
+                                          #   it. Amethyst Spires allows none (a test holds crystal-03 on to it)
 npm run -s regrow -- stripped.txt full.txt # add back decoys that keep par and every moving wall
 FILL=K npm run -s ease -- <file|id>      # make a level easier, same idea: fill tiles the solution never
                                           #   uses (stone with FILL=K) while it lowers states, keeps par ±2

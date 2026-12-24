@@ -10,10 +10,10 @@ import { build } from '../scripts/design/block';
 import { THEMES, themeForLevel } from '../src/render/themes';
 import { HANDMADE } from '../src/levels';
 import { bombText, crateShots, kicks, mineLint, mineUses, mineWork, oneBombPar, pieceChar, shotsText } from '../scripts/design/mine';
-import { parseFlows } from '../src/game/ascii';
+import { formatLevel, formatLight, parseFlows } from '../src/game/ascii';
 import { initialState, play } from '../src/game/rules';
 import { check, layout, layoutCount, parseTemplate, wanted } from '../scripts/design/slots';
-import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, lavaUses, lavaWork, noBackstopPar, report, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, regrow, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
+import { backstops, block, Draft, dropUnreachable, floorOverlaps, heldFloor, idleSpecials, lavaUses, lavaWork, noBackstopPar, report, quickRepresses, flipNS, hidden, lint, plainWalls, plankify, parOf, regrow, spareTiles, strip, switchOrder, toLevel, wallColors } from '../scripts/design/checks';
 
 const draft = (rows: string[], switches: number[] = []): Draft => ({ rows, switches, on: [], shape: 2 });
 
@@ -322,6 +322,20 @@ describe('design tools', () => {
     const stacked = toLevel(draft(['S#+#O#G', '-------', '..#.O.#']));
     expect(floorOverlaps(stacked).join(' ')).toContain('1 cells have pieces on both floors (4,0)');
     expect(floorOverlaps(toLevel(draft(['S#+#O#G', '-------', '..#..O#'])))).toEqual([]);
+  });
+});
+
+describe('every tile needed', () => {
+  // The user, 2026-12-24: "we should be using this space for NECESSARY traversals and moves, not big misleading areas."
+  const levels = HANDMADE.filter((l) => /^crystal-\d+$/.test(l.id) && Number(l.id.slice(8)) >= 3);
+  it.each(levels.map((l) => l.id))('%s has no floor it could do without', (id) => {
+    const { level, par } = findLevel(id)!;
+    const d: Draft = { rows: formatLevel(level).split('\n'), switches: switchOrder(level), on: [], shape: 2, light: formatLight(level) };
+    expect(parOf(toLevel(d))).toBe(par);
+    expect(spareTiles(d)).toEqual([]);
+  });
+  it('finds a tile nothing needs', () => {
+    expect(spareTiles({ rows: ['S##G', '#...'], switches: [], on: [], shape: 2 })).toEqual([{ x: 0, y: 1 }]);
   });
 });
 
