@@ -10,11 +10,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { BeamRun, emitterOn, mirrorSlant, prismPoints, traceLight } from '../game/beams';
-import { tileAt } from '../game/rules';
+import { holed, tileAt } from '../game/rules';
 import { Level, State, Tile } from '../game/types';
 
-/** A beam's height over the floor: over a lying block (0.98) and a cube, into a standing block (1.96) and a raised wall (1.92). */
-export const BEAM_Y = 1.4;
+/** A beam's height over the floor: over a lying block (0.98) and a cube, into a standing block (1.96) and a raised wall (1.92). As low as that allows, so mirrors can be short (the user, 2026-12-24). */
+export const BEAM_Y = 1.2;
 /** How far from a receiver's center its crystal's face stands. */
 const GEM_FACE = 0.2;
 /** Half a mirror's thickness, and how far short of its middle a beam stops: a strong beam's corners stay inside it. */
@@ -34,6 +34,17 @@ const CHARGE_MS = 140;
 /** The flash where a beam meets a mirror, and the splinters of light off a receiver as it wakes. */
 const FLASH_MS = 260;
 const SPARK_MS = 480;
+/**
+ * A crystal wall evaporating (the user, 2026-12-24: "more of an evaporating effect then a melting effect"): it swells
+ * bright white, then comes apart from the top into drifting dust. Each wall touching one that goes starts `CHAIN_MS` later.
+ */
+const MELT_MS = 850;
+const WHITE_PART = 0.36;
+const CHAIN_MS = 130;
+/** How much of it must be over before the block may roll on: the last grains go while it tips over. */
+const CLEAR_PART = 0.85;
+const DUST = 110;
+const WALL_EMISSIVE = 0x6a48c8;
 const SPARKS = 14;
 /**
  * Beams: hot pink, as the crystal they come out of, with a pale line down the middle (the user, 2026-12-23: "a
@@ -44,6 +55,8 @@ const CORE = 0xffe3f4;
 const GLOW = 0xff1f9c;
 const STRONG_GLOW = 0xe0007f;
 const STONE = 0x77708a;
+const STUB: Gradient = [0x8f6fe0, 0xd9c4ff];
+const PANE_COLOR = 0xffb4e2;
 /** Crystals run from one color at the foot to another at the tip. */
 const PINK: Gradient = [0x9a4fc4, 0xff9fd6];
 /** The clear point a beam leaves an emitter by, pale at its tip. */
@@ -68,10 +81,12 @@ const shared = () =>
     stone: new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.9, flatShading: true }),
     // Colored by `shade`; the glow is even, so the feet don't go black in shadow.
     crystal: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xd060b8, emissiveIntensity: 0.16, roughness: 0.18, metalness: 0.05, flatShading: true, transparent: true, opacity: 0.92 }),
-    wall: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x6a48c8, emissiveIntensity: 0.18, roughness: 0.2, flatShading: true, transparent: true, opacity: 0.92 }),
+    wall: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: WALL_EMISSIVE, emissiveIntensity: 0.18, roughness: 0.2, flatShading: true, transparent: true, opacity: 0.92 }),
     slab: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x9048b0, emissiveIntensity: 0.15, roughness: 0.25, flatShading: true }),
     silver: new THREE.MeshStandardMaterial({ color: SILVER, emissive: 0xbfe6ff, emissiveIntensity: 0.55, roughness: 0.05, metalness: 0.6 }),
     lens: new THREE.MeshBasicMaterial({ color: CORE }),
+    stub: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x6a48c8, emissiveIntensity: 0.25, roughness: 0.2, flatShading: true }),
+    frame: new THREE.MeshStandardMaterial({ color: 0xd9b8ec, emissive: 0x9a6cc8, emissiveIntensity: 0.35, roughness: 0.3 }),
   });
 
 /**
@@ -231,9 +246,9 @@ export function makeMirror(color: number | null): { group: THREE.Group; turn: TH
     const shape = new THREE.Shape([[-half, foot], [half, foot], [half, shoulder], [half * 0.45, top], [-half * 0.45, top], [-half, shoulder]].map(([x, y]) => new THREE.Vector2(x, y)));
     return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
   };
-  const body = new THREE.Mesh(shade(slab(0.47, 0.12, 1.66, 1.92, MIRROR_HALF * 2 - 0.02), 1.92, SLAB), shared().slab);
+  const body = new THREE.Mesh(shade(slab(0.47, 0.12, 1.32, 1.5, MIRROR_HALF * 2 - 0.02), 1.5, SLAB), shared().slab);
   // Both faces turn a beam, so both are silver, a hair proud of the crystal round them.
-  const faces = new THREE.Mesh(slab(0.38, 0.5, 1.6, 1.82, MIRROR_HALF * 2), shared().silver);
+  const faces = new THREE.Mesh(slab(0.38, 0.42, 1.27, 1.42, MIRROR_HALF * 2), shared().silver);
   body.castShadow = true;
   turn.add(body, faces);
   g.add(turn);
@@ -253,7 +268,7 @@ export function makePrism(color: number | null): { group: THREE.Group; turn: THR
   const turn = new THREE.Group();
   // A triangle with one corner at +x (the point) and its back face toward -x: a three-sided cylinder turned so.
   const tri = (top: number, foot: number, h: number, y: number, x = 0) => new THREE.CylinderGeometry(top, foot, h, 3).rotateY(Math.PI / 2).translate(x, y + h / 2, 0);
-  const TOP = 1.74;
+  const TOP = 1.42;
   const parts = [tri(0.4, 0.46, TOP, 0), tri(0.3, 0.4, 0.1, TOP)].map((p) => p.toNonIndexed());
   const body = new THREE.Mesh(shade(mergeGeometries(parts), TOP, LILAC), shared().crystal);
   body.castShadow = true;
@@ -269,7 +284,7 @@ export function makePrism(color: number | null): { group: THREE.Group; turn: THR
  * A crystal wall: a full block of tall four-sided shards filling the tile, taller than the beam, squared to the grid
  * (the user, 2026-12-22: "a bit fuller and just a tad more square").
  */
-export function makeCrystalWall(jitter: number): THREE.Group {
+export function makeCrystalWall(jitter: number): { group: THREE.Group; body: THREE.Mesh; mat: THREE.MeshStandardMaterial; gone: { value: number } } {
   const g = new THREE.Group();
   // One big shaft, four at the corners, four between them.
   const shards: Shard[] = [
@@ -283,8 +298,56 @@ export function makeCrystalWall(jitter: number): THREE.Group {
     [0, 0.3, 0.16, 1.15, -0.2],
     [-0.3, 0, 0.15, 1.28, 0.2],
   ];
-  g.add(cluster(shards, (jitter - 0.5) * 0.3, shared().wall, VIOLET));
-  return g;
+  // Its own material: it whitens, then loses fine grains of itself, the top first.
+  const mat = (shared().wall as THREE.MeshStandardMaterial).clone();
+  const gone = { value: 0 };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGone = gone;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrain;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrain = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrain;\nuniform float uGone;')
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        if (uGone > 0.0) {
+          vec3 cell = floor(vGrain * 22.0);
+          float grain = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          if (0.45 * grain + 0.55 * (1.0 - clamp(vGrain.y / 2.1, 0.0, 1.0)) < uGone) discard;
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'crystalWall';
+  const body = cluster(shards, (jitter - 0.5) * 0.3, mat, VIOLET);
+  g.add(body);
+  // What's left in the floor: the shards' cut feet, flat enough to roll over. Under the wall until it goes.
+  const cuts = shards.map(([x, z, half], n) => new THREE.CylinderGeometry(half * 1.12, half * 1.3, 0.022, 4).rotateY(Math.PI / 4 + (jitter - 0.5) * 0.3 + (n % 3) * 0.12).translate(x, 0.004 + 0.0025 * n, z).toNonIndexed());
+  const stub = new THREE.Mesh(shade(mergeGeometries(cuts), 0.04, STUB), shared().stub);
+  stub.receiveShadow = true;
+  g.add(stub);
+  return { group: g, body, mat, gone };
+}
+
+/** A light pane's light coming on or going out. */
+const PANE_MS = 160;
+
+/**
+ * A light pane (World 11, 2026-12-24): a slim frame of pale crystal round a gap. Out of the light only the frame shows,
+ * so it reads as a hole; under a beam the frame fills with a thick slab of pink light, plainly something to stand on.
+ */
+export function makePane(): { group: THREE.Group; slab: THREE.Mesh; mat: THREE.MeshStandardMaterial } {
+  const g = new THREE.Group();
+  const bars: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    bars.push(new THREE.BoxGeometry(0.96, 0.09, 0.06).translate(0, -0.05, side * 0.45), new THREE.BoxGeometry(0.06, 0.09, 0.84).translate(side * 0.45, -0.05, 0));
+  }
+  g.add(new THREE.Mesh(mergeGeometries(bars), shared().frame));
+  const mat = new THREE.MeshStandardMaterial({ color: PANE_COLOR, emissive: GLOW, emissiveIntensity: 0.5, roughness: 0.25, transparent: true, opacity: 0.9 });
+  // It fills by growing: the world's fades set every material's opacity themselves.
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.84).translate(0, -0.08, 0), mat);
+  slab.receiveShadow = true;
+  slab.visible = false;
+  g.add(slab);
+  return { group: g, slab, mat };
 }
 
 interface Turner {
@@ -376,6 +439,10 @@ export class CrystalView {
   readonly group = new THREE.Group();
   private receivers = new Map<number, ReceiverView>();
   private emitters: EmitterView[] = [];
+  private walls: { cell: number; body: THREE.Mesh; mat: THREE.MeshStandardMaterial; dust: { value: number }; gone: boolean; turn: number; clearAt: number }[] = [];
+  private panes: { cell: number; slab: THREE.Mesh; mat: THREE.MeshStandardMaterial; lit: boolean; shown: number; turn: number }[] = [];
+  /** The board as it stands, melted walls gone. */
+  private board: Level;
   private turners: Turner[] = [];
   private live = beamSet(false);
   private dying = beamSet(true);
@@ -396,6 +463,7 @@ export class CrystalView {
     private tween: Tween,
     private sound: (id: SoundId, delay?: number) => StopSound,
   ) {
+    this.board = level;
     this.group.add(this.live.group, this.dying.group);
     // One empty beam of each kind, never seen, so the shaders compile with the level and not on the first shot.
     for (const set of [this.live, this.dying]) {
@@ -411,6 +479,14 @@ export class CrystalView {
 
   addReceiver(x: number, y: number, r: { gem: THREE.Mesh; halo: THREE.Mesh; mat: THREE.MeshStandardMaterial }): void {
     this.receivers.set(y * this.level.width + x, { cell: y * this.level.width + x, ...r, lit: false, shown: 0, turn: 0 });
+  }
+
+  addWall(x: number, y: number, w: { body: THREE.Mesh; mat: THREE.MeshStandardMaterial; gone: { value: number } }): void {
+    this.walls.push({ cell: y * this.level.width + x, body: w.body, mat: w.mat, dust: w.gone, gone: false, turn: 0, clearAt: 0 });
+  }
+
+  addPane(x: number, y: number, p: { slab: THREE.Mesh; mat: THREE.MeshStandardMaterial }): void {
+    this.panes.push({ cell: y * this.level.width + x, ...p, lit: false, shown: 0, turn: 0 });
   }
 
   addTurner(tile: Tile.Mirror | Tile.Prism, group: number, turn: THREE.Group): void {
@@ -452,7 +528,8 @@ export class CrystalView {
       for (const stop of this.pending) stop();
       this.pending = [];
     }
-    const light = traceLight(this.level, state.block, state.bridges, this.level.bridgesOn);
+    this.board = holed(this.level, state);
+    const light = traceLight(this.board, state.block, state.bridges, this.level.bridgesOn);
     let [fired, cut] = [false, false];
     for (const e of this.emitters) {
       const on = emitterOn(e.group, state.bridges, this.level.bridgesOn);
@@ -491,7 +568,7 @@ export class CrystalView {
         light.runs.forEach((r, i) => {
           if (coming[i].end <= 0 || r.edge) return;
           const next = light.runs.find((n) => n.by === i);
-          if (tileAt(this.level, r.x1, r.y1) === Tile.Mirror && Number.isInteger(r.x1) && Number.isInteger(r.y1) && next) this.flash(splash(r, next), coming[i].end / speed, turn);
+          if (tileAt(this.board, r.x1, r.y1) === Tile.Mirror && Number.isInteger(r.x1) && Number.isInteger(r.y1) && next) this.flash(splash(r, next), coming[i].end / speed, turn);
         });
       }
       for (const r of this.receivers.values()) {
@@ -504,6 +581,144 @@ export class CrystalView {
         if (animate && Number.isFinite(ms)) this.delays.set(color, ms);
       }
     }
+    this.meltWalls(animate, light.runs);
+    this.lightPanes(animate, light.panes, light.runs);
+  }
+
+  /** Fill the light panes a beam is over as it gets to each, and empty the ones it has left at once: those are holes now. */
+  private lightPanes(animate: boolean, lit: number[], runs: BeamRun[]): void {
+    for (const p of this.panes) {
+      const on = lit.includes(p.cell);
+      if (on === p.lit && animate) continue;
+      p.lit = on;
+      const turn = ++p.turn;
+      const from = p.shown;
+      const show = (k: number) => {
+        p.shown = k;
+        p.slab.visible = k > 0.01;
+        p.slab.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k));
+        p.mat.emissiveIntensity = 0.5 + 0.7 * Math.sin(Math.PI * k);
+      };
+      if (!animate) {
+        show(on ? 1 : 0);
+        continue;
+      }
+      const [x, y] = [p.cell % this.level.width, Math.floor(p.cell / this.level.width)];
+      const i = runs.findIndex((r) => x >= Math.min(r.x0, r.x1) - 0.5 && x <= Math.max(r.x0, r.x1) + 0.5 && y >= Math.min(r.y0, r.y1) - 0.5 && y <= Math.max(r.y0, r.y1) + 0.5 && (r.x0 === r.x1 ? x === r.x0 : y === r.y0));
+      const at = on && i >= 0 ? Math.max(0, this.reach[i].start + Math.abs(x - runs[i].x0) + Math.abs(y - runs[i].y0)) / FIRE_SPEED : 0;
+      void this.tween(at + PANE_MS, (t) => {
+        const k = (t * (at + PANE_MS) - at) / PANE_MS;
+        if (p.turn === turn && k >= 0) show(from + ((on ? 1 : 0) - from) * Math.min(1, k));
+      });
+    }
+  }
+
+  /** Evaporate the crystal walls gone from the board, each in its turn (`wallTimes`), and put back any an undo brought back. */
+  private meltWalls(animate: boolean, runs: BeamRun[]): void {
+    const when = this.wallTimes(runs, animate ? this.walls.filter((w) => !w.gone && this.board.tiles[w.cell] !== Tile.CrystalWall).map((w) => w.cell) : []);
+    for (const w of this.walls) {
+      const gone = this.board.tiles[w.cell] !== Tile.CrystalWall;
+      if (gone === w.gone && (animate || w.turn === 0)) continue;
+      w.gone = gone;
+      const turn = ++w.turn;
+      const show = (t: number) => {
+        const white = Math.min(1, t / WHITE_PART);
+        w.body.visible = t < 1;
+        w.body.castShadow = t < 0.7;
+        w.body.scale.setScalar(1 + 0.07 * easeOut(white));
+        w.mat.emissive.set(WALL_EMISSIVE).lerp(new THREE.Color(0xffffff), white);
+        w.mat.emissiveIntensity = 0.18 + 1.6 * white * white;
+        w.dust.value = Math.max(0, (t - WHITE_PART) / (1 - WHITE_PART));
+      };
+      w.clearAt = 0;
+      if (!animate || !gone) {
+        show(gone ? 1 : 0);
+        continue;
+      }
+      const at = when.get(w.cell) ?? 0;
+      w.clearAt = performance.now() + at + MELT_MS * CLEAR_PART;
+      this.pending.push(this.sound('crystalMelt', at / 1000));
+      void this.tween(at + MELT_MS, (t) => {
+        const k = (t * (at + MELT_MS) - at) / MELT_MS;
+        if (w.turn === turn && k > 0) show(Math.min(1, k));
+      });
+      this.dust(w, at + MELT_MS * WHITE_PART, turn);
+    }
+  }
+
+  /** How long until none of these cells has a crystal wall still going, in milliseconds: the block waits for the dust. */
+  clearIn(cells: [number, number][]): number {
+    const on = new Set(cells.map(([x, y]) => y * this.level.width + x));
+    return Math.max(0, ...this.walls.map((w) => (on.has(w.cell) ? w.clearAt - performance.now() : 0)));
+  }
+
+  /** When each wall going now starts to: as the strong beam gets to it, or just after a wall touching it. */
+  private wallTimes(runs: BeamRun[], going: number[]): Map<number, number> {
+    const when = new Map<number, number>();
+    for (const cell of going) {
+      const [x, y] = [cell % this.level.width, Math.floor(cell / this.level.width)];
+      const i = runs.findIndex((r) => r.strong && x >= Math.min(r.x0, r.x1) && x <= Math.max(r.x0, r.x1) && y >= Math.min(r.y0, r.y1) && y <= Math.max(r.y0, r.y1));
+      if (i >= 0) when.set(cell, Math.max(0, this.reach[i].start + Math.abs(x - runs[i].x0) + Math.abs(y - runs[i].y0) - 0.5) / FIRE_SPEED);
+    }
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const [a, ms] of [...when]) {
+        for (const b of going) {
+          const d = Math.abs((a % this.level.width) - (b % this.level.width)) + Math.abs(Math.floor(a / this.level.width) - Math.floor(b / this.level.width));
+          if (d !== 1 || (when.get(b) ?? Infinity) <= ms + CHAIN_MS) continue;
+          when.set(b, ms + CHAIN_MS);
+          changed = true;
+        }
+      }
+    }
+    return when;
+  }
+
+  /** The dust a wall leaves: grains lifting off it from the top down, drifting up and out as they fade. */
+  private dust(w: { cell: number; turn: number }, at: number, turn: number): void {
+    const long = MELT_MS * 1.8;
+    const [cx, cz] = [w.cell % this.level.width, Math.floor(w.cell / this.level.width)];
+    const from = new Float32Array(DUST * 3);
+    const pos = new Float32Array(DUST * 3).fill(-99);
+    const tint = new Float32Array(DUST * 4);
+    const drift: [number, number, number, number, number][] = [];
+    const [white, pink, c] = [new THREE.Color(0xffffff), new THREE.Color(0xd77bff), new THREE.Color()];
+    for (let i = 0; i < DUST; i++) {
+      const h = Math.random();
+      from.set([cx + (Math.random() - 0.5) * 0.8, h * 1.9, cz + (Math.random() - 0.5) * 0.8], i * 3);
+      const out = Math.random() * Math.PI * 2;
+      // Its birth follows the wall's own crumbling, the top first.
+      drift.push([Math.cos(out) * 0.35 * Math.random(), 0.35 + 0.75 * Math.random(), Math.sin(out) * 0.35 * Math.random(), 0.45 * (1 - h) + 0.1 * Math.random(), Math.random() * 6]);
+      c.lerpColors(white, pink, Math.random() * 0.75).toArray(tint, i * 4);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(tint, 4));
+    const mat = new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, depthWrite: false });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    points.renderOrder = 5;
+    this.group.add(points);
+    void this.tween(at + long, (t) => {
+      const k = (t * (at + long) - at) / long;
+      if (t >= 1 || w.turn !== turn) {
+        points.removeFromParent();
+        geo.dispose();
+        mat.dispose();
+        return;
+      }
+      if (k <= 0) return;
+      drift.forEach(([dx, dy, dz, born, sway], i) => {
+        const age = (k - born) / (1 - born);
+        const go = age <= 0 ? 0 : 1 - (1 - age) * (1 - age);
+        pos[i * 3] = from[i * 3] + dx * go + 0.05 * Math.sin(sway + age * 5) * go;
+        pos[i * 3 + 1] = from[i * 3 + 1] + dy * go;
+        pos[i * 3 + 2] = from[i * 3 + 2] + dz * go;
+        tint[i * 4 + 3] = age <= 0 ? 0 : Math.min(1, age * 8) * (1 - age);
+      });
+      geo.attributes.position.needsUpdate = true;
+      geo.attributes.color.needsUpdate = true;
+    });
   }
 
   /** A receiver answers the light, `ms` from now: it swells and blazes, throwing splinters of light, then settles to a glow; or it goes dull. */
@@ -616,9 +831,9 @@ export class CrystalView {
       const dz = Math.sign(r.y1 - r.y0);
       // Into a receiver, it ends at the gem's near face, or a strong beam washes out the gem's color.
       // Into or out of a mirror, it stops inside the slab, short of the far face.
-      const into = r.edge ? Tile.Empty : tileAt(this.level, r.x1, r.y1);
+      const into = r.edge ? Tile.Empty : tileAt(this.board, r.x1, r.y1);
       const short = into === Tile.Receiver ? GEM_FACE : into === Tile.Mirror ? MIRROR_TRIM : 0;
-      const from = tileAt(this.level, r.x0, r.y0) === Tile.Mirror ? MIRROR_TRIM : 0;
+      const from = tileAt(this.board, r.x0, r.y0) === Tile.Mirror ? MIRROR_TRIM : 0;
       const len = Math.abs(r.x1 - r.x0) + Math.abs(r.y1 - r.y0) - short;
       if (len <= 0) continue;
       const along = dx !== 0;
@@ -655,7 +870,7 @@ export class CrystalView {
       for (let s = 0; s < len; s += 0.5) {
         const cx = Math.round(r.x0 + dx * (s + 0.25));
         const cy = Math.round(r.y0 + dz * (s + 0.25));
-        if (tileAt(this.level, cx, cy) === Tile.Empty) continue;
+        if (tileAt(this.board, cx, cy) === Tile.Empty) continue;
         trace.push(bar(0.05 * w, 0.22, s + 0.14, 0.012, true));
       }
     }

@@ -51,6 +51,10 @@ const HOWTO_ROLL_GAP_MS = 240;
 /** A move onto the way of a stone this close to settling waits for it; any further off, the block stays put. */
 const STONE_WAIT_MS = 700;
 const HOWTO_REST_MS = 800;
+/** A How To Play scene's block stays put this long once the board has risen and it has landed (the user, 2026-12-24: "fully loaded and settled in"). */
+const HOWTO_SETTLE_MS = 650;
+/** The wait before a move a scene pauses at (`Mechanic.pauses`); the roll itself is always the game's own speed. */
+const HOWTO_PAUSE_MS = 900;
 /**
  * The scenes that play themselves have their sounds (the user, 2026-12-21, over their silence since
  * 2026-12-18), softer than play: the main menu's loops behind its buttons for as long as it's open, so it's
@@ -153,6 +157,7 @@ class Game {
     (root) => this.refreshHowTo(root),
     (button) => this.previewMechanic(button.dataset.mechanic),
     (button, delta) => this.sectionKey(button, delta),
+    (button, delta) => this.sectionStep(button, delta),
   );
   /** How To Play's open section ('basics', a world's id, 'labs'), or null with all of them closed. */
   private openSection: string | null = null;
@@ -483,7 +488,7 @@ class Game {
   }
 
   /** Play these moves on the real rules, over and over, until another scene takes over the world. */
-  private async playScene(level: Level, moves: Move[], theme: Theme, rollGap: number, rest: number, gain: number): Promise<void> {
+  private async playScene(level: Level, moves: Move[], theme: Theme, rollGap: number, rest: number, gain: number, settle = 0, pauses: number[] = []): Promise<void> {
     const scene = this.scene;
     await this.animating;
     await revealPage();
@@ -504,10 +509,12 @@ class Game {
     light([], start, false);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (;;) {
+      await pause(settle);
+      if (scene !== this.scene) return;
       let state = start;
       const played: Played[] = [];
-      for (const dir of moves) {
-        await pause(rollGap);
+      for (const [i, dir] of moves.entries()) {
+        await pause(pauses.includes(i) ? HOWTO_PAUSE_MS : rollGap);
         if (scene !== this.scene) return;
         // Tab between split cubes: the marker hops over, nothing rolls.
         if (dir === 'swap') {
@@ -744,7 +751,7 @@ class Game {
   /** Show one move: the roll, whatever carries the block after it, and the switches it presses. */
   private async animateStep(from: State, result: ReturnType<typeof step>, dir: Dir, scene: number, wait = true): Promise<void> {
     // A move that ends in a fall plays into it: the roll or slide that goes off keeps its speed.
-    this.world.prepareFall(result.outcome === 'fall' && !result.burned && !result.dropped ? this.level : null, result.state);
+    this.world.prepareFall(result.outcome === 'fall' && !result.burned && !result.dropped ? this.level : null, result.state, from);
     await this.showStep(from, result, dir, scene, wait);
     if (scene !== this.scene) return;
     this.shown = result.state;
@@ -762,6 +769,8 @@ class Game {
     // A stone still riding from an earlier nudge rides on at its own pace while play goes on. A move onto its way
     // waits for it to settle (`playMove` turns the move down if that's a while off).
     if (wait && this.world.stonesInWay(cellsMet(result))) await this.world.stoneArrival();
+    if (scene !== this.scene) return;
+    await this.world.crystalsClear(cellsMet(result));
     if (scene !== this.scene) return;
     // Ash crusts the block is rolling off crack and sink as it goes.
     this.world.leaveCrusts(result.state);
@@ -1600,6 +1609,36 @@ class Game {
     head.scrollIntoView({ block: 'nearest' });
   }
 
+  /**
+   * ↑ ↓ with a section open (the user, 2026-12-24): they walk its entries, and past either end open the next section
+   * that way on its first entry. Back lies between the last section and the first. With all of them closed, they walk
+   * the headings, and what was playing plays on until one is opened.
+   */
+  private sectionStep(button: HTMLButtonElement, delta: number): HTMLButtonElement | null {
+    if (!this.openSection) return null;
+    const entries = this.sectionEntries(this.openSection);
+    const heads = [...$('howto').querySelectorAll<HTMLButtonElement>('[data-section]:not(:disabled):not([hidden])')];
+    const back = $('howto').querySelector<HTMLButtonElement>('[data-action=back]')!;
+    const open = (head: HTMLButtonElement) => {
+      this.openSection = head.dataset.section!;
+      this.showSections();
+      head.scrollIntoView({ block: 'nearest' });
+      return this.sectionEntries(this.openSection)[0] ?? head;
+    };
+    if (button === back) {
+      const head = delta > 0 ? heads[0] : heads[heads.length - 1];
+      return head.dataset.section === this.openSection ? entries[delta > 0 ? 0 : entries.length - 1] ?? head : open(head);
+    }
+    // From an entry, or a heading the pointer left the selector on.
+    const key = button.dataset.in ?? button.dataset.section;
+    if (key === this.openSection) {
+      const next = entries[button.dataset.section ? (delta > 0 ? 0 : -1) : entries.indexOf(button) + delta];
+      if (next) return next;
+    }
+    const head = heads[heads.findIndex((h) => h.dataset.section === key) + delta];
+    return head ? (head.dataset.section === this.openSection ? entries[0] ?? head : open(head)) : back;
+  }
+
   /** → opens a heading's section; ← closes it, from its heading or any of its entries. */
   private sectionKey(button: HTMLButtonElement, delta: number): boolean {
     const key = button.dataset.section ?? button.dataset.in;
@@ -1624,7 +1663,7 @@ class Game {
     this.scene++;
     this.world.finishAnimations();
     const theme = m.bamboo ? { ...THEMES.studio, finish: { ...THEMES.studio.finish, bamboo: true } } : THEMES.studio;
-    void this.playScene(m.level, m.moves, theme, HOWTO_ROLL_GAP_MS, HOWTO_REST_MS, HOWTO_SCENE_GAIN);
+    void this.playScene(m.level, m.moves, theme, HOWTO_ROLL_GAP_MS, HOWTO_REST_MS, HOWTO_SCENE_GAIN, HOWTO_SETTLE_MS, m.pauses);
   }
 
   private openLessons(): void {

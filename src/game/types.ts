@@ -147,8 +147,13 @@ export enum Tile {
    * clockwise while switched. Solid.
    */
   Prism = 43,
-  /** A crystal wall: stands like a raised wall to the block and to beams (phase 2: a strong beam melts it). */
+  /** A crystal wall: stands like a raised wall to the block and to beams, until a strong beam melts it to floor for good (`State.melted`). */
   CrystalWall = 44,
+  /**
+   * A light pane (World 11, 2026-12-24): clear crystal over a gap, floor only while a beam passes over it. A standing
+   * block stops the beam, so it stands on its own pane while the ones beyond it go out (`paned`).
+   */
+  Pane = 45,
 }
 
 /**
@@ -162,6 +167,9 @@ export interface Buried {
   tile: Tile.SoftSwitch | Tile.HeavySwitch | Tile.HoldSwitch | Tile.Fuse;
   group: number;
 }
+
+/** The most crystal walls a level may have: validation tries the light with every set of them gone, touching ones together. */
+export const MAX_CRYSTAL_WALLS = 8;
 
 /** The most cracked walls a level may have: each is a bit in `State.opened`. */
 export const MAX_CRACKS = 12;
@@ -225,6 +233,8 @@ export interface Level {
   bombEmpty?: true;
   /** For the design tools only: dispense buttons raise nothing (`analyze`'s one-bomb par). */
   oneBomb?: true;
+  /** For the design tools only: light panes ignore the block's shadow, so they're bridges the light works (`lint`). */
+  steadyPanes?: true;
   /**
    * Optional second layer directly above the ground, same size and coordinates, walked upside
    * down. Bridge groups are shared between layers; the start is always on the ground.
@@ -272,6 +282,8 @@ export interface State {
   bomb?: { x: number; y: number };
   /** Cracked walls a blast has opened, a bit per index in `Level.cracks`. Absent until one opens. */
   opened?: number;
+  /** Crystal walls a strong beam has melted, a bit per wall in reading order: floor for good (`holed`). Absent until one melts. */
+  melted?: number;
   /**
    * Mines gone off, a bit per index in `Level.mines`: the plain floor in each one's cross is a hole for good
    * (`holed`). Absent until one goes off.

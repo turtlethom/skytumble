@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ashMoves, blockCells, crossOf, holed, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { ashMoves, blockCells, crossOf, holed, paned, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { hasPanes } from '../game/beams';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
@@ -26,7 +27,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
-import { CrystalView, makeCrystalWall, makeEmitter, makeMirror, makePrism, makeReceiver } from './crystal';
+import { CrystalView, makeCrystalWall, makeEmitter, makeMirror, makePane, makePrism, makeReceiver } from './crystal';
 import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeChargeLid, makeHatch, makeMineLid, makeSlinger } from './mine';
 
 const COLORS = {
@@ -1953,6 +1954,14 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Pane) {
+      // No ground under it: out of the light it's a gap in a frame.
+      const p = makePane();
+      g.add(p.group);
+      this.crystal?.addPane(x, y, p);
+      return g;
+    }
+
     if (tile === Tile.Emitter || tile === Tile.Receiver || tile === Tile.Mirror || tile === Tile.Prism || tile === Tile.CrystalWall) {
       // The crystal world (World 11): stand-in pieces for its tile sheet, the beams drawn by `CrystalView`.
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
@@ -1961,7 +1970,11 @@ export class World {
         g.add(e.group);
         this.crystal?.addEmitter(group, e.mat);
       }
-      else if (tile === Tile.CrystalWall) g.add(makeCrystalWall(jitter));
+      else if (tile === Tile.CrystalWall) {
+        const w = makeCrystalWall(jitter);
+        g.add(w.group);
+        this.crystal?.addWall(x, y, w);
+      }
       else if (tile === Tile.Receiver) {
         const r = makeReceiver(this.groupColor(group));
         g.add(r.group);
@@ -2841,6 +2854,12 @@ export class World {
     await Promise.all(this.stoneFlights.map((f) => f.done));
   }
 
+  /** Resolves once no crystal wall is still turning to dust on these cells: the block doesn't roll through one (the user, 2026-12-24). */
+  async crystalsClear(cells: [number, number][]): Promise<void> {
+    const ms = this.crystal?.clearIn(cells) ?? 0;
+    if (ms > 0) await this.tween(ms, () => {});
+  }
+
   /**
    * How long until these cells are clear of stones still riding: a stone's way is closed from where it is now to
    * where it ends, until it has settled there. 0 when none of them is in the way.
@@ -3529,11 +3548,13 @@ export class World {
   }
 
   /** Before a move that ends in a fall plays: what it falls from, so its animations can carry on into the fall. */
-  prepareFall(level: Level | null, state: State): void {
+  prepareFall(level: Level | null, state: State, from: State): void {
     this.momentum = null;
     if (!level) return void (this.falling = null);
     const view = layerView(holed(level, state), state.layer ?? 0);
-    const solid = (x: number, y: number) => isSolid(view, x, y, state.bridges, state.hedges ?? 0);
+    // Light panes hold only if they were lit as the move began and still are at its end (World 11).
+    const panes = hasPanes(level) ? [paned(level, from), paned(level, state)] : [];
+    const solid = (x: number, y: number) => isSolid(view, x, y, state.bridges, state.hedges ?? 0) && panes.every((b) => levelTileAt(view, x, y) !== Tile.Pane || levelTileAt(b, x, y) === Tile.Floor);
     this.falling = { block: state.block, solid, off: blockCells(state.block).every(([x, y]) => !solid(x, y)) };
   }
 

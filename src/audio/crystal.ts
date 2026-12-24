@@ -1,5 +1,5 @@
 // The crystal world's sounds (*Sound* in DESIGN.md), so far only its mechanics, which every world starts from: a beam
-// firing and going out, and a receiver crystal waking and going dark. Glass and pure tones, never hiss.
+// firing and going out, a receiver crystal waking and going dark, and a crystal wall melting. Glass and pure tones, never hiss.
 
 import { BELL, hum, room, tone, bar, vary, type Kit, type SoundDef } from './synth';
 
@@ -69,6 +69,24 @@ export const CRYSTAL_MECHANICS: SoundDef[] = [
       const f = vary(k.rand, 880, 0.01);
       [1.5, 1].forEach((m, i) => bar(k, { freq: f * m, t: i * 0.06, gain: 0.08, decay: 0.16, ratios: [1, 2.76] }, r));
       tone(k, { freq: f / 2, glideTo: f / 3, attack: 0.01, decay: 0.25, gain: 0.1 }, r);
+    },
+  },
+  {
+    id: 'crystalMelt',
+    name: 'A crystal wall evaporating in a strong beam',
+    group: MECH_GROUP,
+    seconds: 2,
+    variants: 3,
+    parts: [
+      'The whitening: a glass chord (330 Hz, its fifth and octave) swells for 0.4 s as the wall turns white.',
+      'Coming apart: nine tiny glass bars climbing from about 1300 to 5200 Hz, each quieter and further apart than the last, as the dust lifts.',
+      'The chord slides up a little and thins to nothing. No crackle or hiss.',
+    ],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 330, 0.012);
+      for (const [m, g] of [[1, 0.15], [1.5, 0.09], [2, 0.06]] as const) tone(k, { type: 'triangle', freq: f * m, glideTo: f * m * 1.12, glideTime: 1.1, attack: 0.38, decay: 0.75, gain: g }, r);
+      [4, 5, 6, 8, 9, 10, 12, 13.5, 16].forEach((m, i) => bar(k, { freq: f * m, t: 0.36 + 0.06 * i + 0.006 * i * i, gain: 0.07 * 0.85 ** i, decay: 0.4, ratios: BELL }, r));
     },
   },
 ];

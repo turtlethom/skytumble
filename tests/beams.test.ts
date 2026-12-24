@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { formatLight, lightLevel, parseLevel } from '../src/game/ascii';
 import { traceLight } from '../src/game/beams';
-import { initialState, step } from '../src/game/rules';
+import { holed, initialState, paned, step } from '../src/game/rules';
+import { stateKey } from '../src/game/solver';
 import { Tile } from '../src/game/types';
 import { crystalSheet } from '../src/levels/sheet';
-import { findLevel } from '../src/levels';
+import { findLevel, HANDMADE } from '../src/levels';
 import { beamErrors } from '../src/levels/validate';
 import { arrived, reachOf } from '../src/render/crystal';
-import { crystalLint, flipLight, lightUses } from '../scripts/design/light';
+import { behindCrystal, crystalLint, flipLight, lightUses } from '../scripts/design/light';
 
 const lit = (rows: string[], light: string) => {
   const level = lightLevel(parseLevel(rows), light);
@@ -107,18 +108,91 @@ describe('the crystal world: beams (World 11, settled 2026-12-21)', () => {
     // Lit, the orange wall in its own beam sinks: lit stays lit and dark stays dark.
     expect(errors(['`#H#`', '#S##G'], 'e> r0')).toContain('what came before');
     expect(errors(['`##`', 'S##G'], 'r0 r1')).toContain('no emitter');
-    for (const id of ['crystallab-01', 'crystallab-02', 'crystallab-03', 'crystallab-04', 'crystallab-05', 'crystallab-06', 'crystallab-07', 'crystallab-08']) expect(beamErrors(findLevel(id)!.level)).toEqual([]);
+    for (const id of ['crystallab-01', 'crystallab-02', 'crystallab-03', 'crystallab-04', 'crystallab-05', 'crystallab-06', 'crystallab-07', 'crystallab-08', 'crystallab-09', 'crystallab-10']) expect(beamErrors(findLevel(id)!.level)).toEqual([]);
+  });
+
+  it('a strong beam melts every crystal wall in its line in one move, for good; a shadow in half the merge protects them', () => {
+    // Pressing fires both emitters; the merge shines down the middle, through two walls, to the receiver.
+    const level = lightLevel(parseLevel(['`..`..`', '.......', '#o#`##G', 'S..`...', '...`...'], [1]), 'e>1 pv e<1 w w r0');
+    const s = initialState(level);
+    const up = step(level, s, 'up');
+    expect(up.state.block.o).toBe('Y');
+    const r = step(level, { ...s, block: { x: 0, y: 2, o: 'S' } }, 'right');
+    expect(r.melted).toEqual([{ x: 3, y: 2 }, { x: 3, y: 3 }]);
+    expect(r.state.melted).toBe(3);
+    expect(r.state.bridges & 1).toBe(1);
+    expect(holed(level, r.state).tiles[2 * 7 + 3]).toBe(Tile.Floor);
+    // The wall stood in the way before, and doesn't now.
+    const over = step(level, r.state, 'right');
+    expect(over).toMatchObject({ outcome: 'ok', state: { block: { x: 3, y: 2, o: 'S' }, melted: 3 } });
+    // The merge off again, the walls stay gone.
+    const back = step(level, step(level, r.state, 'left').state, 'right');
+    expect(back.state.bridges & 1).toBe(0);
+    expect(back.state.melted).toBe(3);
+    expect(stateKey(level, r.state)).not.toBe(stateKey(level, { ...r.state, melted: 0 }));
+    // An ordinary beam melts nothing, nor does a merge the block stands in half of.
+    const half = lightLevel(parseLevel(['`S#`##`', '##.`##G', '##.....']), 'e> pv e< w');
+    const shade = initialState(half);
+    expect(beamErrors(half)).toEqual([]);
+    expect(step(half, shade, 'left').melted).toBeUndefined();
+    expect(step(half, shade, 'down').melted).toEqual([{ x: 3, y: 1 }]);
+    // With nothing in the light at the start, the wall would be gone before the first move.
+    expect(beamErrors(lightLevel(parseLevel(['`##`##`', '##.`##G', 'S#.....']), 'e> pv e< w')).join()).toContain('before the first move');
+  });
+
+  it('a struck wall takes every wall touching it along, corners not counted', () => {
+    const level = lightLevel(parseLevel(['`..`..`...', '..........', 'So#```#..G', '...#.`....', '....`.....'], [1]), 'e>1 pv e<1 w*5');
+    expect(beamErrors(level)).toEqual([]);
+    const r = step(level, initialState(level), 'right');
+    expect(r.melted).toEqual([{ x: 3, y: 2 }, { x: 4, y: 2 }, { x: 5, y: 2 }, { x: 5, y: 3 }]);
+    expect(holed(level, r.state).tiles[4 * 10 + 4]).toBe(Tile.CrystalWall);
+  });
+
+  it('light panes hold under a beam: toward the crystal you can stand and walk on, away from it you fall', () => {
+    const walk = lightLevel(parseLevel(['`#`````##', '.S.....#G'], []), 'e> g*5');
+    expect(formatLight(walk)).toBe('e> g*5');
+    expect(beamErrors(walk)).toEqual([]);
+    const at = (block: { x: number; y: number; o: 'S' | 'X' | 'Y' }) => ({ ...initialState(walk), block });
+    // Lying along the light, rolling away from the crystal, it stands up on a lit pane...
+    const up = step(walk, at({ x: 2, y: 0, o: 'X' }), 'right');
+    expect(up).toMatchObject({ outcome: 'ok', state: { block: { x: 4, y: 0, o: 'S' } } });
+    // ...and there its shadow has put out the panes beyond, so on is a fall and back is not.
+    expect(paned(walk, up.state).tiles.slice(2, 7)).toEqual([Tile.Floor, Tile.Floor, Tile.Floor, Tile.Empty, Tile.Empty]);
+    expect(step(walk, up.state, 'right').outcome).toBe('fall');
+    expect(step(walk, up.state, 'left').outcome).toBe('ok');
+    // A pane no beam is over is a gap.
+    expect(step(lightLevel(parseLevel(['`..', 'S``', '..G']), 'e> g*2'), { ...initialState(walk), block: { x: 0, y: 1, o: 'S' } }, 'right').outcome).toBe('fall');
+    // A press that puts the light out drops a block still resting on a pane.
+    const off = lightLevel(parseLevel(['..o..', '`.`#G', '..S..'], [1]), 'e>1 g');
+    const on = { ...initialState(off), bridges: initialState(off).bridges ^ 2, block: { x: 3, y: 1, o: 'X' as const } };
+    expect(step(off, on, 'left').state.block).toMatchObject({ o: 'S', x: 2, y: 1 });
+    expect(step(off, { ...on, block: { x: 2, y: 1, o: 'S' } }, 'up').outcome).toBe('fall');
   });
 
   it('the design tools: a shadow is a use, an idle light is flagged, and a light line turns over with its board', () => {
     const { level, s } = lit(['`###`', '#S###'], 'e> r0');
     expect(lightUses(level, s, step(level, s, 'up'))).toEqual([]);
-    const gate = lightLevel(parseLevel(['...`...', 'S###h#G', '...`...']), 'ev r0');
+    const gate = lightLevel(parseLevel(['...`...', 'S###h#G', '.......', '.......', '...`...']), 'ev r0');
     const start = step(gate, initialState(gate), 'right').state;
     expect(lightUses(gate, start, step(gate, start, 'right'))).toEqual(['shadow']);
     expect(crystalLint(gate, ['orange'])).toEqual([]);
     expect(crystalLint(lightLevel(parseLevel(['`##`h', '.....', 'S##G.']), 'e> r0'), ['orange']).join()).toContain('always lit');
+    // Right behind a tall crystal nothing can be seen: not a tile, nor a gap with floor beside it. A lane running on past reads as whole.
+    const behind = (rows: string[]) => crystalLint(lightLevel(parseLevel(rows), 'e> r0'), ['orange']).filter((w) => w.startsWith('HIDDEN'));
+    expect(behind(['S#####G', '...`..`'])).toEqual(['HIDDEN: the tile at 3,0 is right behind the emitter at 3,1', 'HIDDEN: the tile at 6,0 is right behind the receiver at 6,1']);
+    expect(behind(['S##.##G', '.......', '.......', '...`..`'])).toEqual([]);
+    expect(behind(['S##.##G', '...`...', '.......', '......`'])).toEqual(['HIDDEN: the gap at 3,0 is right behind the emitter at 3,1, with floor next to it']);
+    expect(behindCrystal(lightLevel(parseLevel(['S.`.G', '..`..', '..`..']), 'g g e^'))).toEqual([]);
+    expect(behind(['...`..`', 'S#####G'])).toEqual([]);
     expect(flipLight(['`.`', '`..'], 'e^ / r0')).toBe('r0 ev \\');
     expect(flipLight(['`'], 'p^0')).toBeNull();
+  });
+
+  // The user, 2026-12-24: "we seriously need to avoid readability issues". Levels built before the rule are left out.
+  it('no light level hides a tile or a gap behind a tall crystal', () => {
+    const before = Array.from({ length: 10 }, (_, i) => `crystallab-${String(i + 1).padStart(2, '0')}`);
+    const levels = HANDMADE.filter((l) => l.level.tiles.includes(Tile.Emitter) && !before.includes(l.id));
+    expect(levels.length).toBeGreaterThan(2);
+    for (const l of levels) expect([l.id, behindCrystal(l.level)]).toEqual([l.id, []]);
   });
 });

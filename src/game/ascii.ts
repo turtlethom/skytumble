@@ -467,19 +467,28 @@ const CHARS: Record<Tile, string> = {
   [Tile.Mirror]: '`',
   [Tile.Prism]: '`',
   [Tile.CrystalWall]: '`',
+  [Tile.Pane]: '`',
 };
 
 
 const ARROWS = '^v<>';
 
+/** A `light:` line's entries, `g*7` written out as seven. */
+export function lightWords(text: string): string[] {
+  return text.split(/\s+/).filter(Boolean).flatMap((w) => {
+    const m = /^(.+)\*(\d+)$/.exec(w);
+    return m ? Array.from({ length: Number(m[2]) }, () => m[1]) : [w];
+  });
+}
+
 /**
  * Say what each crystal piece (`` ` `` in the grid, World 11) is, from a `light:` line: one entry per piece in reading
  * order. `e>` an emitter shining that way (`^ v < >`), `e>1` one that starts dark and color 1 turns on and off; `r1` a receiver of switch color 1; `/` or `\` a fixed mirror,
  * `/0` one that color 0 turns to the other slant; `p^` a prism pointing that way, `p^2` one color 2 turns a quarter
- * turn clockwise; `w` a crystal wall. Pieces past the last entry are crystal walls.
+ * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them). Pieces past the last entry are crystal walls.
  */
 export function lightLevel(level: Level, text: string): Level {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = lightWords(text);
   const cells = level.tiles.flatMap((t, i) => (t === Tile.CrystalWall && level.groups[i] === -1 ? [i] : []));
   if (words.length > cells.length) throw new Error(`light: ${words.length} entries for ${cells.length} crystal pieces`);
   words.forEach((w, k) => {
@@ -490,8 +499,12 @@ export function lightLevel(level: Level, text: string): Level {
       if (!/^[0-3]$/.test(rest)) throw new Error(`light: '${w}' has a color that isn't 0-3`);
       return c;
     };
-    const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 or w`);
+    const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 g or w`);
     if (w === 'w') return;
+    if (w === 'g') {
+      level.tiles[i] = Tile.Pane;
+      return;
+    }
     if (w[0] === 'e') {
       const d = ARROWS.indexOf(w[1] ?? '');
       if (d < 0) throw bad();
@@ -521,9 +534,16 @@ export function formatLight(level: Level): string {
     else if (t === Tile.Mirror) words.push((g & 1 ? '\\' : '/') + color((g >> 1) - 1));
     else if (t === Tile.Prism) words.push('p' + ARROWS[g & 3] + color((g >> 2) - 1));
     else if (t === Tile.CrystalWall) words.push('w');
+    else if (t === Tile.Pane) words.push('g');
   });
   while (words[words.length - 1] === 'w') words.pop();
-  return words.join(' ');
+  const out: string[] = [];
+  for (let i = 0, j = 0; i < words.length; i = j) {
+    while (words[j] === words[i]) j++;
+    if (words[i] === 'g' && j - i > 1) out.push(`g*${j - i}`);
+    else out.push(...words.slice(i, j));
+  }
+  return out.join(' ');
 }
 
 const BURIED: Record<string, Buried['tile']> = { o: Tile.SoftSwitch, x: Tile.HeavySwitch, O: Tile.HoldSwitch, F: Tile.Fuse };

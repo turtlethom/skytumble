@@ -120,3 +120,73 @@ par: 24
 .###.#####.^#.
 ...`.....`.0..
 ...........G..
+
+=== crystallab-09
+par: 32
+name: Split Decision
+idea: One beam, two crystals: the prism halves it. Stand in the blue arm and only the blue gate drops; the orange and blue pair, side by side, needs you in front of the prism, where one shadow darkens both.
+switches: 1
+light: r0 p^ r2 e^1
+.........x##.
+....`..`.###`
+.......#hj...
+.......f##...
+.#####h###...
+.#.....f##S..
+.0...........
+.G.....`.....
+
+=== crystallab-10
+par: 34
+name: Half Light
+idea: The laser parts at the first prism, runs round the room in two halves, and the second prism joins them into a beam strong enough to melt crystal. The crystal it wakes behind the melted wall shuts you in, so break the ring: a shadow in either half and the strong beam dies. Past the wall, your shadow in the strong beam itself opens the last gate.
+switches: 1 3
+light: r0 \3 \ e>1 p> p> w r2 \ /
+`..`.####`......
+.###.S##x..###.
+.###.####..###.
+`##`.H...`#`###`
+.#o#j######.j...
+.###.######.###.
+...`.####`..##2G
+
+=== crystallab-11
+par: 25
+name: Into the Light
+idea: One lane of light, and the goal looks like a short walk along it. But stand up in the beam and every frame past you goes out, so you can only step off the lane where you already are. Walk its length lying down, turn round on the floor below, and come back until you can stand on its far end.
+switches: 1
+light: e>1 g*5
+`.`````..
+..#####..
+..###.#..
+..Sx..G..
+
+=== crystallab-12
+par: 36
+name: Cold Shoulder
+idea: Two lasers, a button for each, and the prism needs both to burn the crystal wall away. Don't hurry: the wall is the one thing that stops you on the ice. Use it to get out to the buttons, then come back over the place where it stood.
+switches: 1 2
+light: ev1 w p< e^2
+....#~x`..
+....S#....
+....##....
+....##....
+.#`.##.`..
+~#~~#~x...
+~G~~#.....
+###~~..`..
+
+=== crystallab-13
+par: 39
+name: Against the Light
+idea: One beam runs right round a loop of mirrors and lights every lane on the way: stand up in it and everything further along goes out. With plain bridges the goal would be 9 moves away. Here each crossing has to be made lying down or on its last frame, so you go the long way round to come in on the right footing.
+switches: 1
+light: / \ g*2 e>1 g*2 / g*3 / g
+.....`....`
+...........
+.....`###..
+..###`G##..
+`.``.`.````
+..##....##.
+..##....##.
+..###`x##S.

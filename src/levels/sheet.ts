@@ -234,7 +234,7 @@ export function mineSheet(bridgesOn: number): Level {
  * shows the light working. The block starts standing in the top beam, its shadow keeping the orange receiver dark; lie
  * it down and the beam passes over it, the orange wall sinks, the next beam reaches the green receiver, and green turns
  * the mirror below, which sends that beam north and leaves the prism's split (and the blue receiver) dark. Along the way:
- * a beam over a gap, a fixed mirror, a crystal wall stopping a beam, two beams merging in a prism into a strong one
+ * a light pane over a gap, a fixed mirror, a crystal wall stopping a beam, two beams merging in a prism into a strong one
  * that lights the red receiver, and red turning a second prism. The chain runs on: with blue dark, the blue wall rises
  * into one of the merging beams, red goes dark, and that prism turns back and splits its beam again. Planks and a
  * green bridge lie along the front. Not a puzzle.
@@ -244,7 +244,7 @@ export function crystalSheet(): Level {
     [
       '`#S###``###',
       '###########',
-      '`##H#.#`###',
+      '`##H#`#`###',
       '#########``',
       '`##`#####I#',
       '#####`#####',
@@ -256,5 +256,5 @@ export function crystalSheet(): Level {
     [],
     0,
   );
-  return lightLevel(level, 'e> r0 r1 e> / p<3 e< e> \\1 r3 w pv r2 e> p^ e<');
+  return lightLevel(level, 'e> r0 r1 e> g / p<3 e< e> \\1 r3 w pv r2 e> p^ e<');
 }

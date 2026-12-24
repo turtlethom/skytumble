@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StepResult, initialState, lavaAt, step, swap, tileAt, wallUp } from '../src/game/rules';
+import { StepResult, initialState, lavaAt, paned, step, swap, tileAt, wallUp } from '../src/game/rules';
 import { Tile } from '../src/game/types';
 import { CAMPAIGN, findLevel } from '../src/levels';
 import { MECHANICS, Mechanic, MechanicId, mechanicsIn } from '../src/levels/mechanics';
@@ -221,7 +221,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried', 'beams', 'mirrors'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried', 'beams', 'mirrors', 'prisms', 'panes'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -356,6 +356,20 @@ describe('How To Play unlocks', () => {
     expect(initialState(entry('mirrors').level).bridges & 1).toBe(0);
     expect(b[0].state.bridges & 1).toBe(1);
     expect(b[3].outcome).toBe('win');
+  });
+
+  it('show two beams merging in a prism, and the strong one melting the wall in the lane', () => {
+    const b = run(entry('prisms'));
+    expect(b[0].melted).toEqual([{ x: 3, y: 3 }, { x: 4, y: 3 }]);
+    expect(b.map((r) => r.outcome)).toEqual(['ok', 'ok', 'ok', 'win']);
+  });
+
+  it('show a block walking toward a crystal on its light', () => {
+    const e = entry('panes');
+    const b = run(e);
+    expect(b.map((r) => r.outcome)).toEqual(['ok', 'ok', 'ok', 'win']);
+    // Standing on the middle pane, the two beyond it are gaps.
+    expect(paned(e.level, b[1].state).tiles.slice(3, 8)).toEqual([Tile.Floor, Tile.Floor, Tile.Floor, Tile.Empty, Tile.Empty]);
   });
 
   it('show the ash switch coating a standing block, then three moves on lava counting it down', () => {

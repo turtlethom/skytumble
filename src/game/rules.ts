@@ -1,4 +1,4 @@
-import { hasLight, isCrystal, receiverMask, traceLight } from './beams';
+import { crystalWalls, hasLight, hasPanes, isCrystal, receiverMask, struckWalls, traceLight, wallChain } from './beams';
 import { ASH_MOVES, Block, DIR_DELTA, DIRS, Dir, Level, Move, Paint, State, Tile } from './types';
 
 /** `bump`: something in the way stopped the roll, and nothing changed: it isn't a move. */
@@ -103,6 +103,8 @@ export interface StepResult {
   fused?: { x: number; y: number }[];
   /** A fuse pressed set the bomb off at this cell: what its blast opened and shattered, and which way it threw the block. */
   blast?: Blast;
+  /** Crystal walls a strong beam melted this move, in the order it got through them. */
+  melted?: { x: number; y: number }[];
   /** A fresh crate rose out of the hatch at the bomb's start: a dispense button pressed with none on the board. */
   bombDrop?: { x: number; y: number };
   /** Dispense buttons pressed this move (whether or not a crate could rise). */
@@ -1036,10 +1038,64 @@ export function heldSwitches(level: Level, state: State): { x: number; y: number
 export function step(level: Level, state: State, dir: Dir): StepResult {
   // The minefield: the move happens on the board with the floor the mines blew out, and the islands the
   // charges dropped, gone.
-  const board = holed(level, state);
+  const board = paned(level, state);
   const r = level.bomb || level.charges ? fuse(board, state, move(board, state, dir)) : move(board, state, dir);
   const blown = level.mines || level.charges ? detonate(level, r) : r;
+  if (crystalWalls(level).length || hasPanes(level)) return onLight(level, melt(level, state, blown));
   return level.bomb ? dispense(holed(level, blown.state), state, blown) : blown;
+}
+
+const PANED = new WeakMap<Level, Map<string, Level>>();
+
+/**
+ * The board with its light panes as they are now (World 11, 2026-12-24): floor under a beam, a gap out of it. A move
+ * happens on the panes as they were when it began, so a standing block can't tip onto the ones its shadow put out.
+ */
+export function paned(level: Level, state: State): Level {
+  const board = holed(level, state);
+  if (!hasPanes(level)) return board;
+  const lit = traceLight(board, level.steadyPanes ? { x: -9, y: -9, o: 'X' } : state.block, state.bridges, level.bridgesOn).panes.sort((a, b) => a - b);
+  let known = PANED.get(board);
+  if (!known) PANED.set(board, (known = new Map()));
+  const key = lit.join('.');
+  let out = known.get(key);
+  if (!out) known.set(key, (out = { ...board, tiles: board.tiles.map((t, i) => (t !== Tile.Pane ? t : lit.includes(i) ? Tile.Floor : Tile.Empty)) }));
+  return out;
+}
+
+/** A block resting on a pane whose light went out in this move falls. */
+function onLight(level: Level, r: StepResult): StepResult {
+  if (r.outcome !== 'ok' || !hasPanes(level) || supported(paned(level, r.state), r.state.block, r.state.bridges)) return r;
+  return { ...r, outcome: 'fall' };
+}
+
+/**
+ * Strong beams melt the crystal walls they strike to floor, for good (World 11, 2026-12-24). Read once the move is over
+ * and the light has settled, so a shadow in either half of a merge protects a wall. With a wall gone the beam runs on,
+ * and melts the next one in its line in the same move (the user: "melt everything in line"), and walls touching a
+ * struck one go with it, one after the next (`wallChain`); the light behind it can
+ * work colors too, which can take a bridge from under the block.
+ */
+function melt(level: Level, before: State, r: StepResult): StepResult {
+  let melted = before.melted ?? 0;
+  let state: State = melted ? { ...r.state, melted } : r.state;
+  if (r.outcome === 'fall') return melted ? { ...r, state } : r;
+  const cells: { x: number; y: number }[] = [];
+  const walls = crystalWalls(level);
+  for (;;) {
+    const board = holed(level, state);
+    const struck = wallChain(board, struckWalls(board, traceLight(board, state.block, state.bridges, level.bridgesOn)));
+    if (!struck.length) break;
+    for (const c of struck) {
+      melted |= 1 << walls.indexOf(c);
+      cells.push({ x: c % level.width, y: Math.floor(c / level.width) });
+    }
+    state = { ...state, melted };
+    state = { ...state, bridges: applyHolds(holed(level, state), 0, state.block, undefined, state.bridges) };
+  }
+  if (!cells.length) return melted ? { ...r, state } : r;
+  const out: StepResult = { ...r, state, melted: cells, toggled: before.bridges ^ state.bridges };
+  return r.outcome !== 'win' && !supported(holed(level, state), state.block, state.bridges, 0) ? { ...out, outcome: 'fall' } : out;
 }
 
 const HOLED = new WeakMap<Level, Map<string, Level>>();
@@ -1062,14 +1118,15 @@ export function unburied(level: Level): Level {
  * switches, fuses, slingers, walls, opened cracked walls, and the crate's dispenser at its start. One floor only.
  * A cracked wall opened over a buried piece (World 10, phase 3) shows that piece, its tile and group, for good.
  */
-export function holed(level: Level, gone: { blown?: number; dropped?: number[]; opened?: number }): Level {
+export function holed(level: Level, gone: { blown?: number; dropped?: number[]; opened?: number; melted?: number }): Level {
   const blown = level.mines ? gone.blown ?? 0 : 0;
   const dropped = gone.dropped ?? [];
   const dug = (gone.opened ?? 0) && level.cracks ? (gone.opened ?? 0) & buriedMask(level) : 0;
-  if (!blown && !dropped.length && !dug) return level;
+  const melted = gone.melted ?? 0;
+  if (!blown && !dropped.length && !dug && !melted) return level;
   let byMask = HOLED.get(level);
   if (!byMask) HOLED.set(level, (byMask = new Map()));
-  const key = `${blown}|${dropped.join('.')}|${dug}`;
+  const key = `${blown}|${dropped.join('.')}|${dug}|${melted}`;
   const known = byMask.get(key);
   if (known) return known;
   const tiles = [...level.tiles];
@@ -1079,6 +1136,8 @@ export function holed(level: Level, gone: { blown?: number; dropped?: number[]; 
     tiles[c.y * level.width + c.x] = c.under.tile;
     groups[c.y * level.width + c.x] = c.under.group;
   });
+  // A crystal wall a strong beam melted is floor (World 11).
+  if (melted) crystalWalls(level).forEach((c, i) => ((melted >> i) & 1) && (tiles[c] = Tile.Floor));
   // The charges' islands drop whole, every tile (World 10, the charge).
   for (const i of dropped) tiles[i] = Tile.Empty;
   level.mines?.forEach((m, i) => {

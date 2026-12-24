@@ -1,8 +1,9 @@
 // The crystal world's light (World 11) for the design tools: what it does along a solution, what a draft's beams
 // do and never do, and the `light:` line turned over with the board.
-import { crystalColor, emitterOn, hasLight, isCrystal, mirrorSlant, prismPoints, traceLight } from '../../src/game/beams';
+import { crystalColor, crystalWalls, emitterOn, hasLight, isCrystal, mirrorSlant, prismPoints, traceLight } from '../../src/game/beams';
+import { lightWords } from '../../src/game/ascii';
 import type { StepResult } from '../../src/game/rules';
-import { isWall, play } from '../../src/game/rules';
+import { blockCells, holed, isWall, play } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
 import { Block, Level, State, Tile } from '../../src/game/types';
 import { explore } from './explore';
@@ -10,19 +11,27 @@ import { explore } from './explore';
 /** A block lying off the board: it casts no shadow. */
 const NOWHERE: Block = { x: -9, y: -9, o: 'X' };
 
-const litIn = (level: Level, s: State, block = s.block) => traceLight(level, block, s.bridges, level.bridgesOn).lit;
+const lightIn = (level: Level, s: State, block = s.block) => traceLight(holed(level, s), block, s.bridges, level.bridgesOn);
+const litIn = (level: Level, s: State, block = s.block) => lightIn(level, s, block).lit;
 
 /** The colors dark only because the block stands in their beam. */
 export function shadowed(level: Level, s: State): number {
   return litIn(level, s, NOWHERE) & ~litIn(level, s);
 }
 
-/** What a move did with light: `shadow` (the block's shadow now darkens a receiver), `light` (a receiver came on), `beam on` and `beam off` (a switch worked an emitter), `mirror turn`, `prism turn`. */
-export function lightUses(level: Level, before: State, r: Pick<StepResult, 'state' | 'outcome'>): string[] {
+/** What a move did with light: `shadow` (the block's shadow now darkens a receiver), `light` (a receiver came on), `beam on` and `beam off` (a switch worked an emitter), `mirror turn`, `prism turn`, `split` and `merge` (a prism starts to), `melt`, `pane` and `pane stand` (resting on light). */
+export function lightUses(level: Level, before: State, r: Pick<StepResult, 'state' | 'outcome' | 'melted'>): string[] {
   if (!hasLight(level) || r.outcome === 'fall') return [];
   const uses: string[] = [];
   if (shadowed(level, r.state) & ~shadowed(level, before)) uses.push('shadow');
   if (litIn(level, r.state) & ~litIn(level, before)) uses.push('light');
+  const [was, now] = [lightIn(level, before), lightIn(level, r.state)];
+  if (now.splits.some((c) => !was.splits.includes(c))) uses.push('split');
+  if (now.merges.some((c) => !was.merges.includes(c))) uses.push('merge');
+  if (r.melted?.length) uses.push('melt');
+  // On light panes: standing on one puts out the ones beyond it.
+  const onPane = blockCells(r.state.block).some(([x, y]) => level.tiles[y * level.width + x] === Tile.Pane);
+  if (onPane) uses.push(r.state.block.o === 'S' ? 'pane stand' : 'pane');
   const on = level.bridgesOn;
   level.tiles.forEach((t, i) => {
     const g = level.groups[i];
@@ -43,6 +52,26 @@ export function lightState(level: Level, s: State, names: string[]): string {
 }
 
 /**
+ * What tall crystal pieces hide at the opening view: the cell right behind one (north of it) can't be seen. A tile there
+ * reads as nothing (Split Decision), and a gap there, with floor beside it, reads as floor (Against the Light, 2026-12-24:
+ * "i did not even see there was a air behind the bottom left mirror"). So behind each piece leave open sky, or a lane of light that runs on.
+ */
+export function behindCrystal(level: Level): string[] {
+  const name: Partial<Record<Tile, string>> = { [Tile.Emitter]: 'emitter', [Tile.Receiver]: 'receiver', [Tile.Mirror]: 'mirror', [Tile.Prism]: 'prism', [Tile.CrystalWall]: 'crystal wall' };
+  const tile = (x: number, y: number) => (x < 0 || y < 0 || x >= level.width || y >= level.height ? Tile.Empty : level.tiles[y * level.width + x]);
+  const walked = (x: number, y: number) => tile(x, y) !== Tile.Empty && !isCrystal(tile(x, y));
+  return level.tiles.flatMap((t, i) => {
+    const [x, y] = [i % level.width, Math.floor(i / level.width) - 1];
+    if (!name[t] || isCrystal(tile(x, y))) return [];
+    const by = `right behind the ${name[t]} at ${x},${y + 1}`;
+    // A lane that carries on past the piece reads as whole, so its frame there needs no warning.
+    if (tile(x, y) === Tile.Pane && tile(x, y - 1) === Tile.Pane) return [];
+    if (walked(x, y)) return [`HIDDEN: the tile at ${x},${y} is ${by}`];
+    return [[x - 1, y], [x + 1, y], [x, y - 1]].some(([a, b]) => walked(a, b)) ? [`HIDDEN: the gap at ${x},${y} is ${by}, with floor next to it`] : [];
+  });
+}
+
+/**
  * Warnings on a draft's light: a solution that never needs a shadow or a turning piece (the light is only a
  * switch that's always on), receivers whose light never changes, and pieces no beam ever reaches.
  */
@@ -51,10 +80,21 @@ export function crystalLint(level: Level, names: string[]): string[] {
   if (!hasLight(level)) return level.tiles.some((t) => isCrystal(t) && t !== Tile.CrystalWall) ? ['WARN: crystal pieces with no emitter: nothing is ever lit'] : [];
   const out: string[] = [];
   const ex = explore(level, 100_000);
+  const panes = level.tiles.flatMap((t, i) => (t === Tile.Pane ? [i] : []));
+  if (panes.length && !ex.truncated) {
+    const used = new Set([...ex.nodes.values()].flatMap((n) => blockCells(n.state.block).map(([x, y]) => y * level.width + x)));
+    const never = panes.filter((i) => !used.has(i));
+    if (never.length) out.push(`note: the block never reaches the light pane${never.length > 1 ? 's' : ''} at ${never.map((i) => `${i % level.width},${Math.floor(i / level.width)}`).join(' ')}`);
+    const plain = solve({ ...level, tiles: level.tiles.map((t) => (t === Tile.Pane ? Tile.Floor : t)) })?.moves.length;
+    if (plain !== undefined && plain === solve(level)?.moves.length) out.push('WARN: the light panes may as well be plain floor: par is the same');
+    const best = solve(level)?.moves.length;
+    const steady = solve({ ...level, steadyPanes: true })?.moves.length;
+    if (best !== undefined && steady !== undefined) out.push(`${best - steady < 4 ? 'WARN' : 'note'}: as bridges the light works, with no shadow, par would be ${steady} (it's ${best})`);
+  }
   const at = (i: number) => `${i % level.width},${Math.floor(i / level.width)}`;
   const [everLit, everDark, reached] = [new Set<number>(), new Set<number>(), new Set<number>()];
   for (const { state } of ex.nodes.values()) {
-    const light = traceLight(level, state.block, state.bridges, level.bridgesOn);
+    const light = lightIn(level, state);
     light.runs.forEach((r) => reached.add(Math.round(r.y1) * level.width + Math.round(r.x1)));
     level.tiles.forEach((t, i) => t === Tile.Receiver && (light.litCells.includes(i) ? everLit : everDark).add(i));
   }
@@ -67,6 +107,8 @@ export function crystalLint(level: Level, names: string[]): string[] {
     }
     if ((t === Tile.Mirror || t === Tile.Prism) && !ex.truncated && !reached.has(i)) out.push(`WARN: no beam ever reaches the ${t === Tile.Mirror ? 'mirror' : 'prism'} at ${at(i)}`);
   });
+  if (!ex.truncated) crystalWalls(level).forEach((c, i) => [...ex.nodes.values()].every((n) => !(((n.state.melted ?? 0) >> i) & 1)) && out.push(`note: nothing ever melts the crystal wall at ${at(c)}`));
+  out.push(...behindCrystal(level));
   const sol = solve(level);
   if (sol) {
     const uses = new Set<string>();
@@ -77,7 +119,7 @@ export function crystalLint(level: Level, names: string[]): string[] {
       lightUses(level, s, r).forEach((u) => uses.add(u));
       s = r.state;
     }
-    if (!uses.has('shadow') && !uses.has('mirror turn') && !uses.has('prism turn') && !lightMatters(level)) out.push('WARN: the best route never casts a shadow on a receiver or turns a mirror, and the level plays the same with the light fixed on: it may as well be a fixture');
+    if (!uses.has('shadow') && !uses.has('mirror turn') && !uses.has('prism turn') && !uses.has('melt') && !panes.length && !lightMatters(level)) out.push('WARN: the best route never casts a shadow on a receiver or turns a mirror, and the level plays the same with the light fixed on: it may as well be a fixture');
   }
   return out;
 }
@@ -105,7 +147,7 @@ export function lightMatters(level: Level): boolean {
 /** A `light:` line for the board turned over north to south; null if a turning prism is on it (its turn would run the other way). */
 export function flipLight(rows: string[], light: string): string | null {
   if (/p.\d/.test(light)) return null;
-  const words = light.split(/\s+/).filter(Boolean);
+  const words = lightWords(light);
   const byRow = rows.map((r) => [...r].flatMap((c) => (c === '`' ? [words.shift() ?? 'w'] : [])));
   const turn: Record<string, string> = { '^': 'v', v: '^', '/': '\\', '\\': '/' };
   return byRow.reverse().flat().map((w) => w.replace(/[\^v/\\]/, (c) => turn[c])).join(' ');

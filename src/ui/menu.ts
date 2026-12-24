@@ -18,6 +18,8 @@ export class Menu {
     private onSelect: (button: HTMLButtonElement) => void = () => {},
     /** ← and → on an entry (Settings' volumes): true if the entry took it. */
     private onAdjust: (button: HTMLButtonElement, delta: number) => boolean = () => false,
+    /** Where ↑ or ↓ goes from an entry, if not simply to the one above or below. */
+    private onStep: (button: HTMLButtonElement, delta: number) => HTMLButtonElement | null = () => null,
   ) {
     root.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
@@ -62,7 +64,8 @@ export class Menu {
     if (e.code in STEP) {
       const items = this.items;
       const at = items.indexOf(this.selected!);
-      this.select(items[(at + STEP[e.code] + items.length) % items.length], true);
+      const to = this.selected && this.onStep(this.selected, STEP[e.code]);
+      this.select(to || items[(at + STEP[e.code] + items.length) % items.length], true);
       sfx('menuMove');
     } else if (e.code in ADJUST && this.selected) {
       return this.onAdjust(this.selected, ADJUST[e.code]);

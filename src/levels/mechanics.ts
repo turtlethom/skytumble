@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes';
 
 export interface Mechanic {
   id: MechanicId;
@@ -21,6 +21,8 @@ export interface Mechanic {
   level: Level;
   /** Rolls, and `swap` (Tab) between split cubes. A roll that burns the block is shown, then taken back. */
   moves: Move[];
+  /** Moves the scene pauses before, by place in `moves`, so what the last one did can be seen. */
+  pauses?: number[];
   /** The scene's tubes are Coral Cay's bamboo, not the studio's glass (the user, 2026-12-21). */
   bamboo?: boolean;
 }
@@ -465,6 +467,8 @@ export const MECHANICS: Mechanic[] = [
     // gap and on to the goal. The wall is east of the beam and the receiver well in front, so neither hides a thing.
     level: lightLevel(parseLevel(['...`...', '.......', 'So##h#G', '.......', '.......', '...`...'], [1]), 'ev1 r0'),
     moves: moves('RRRR'),
+    // A pause with the wall up before going into the beam, and one with it down before rolling on.
+    pauses: [1, 2],
   },
   {
     id: 'mirrors',
@@ -474,6 +478,24 @@ export const MECHANICS: Mechanic[] = [
     // The switch turns the mirror from off the board to the receiver: the bridge comes out, and the block crosses.
     level: lightLevel(parseLevel(['`...`..', '.......', 'S#o##0G', '.......', '.......', '....`..'], [1]), 'r0 /1 e^'),
     moves: moves('RRRR'),
+  },
+  {
+    id: 'prisms',
+    name: 'Prisms',
+    text: 'A prism points one way. A beam into its back splits in two, out of both sides. Beams into both sides at once merge, and leave by its point as one strong beam; with only one side lit, nothing comes out. A strong beam lights receivers like any other, and it turns crystal walls to dust for good: every one in its line, and every one touching those. A shadow in either half stops the merge.',
+    basic: false,
+    // One press fires both crystals; the merged beam turns the wall it strikes to dust and the one beside it goes after, and the block rolls on over where it stood.
+    level: lightLevel(parseLevel(['`..`..`', '.......', '.......', 'So#``#G'], [1]), 'e>1 pv e<1 w w'),
+    moves: moves('RRRR'),
+  },
+  {
+    id: 'panes',
+    name: 'Walking on light',
+    text: 'An empty frame is a gap until a beam passes over it: then it fills with light, and holds you like floor. Lying down you leave the beam alone. Standing up you stop it, so your own pane holds, but every pane beyond you goes out, and stays a gap for your next roll. So you can walk toward a crystal along its light, but not away from it.',
+    basic: false,
+    // Toward the crystal the whole way: standing on the middle pane, the two behind go out, and come back as the block lies down.
+    level: lightLevel(parseLevel(['`.G`````S'], []), 'e> g*5'),
+    moves: moves('LLLL'),
   },
 ];
 
@@ -556,6 +578,8 @@ export function mechanicsIn(level: Level): MechanicId[] {
   // The crystal world.
   if (tiles.includes(Tile.Emitter)) found.add('beams');
   if (tiles.includes(Tile.Mirror)) found.add('mirrors');
+  if (tiles.includes(Tile.Prism)) found.add('prisms');
+  if (tiles.includes(Tile.Pane)) found.add('panes');
   return [...found];
 }
 

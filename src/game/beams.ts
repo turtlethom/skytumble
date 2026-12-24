@@ -25,6 +25,8 @@ export interface Light {
   litCells: number[];
   /** Cells of the prisms merging two beams into a strong one. */
   merges: number[];
+  /** Light panes a beam passes over, or reaches with a standing block on them: floor now. */
+  panes: number[];
   /** Cells of the prisms splitting a beam. */
   splits: number[];
 }
@@ -70,6 +72,44 @@ export function isCrystal(t: Tile): boolean {
   return t >= Tile.Emitter && t <= Tile.CrystalWall;
 }
 
+const CRYSTAL_WALLS = new WeakMap<Tile[], number[]>();
+/** The cells of a level's crystal walls in reading order: each one's place here is its bit in `State.melted`. */
+export function crystalWalls(level: Level): number[] {
+  let cells = CRYSTAL_WALLS.get(level.tiles);
+  if (!cells) CRYSTAL_WALLS.set(level.tiles, (cells = level.tiles.flatMap((t, i) => (t === Tile.CrystalWall ? [i] : []))));
+  return cells;
+}
+
+/** The cells of the crystal walls a strong beam strikes. */
+export function struckWalls(view: Level, light: Light): number[] {
+  return light.runs.flatMap((r) => {
+    if (!r.strong || r.edge) return [];
+    const [x, y] = [r.x1 + Math.sign(r.x1 - r.x0) / 2, r.y1 + Math.sign(r.y1 - r.y0) / 2];
+    return Number.isInteger(x) && Number.isInteger(y) && tileAt(view, x, y) === Tile.CrystalWall ? [y * view.width + x] : [];
+  });
+}
+
+/** `cells` and every crystal wall joined to them edge to edge, nearest first: struck, they all go (the user, 2026-12-24: "a domino effect"). */
+export function wallChain(view: Level, cells: number[]): number[] {
+  const out = [...new Set(cells)];
+  for (let i = 0; i < out.length; i++) {
+    const [x, y] = [out[i] % view.width, Math.floor(out[i] / view.width)];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = (y + dy) * view.width + x + dx;
+      if (tileAt(view, x + dx, y + dy) === Tile.CrystalWall && !out.includes(c)) out.push(c);
+    }
+  }
+  return out;
+}
+
+/** Whether a level has light panes. */
+const HAS_PANES = new WeakMap<Tile[], boolean>();
+export function hasPanes(level: Level): boolean {
+  let has = HAS_PANES.get(level.tiles);
+  if (has === undefined) HAS_PANES.set(level.tiles, (has = level.tiles.includes(Tile.Pane)));
+  return has;
+}
+
 /** Whether a level has any beams to work out (cached per level). */
 const HAS_LIGHT = new WeakMap<Tile[], boolean>();
 export function hasLight(level: Level): boolean {
@@ -99,6 +139,7 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
   const runs: BeamRun[] = [];
   const litCells: number[] = [];
   const merges: number[] = [];
+  const panes: number[] = [];
   const splits: number[] = [];
   let lit = 0;
   const worked = workedMask(view);
@@ -131,6 +172,7 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
         run(x - dx / 2, y - dy / 2, true);
         break;
       }
+      if (tileAt(view, x, y) === Tile.Pane && !panes.includes(y * width + x)) panes.push(y * width + x);
       if (stops(x, y)) {
         run(x - dx / 2, y - dy / 2);
         break;
@@ -172,7 +214,7 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
       y += dy;
     }
   }
-  return { runs, lit, litCells, merges, splits };
+  return { runs, lit, litCells, merges, splits, panes };
 }
 
 /** Switch colors that have a receiver, a bit per color. */
