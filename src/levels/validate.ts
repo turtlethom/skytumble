@@ -440,14 +440,14 @@ function chargeErrors(level: Level): string[] {
  * settles one way from where things stand. A receiver whose own color cuts its beam would flicker, and one whose
  * color lights it would depend on what came before; both are refused, wherever the block could stand.
  */
-const BEAM_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Ice, Tile.Pad, Tile.Emitter, Tile.Receiver, Tile.Mirror, Tile.Prism, Tile.CrystalWall]);
+const BEAM_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Ice, Tile.Conveyor, Tile.Pad, Tile.Emitter, Tile.Receiver, Tile.Mirror, Tile.Prism, Tile.CrystalWall]);
 
 export function beamErrors(level: Level): string[] {
   if (!level.tiles.some(isCrystal) && !level.ceiling?.tiles.some(isCrystal)) return [];
   const errors: string[] = [];
   if (level.ceiling) errors.push('light stays on one floor');
   if (level.startShape) errors.push('light only meets the normal block');
-  if (level.stones?.length || level.bomb || level.mines?.length || level.charges?.length || level.tiles.some((t) => !BEAM_TILES.has(t))) errors.push('light only mixes with the basics (floor, planks, switches, bridges), walls, ice and pads');
+  if (level.stones?.length || level.bomb || level.mines?.length || level.charges?.length || level.tiles.some((t) => !BEAM_TILES.has(t))) errors.push('light only mixes with the basics (floor, planks, switches, bridges), walls, ice, belts and pads');
   const receivers = level.tiles.flatMap((t, i) => (t === Tile.Receiver ? [level.groups[i]] : []));
   if (!hasLight(level)) return receivers.length ? [...errors, 'receivers with no emitter to light them'] : errors;
   if (!receivers.length) errors.push('an emitter with no receiver to light');

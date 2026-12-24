@@ -87,3 +87,36 @@ par: 30
 .###~~#.#~~~.#
 ...`.....`...0
 .............G
+
+=== crystallab-07
+name: Stage Dive
+idea: In the dark the gates are down, and a launch pad throws you straight across, but there's no way back to the switch and the last bridge never comes out. Light the crystal first and the gates stand up: now the same pad throws you against a shut gate, which drops you on your feet right in the beam. Your shadow opens the very gate that caught you, so tip straight through. The second pad does it again, into the second beam.
+switches: 1
+light: ev1 \ r0
+par: 26
+.......`......
+.#####.#.####.
+.#####.#.####.
+..x#R#.#.#D##.
+.S##R#.#h####.
+..............
+.......`..###`
+..........h...
+.........####.
+.......G0####.
+
+=== crystallab-08
+name: Moving Walkway
+idea: A belt is the one thing here that moves you while you stay on your feet. Step onto the first one standing up and it sets you down in the beam, right beside the shut gate, with your shadow already holding it open. The two belts after it each shift you by a single tile, which is what lines you up with the second gate and then with the goal.
+switches: 1
+light: ev1 r0 \ /
+par: 24
+...`.....`....
+.S##.#####.##.
+.###.####..##.
+.###.#####h##.
+.x#v..####.##.
+.###h#<##..##.
+.###.#####.^#.
+...`.....`.0..
+...........G..

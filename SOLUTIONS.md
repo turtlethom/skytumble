@@ -3376,3 +3376,24 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 21-25  ← ↓ → ↑● →●
 26-30  → ↓ ↓ ↓ ↓✔
 ```
+
+## `crystallab-07` Stage Dive
+
+```
+ 1- 5  → ↑ ↑ ↑ →
+ 6-10  ↓ → ↓ ← ↑
+11-15  ←● → ↓ → ↑
+16-20  ← ↓✈● →● → →
+21-25  ↑ ←✈● ↓● ↓ ←
+26-26  ←✔
+```
+
+## `crystallab-08` Moving Walkway
+
+```
+ 1- 5  ↓ ↓● ↑ → →
+ 6-10  ↓● →● → → ↑
+11-15  ↑ ← ↑ → ↓
+16-20  → →● →● → ↓
+21-24  ← ↓ ↓ ↓✔
+```
