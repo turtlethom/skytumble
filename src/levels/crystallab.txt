@@ -1,0 +1,32 @@
+title: Crystal Lab (prototypes)
+
+=== crystallab-01
+par: 24
+name: Sunbridge
+idea: Stand on the green switch and the crystal fires: one beam runs out along the bridge and back, and the whole bridge is only there while its receiver is lit. Lying down, the beam passes over you; stand up on the bridge and your shadow falls on the receiver, and the bridge goes from under you. So roll onto each half already lying, and only stand up once you're off it. On the island between the halves you can stand in the light: the bridge goes, but the island stays, and it comes back as you lie down.
+light: e>1 \ r0 /
+switches: 1
+Sx##...#fG...
+####...#####.
+#f#f....####.
+`000##..0000`
+`000##..0000`
+...###.###...
+...######....
+
+=== crystallab-02
+par: 27
+name: Silhouette
+idea: With the light off you can stroll through every gate, but the last bridge before the goal is only there while the receiver is lit. The green switch fires the crystal: the bridge comes out, and every gate goes up behind it. One beam runs along in front of them all, through both rooms. Stand in the beam right in front of a gate: your shadow puts out the receiver, every gate drops, and you can tip straight into the gap before the light is back. Standing in the light is the easy part; standing in it in front of the right gate is the puzzle. The gate on the left lets you in just as easily, straight onto planks.
+light: r0 \ e>1 /
+switches: 1
+....##0G
+....#...
+....h...
+`.#f#...`
+..f#f##..
+..#####..
+..h...h..
+`######.`
+.######..
+.S..##x..

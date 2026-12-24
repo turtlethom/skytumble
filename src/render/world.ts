@@ -275,7 +275,13 @@ interface TileView {
 interface BridgeView {
   tile: Tile;
   group: number;
+  x: number;
+  y: number;
   slab: THREE.Object3D;
+  /** Whether it's out, or on its way out. */
+  out: boolean;
+  /** Bumped by every change, so one still waiting for its light gives way to the next. */
+  turn: number;
 }
 
 interface WallView {
@@ -287,6 +293,8 @@ interface WallView {
   pillar: THREE.Object3D;
   /** Whether the wall is showing raised, which waits for the block to move off its tile. */
   up: boolean;
+  /** As a bridge's. */
+  turn: number;
 }
 
 /** A lava tile or a source. */
@@ -355,6 +363,8 @@ export class World {
   private mine: MineView | null = null;
   /** The crystal world's pieces and beams (World 11), in levels that have any. */
   private crystal: CrystalView | null = null;
+  /** Bridges and walls waiting for the light, or the dark, to reach their receiver (`answerLight`), and the cells they're on. */
+  private lateGates: { cells: Set<string>; tween: Tween }[] = [];
   private stoneMat = new THREE.MeshStandardMaterial({ color: STONE_COLOR, roughness: 0.92, flatShading: true });
   private stoneGeom = makeStoneGeometry();
   /** Bumped by every sync, so a stone still falling from before an undo stops moving its mesh. */
@@ -822,7 +832,8 @@ export class World {
     this.mine = level.bomb || level.cracks || level.mines || level.charges ? new MineView(level, (ms, f) => this.tween(ms, f), (id, delay, rate) => void this.sound(id, delay, rate)) : null;
     if (this.mine) this.frames[0].add(this.mine.group);
     this.crystal?.dispose();
-    this.crystal = CrystalView.wanted(level) ? new CrystalView(level, (ms, f) => this.tween(ms, f)) : null;
+    this.crystal = CrystalView.wanted(level) ? new CrystalView(level, (ms, f) => this.tween(ms, f), (id, delay) => this.sound(id, delay)) : null;
+    this.lateGates = [];
     if (this.crystal) this.frames[0].add(this.crystal.group);
 
     const layers = this.hasCeiling ? [0, 1] : [0];
@@ -1019,7 +1030,7 @@ export class World {
         ? makeGate(this.groupColor(group), wallStone(this.theme), this.theme.finish.iron)
         : makeWall(this.groupColor(group), wallStone(this.theme));
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), view.frame, view.pillar);
-      this.walls.push({ layer, x, y, tile, group, pillar: view.pillar, up: true });
+      this.walls.push({ layer, x, y, tile, group, pillar: view.pillar, up: true, turn: 0 });
       return g;
     }
 
@@ -1074,7 +1085,7 @@ export class World {
         }
       }
       g.add(ghost, slab);
-      this.bridges.push({ tile, group, slab });
+      this.bridges.push({ tile, group, x, y, slab, out: true, turn: 0 });
       return g;
     }
 
@@ -1414,7 +1425,7 @@ export class World {
         band.position.y = 0.82;
         gate.add(slab, band);
         g.add(gate);
-        this.walls.push({ layer, x, y, tile, group, pillar: gate, up: true });
+        this.walls.push({ layer, x, y, tile, group, pillar: gate, up: true, turn: 0 });
       }
       if (tile === Tile.Arch) {
         // A low arch, drawn as a pipe through the current (the user, 2026-11-29: "having the sides be closed
@@ -1945,7 +1956,11 @@ export class World {
     if (tile === Tile.Emitter || tile === Tile.Receiver || tile === Tile.Mirror || tile === Tile.Prism || tile === Tile.CrystalWall) {
       // The crystal world (World 11): stand-in pieces for its tile sheet, the beams drawn by `CrystalView`.
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
-      if (tile === Tile.Emitter) g.add(makeEmitter(group));
+      if (tile === Tile.Emitter) {
+        const e = makeEmitter(group & 3, group >> 2 ? this.groupColor((group >> 2) - 1) : null);
+        g.add(e.group);
+        this.crystal?.addEmitter(group, e.mat);
+      }
       else if (tile === Tile.CrystalWall) g.add(makeCrystalWall(jitter));
       else if (tile === Tile.Receiver) {
         const r = makeReceiver(this.groupColor(group));
@@ -2236,6 +2251,8 @@ export class World {
     }
     for (const b of this.bridges) {
       const on = bridgeOut(b.tile, b.group, state.bridges);
+      b.out = on;
+      b.turn++;
       b.slab.visible = on;
       b.slab.scale.set(1, 1, 1);
     }
@@ -2254,6 +2271,7 @@ export class World {
     }
     for (const w of this.walls) {
       w.up = this.wallShows(w, state);
+      w.turn++;
       w.pillar.visible = w.up;
       w.pillar.scale.y = 1;
       w.pillar.position.set(0, 0, 0);
@@ -2503,13 +2521,20 @@ export class World {
     if (changes.length === 0) return Promise.resolve();
     for (const w of changes) {
       w.up = !w.up;
-      w.pillar.visible = true;
+      w.turn++;
     }
+    return this.answerLight(changes, (now) => this.slideWalls(now));
+  }
+
+  private slideWalls(changes: WallView[]): Promise<void> {
+    const turns = changes.map((w) => w.turn);
+    for (const w of changes) w.pillar.visible = true;
     if (changes.some((w) => w.up)) this.sound('wallUp');
     if (changes.some((w) => !w.up)) this.sound('wallDown');
     if (changes.some((w) => isSluice(w.tile))) this.sound('sluice');
     return this.tween(WALL_MS, (t) => {
-      for (const w of changes) {
+      for (const [i, w] of changes.entries()) {
+        if (w.turn !== turns[i]) continue;
         w.pillar.scale.y = Math.max(w.up ? easeOutBack(t) : 1 - easeOut(t), 0.001);
         if (t === 1) {
           w.pillar.visible = w.up;
@@ -2524,6 +2549,7 @@ export class World {
    * A knocked hedge goes over as the block reaches it.
    */
   async bump(from: Block, hit: { x: number; y: number }, dir: Dir, knocked: boolean, bridged?: { x: number; y: number }): Promise<void> {
+    this.rushGates([[hit.x, hit.y]]);
     if (this.inTube(from)) {
       // Inside a glass tube there's no room to tip: the block shoves against the glass (or the wall
       // ahead, which shakes) and settles back, instead of leaning through the tube's side.
@@ -3581,6 +3607,7 @@ export class World {
 
   /** Carry the block without turning it: a glide that eases to a stop on ice, a steady shove on a belt. */
   async move(m: Motion): Promise<void> {
+    this.rushGates(blockCells(m.to));
     if (m.kind === 'fly') return this.fly(m);
     if (m.kind === 'flip') return this.flip(m);
     if (m.kind === 'push') {
@@ -4032,14 +4059,56 @@ export class World {
 
   setBridges(mask: number): Promise<void> {
     this.buildBlueprints(mask, mask ^ this.bridgeMask);
-    const changes = this.bridges.filter((b) => b.slab.visible !== bridgeOut(b.tile, b.group, mask));
+    const changes = this.bridges.filter((b) => b.out !== bridgeOut(b.tile, b.group, mask));
     if (changes.length === 0) return Promise.resolve();
+    for (const b of changes) {
+      b.out = !b.out;
+      b.turn++;
+    }
+    return this.answerLight(changes, (now) => this.slideBridges(now));
+  }
+
+  /**
+   * Run a change of bridges or walls: at once, but for those a receiver works, which answer when the light (or the
+   * dark) gets to it. Those never hold up the next move: they run on by themselves, and one the block is about to
+   * need hurries (`rushGates`).
+   */
+  private answerLight<T extends { x: number; y: number; group: number; turn: number }>(changes: T[], run: (now: T[]) => Promise<void>): Promise<void> {
+    const late = new Map<number, T[]>();
+    const now: T[] = [];
+    for (const c of changes) {
+      const ms = this.crystal?.gateDelay(c.group) ?? 0;
+      if (ms > 0) late.set(ms, [...(late.get(ms) ?? []), c]);
+      else now.push(c);
+    }
+    for (const [ms, gates] of late) {
+      const turns = gates.map((g) => g.turn);
+      const wait = this.tween(ms, () => {});
+      const entry = { cells: new Set(gates.map((g) => `${g.x},${g.y}`)), tween: this.tweens[this.tweens.length - 1] };
+      this.lateGates.push(entry);
+      void wait.then(() => {
+        this.lateGates = this.lateGates.filter((e) => e !== entry);
+        const still = gates.filter((g, i) => g.turn === turns[i]);
+        if (still.length) void run(still);
+      });
+    }
+    return now.length ? run(now) : Promise.resolve();
+  }
+
+  /** The block is on its way to these cells: a bridge or wall there still waiting for its light answers now. */
+  private rushGates(cells: [number, number][]): void {
+    for (const e of this.lateGates) if (cells.some(([x, y]) => e.cells.has(`${x},${y}`))) e.tween.start = -Infinity;
+  }
+
+  private slideBridges(changes: BridgeView[]): Promise<void> {
+    const turns = changes.map((b) => b.turn);
     for (const b of changes) b.slab.visible = true;
-    if (changes.some((b) => bridgeOut(b.tile, b.group, mask))) this.sound('bridgeOut');
-    if (changes.some((b) => !bridgeOut(b.tile, b.group, mask))) this.sound('bridgeIn');
+    if (changes.some((b) => b.out)) this.sound('bridgeOut');
+    if (changes.some((b) => !b.out)) this.sound('bridgeIn');
     return this.tween(260, (t) => {
-      for (const b of changes) {
-        const on = bridgeOut(b.tile, b.group, mask);
+      for (const [i, b] of changes.entries()) {
+        if (b.turn !== turns[i]) continue;
+        const on = b.out;
         const s = on ? easeOut(t) : 1 - easeOut(t);
         b.slab.scale.set(Math.max(s, 0.001), 1, Math.max(s, 0.001));
         if (t === 1) b.slab.visible = on;
@@ -4455,7 +4524,9 @@ export class World {
     });
     const build = this.builds;
     return Promise.all([tileAnim, blockAnim]).then(() => {
-      if (build === this.builds) this.batchStill();
+      if (build !== this.builds) return;
+      this.batchStill();
+      this.crystal?.ignite();
     });
   }
 

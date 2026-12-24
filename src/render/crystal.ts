@@ -1,6 +1,6 @@
 // The crystal world's pieces on screen (World 11, settled 2026-12-21; DESIGN.md *World 11: the crystal world*), the
 // tile sheet's look before any scenery, in pinks and purples running into each other, with rough stone: emitters (a
-// broad pink crystal among short shards, a lens at beam height), receivers (crystals in their switch color growing out
+// broad pink crystal among short shards, a clear point at beam height), receivers (crystals in their switch color growing out
 // of a rock, glowing while lit, smoky while dark), mirrors (a thick cut slab, silvered on both faces, set in a rock),
 // prisms (one three-sided crystal column straight out of the tile, pointing its way) and crystal walls (a violet block
 // of tall shards). A mirror or prism a switch color turns has a line of that color round its foot, as a moving wall
@@ -8,7 +8,8 @@
 // trace on the floor under each so its path reads from the tilted camera; a merged beam is thicker and hotter.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BeamRun, crystalColor, mirrorSlant, prismPoints, traceLight } from '../game/beams';
+import type { SoundId, StopSound } from '../audio/sfx';
+import { BeamRun, emitterOn, mirrorSlant, prismPoints, traceLight } from '../game/beams';
 import { tileAt } from '../game/rules';
 import { Level, State, Tile } from '../game/types';
 
@@ -21,18 +22,36 @@ const MIRROR_HALF = 0.1;
 const MIRROR_TRIM = 0.06;
 const TURN_MS = 260;
 const GLOW_MS = 220;
-/** Beams: a warm white core in a gold glow; a merged beam's glow is hotter and wider. */
-const CORE = 0xfffbea;
-const GLOW = 0xffd25a;
-const STRONG_GLOW = 0xff8a1e;
+/**
+ * Light travels (the user, 2026-12-23: "an animation of the laser transitioning on, into the mirrors, and reacting with
+ * the crystal"), in tiles a millisecond: slowly enough to watch when an emitter comes on, quickly when a shadow lifts or
+ * falls, since the block may be on its way to what the light works. An emitter glows up for a moment before it fires.
+ */
+const FIRE_SPEED = 0.042;
+const RELIGHT_SPEED = 0.1;
+const DRAIN_SPEED = 0.12;
+const CHARGE_MS = 140;
+/** The flash where a beam meets a mirror, and the splinters of light off a receiver as it wakes. */
+const FLASH_MS = 260;
+const SPARK_MS = 480;
+const SPARKS = 14;
+/**
+ * Beams: hot pink, as the crystal they come out of, with a pale line down the middle (the user, 2026-12-23: "a
+ * different color"; gold washed out on the sky and on orange bridges). Solid, with no haze round it, so two side by
+ * side stay two lines. A merged beam is wider and its middle whiter.
+ */
+const CORE = 0xffe3f4;
+const GLOW = 0xff1f9c;
+const STRONG_GLOW = 0xe0007f;
 const STONE = 0x77708a;
 /** Crystals run from one color at the foot to another at the tip. */
 const PINK: Gradient = [0x9a4fc4, 0xff9fd6];
+/** The clear point a beam leaves an emitter by, pale at its tip. */
+const CLEAR: Gradient = [0xff6fc4, 0xfff2fb];
 const VIOLET: Gradient = [0x5b35a8, 0xb79bff];
 const LILAC: Gradient = [0xc06ad8, 0xffe0f4];
 const SLAB: Gradient = [0x6a3fae, 0xf08fd0];
 const SILVER = 0xe8eef5;
-const FRAME = 0x8a5f86;
 /** A beam running off the map fades out over this many tiles. */
 const FADE_TILES = 1.6;
 
@@ -52,8 +71,6 @@ const shared = () =>
     wall: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x6a48c8, emissiveIntensity: 0.18, roughness: 0.2, flatShading: true, transparent: true, opacity: 0.92 }),
     slab: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x9048b0, emissiveIntensity: 0.15, roughness: 0.25, flatShading: true }),
     silver: new THREE.MeshStandardMaterial({ color: SILVER, emissive: 0xbfe6ff, emissiveIntensity: 0.55, roughness: 0.05, metalness: 0.6 }),
-    glow: new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }),
-    frame: new THREE.MeshStandardMaterial({ color: FRAME, roughness: 0.5, metalness: 0.6 }),
     lens: new THREE.MeshBasicMaterial({ color: CORE }),
   });
 
@@ -123,11 +140,14 @@ function cluster(shards: Shard[], twist: number, mat: THREE.Material, colors: Gr
 /**
  * An emitter: the crystal wall's kin (the user, 2026-12-22, of the first thin pillar: "way too skinny"), told from it
  * by being pink where a wall is violet, one broad crystal standing over short shards where a wall is an even block of
- * tall ones, in a bed of rock, with a big lens on the side it shines from.
+ * tall ones, in a bed of rock, with a clear crystal point on the side it shines from.
  */
-export function makeEmitter(dir: number): THREE.Group {
+export function makeEmitter(dir: number, color: number | null): { group: THREE.Group; mat: THREE.MeshStandardMaterial } {
   const g = new THREE.Group();
   g.add(rock(0.44, 0.24));
+  // One a switch works has that color's line round its foot, as a moving wall has. Its own material: it dims when off.
+  if (color !== null) g.add(band(color));
+  const mat = (shared().crystal as THREE.MeshStandardMaterial).clone();
   const shards: Shard[] = [
     [0, 0, 0.32, 1.72, 0],
     [-0.29, -0.29, 0.14, 0.72, -0.5],
@@ -135,17 +155,32 @@ export function makeEmitter(dir: number): THREE.Group {
     [-0.29, 0.29, 0.15, 0.46, -0.5],
     [0.29, 0.29, 0.14, 0.64, -0.5],
   ];
-  const crystal = cluster(shards, 0, shared().crystal, PINK);
+  const crystal = cluster(shards, 0, mat, PINK);
   crystal.position.y = 0.08;
   const face = new THREE.Group();
   face.rotation.y = YAW[dir];
-  // The lens: a bright disc in a dark rose rim, set in a collar so it sits on the crystal's tapering face.
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.23, 0.1, 20).rotateZ(-Math.PI / 2).translate(0.285, BEAM_Y, 0), shared().frame);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.04, 8, 24).rotateY(Math.PI / 2).translate(0.335, BEAM_Y, 0), shared().frame);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24).rotateY(Math.PI / 2).translate(0.345, BEAM_Y, 0), shared().lens);
-  face.add(collar, rim, lens);
+  // Where the beam leaves: clear crystal points growing out of the face, the big one along the beam, the small ones
+  // splayed round it (the user, 2026-12-23, of the rimmed lens: "too man-made").
+  const points: Shard[] = [
+    [0, 0, 0.15, 0.16, 0],
+    [0.17, 0.09, 0.075, 0.17, -1.5],
+    [-0.16, 0.12, 0.07, 0.14, -1.5],
+    [-0.1, -0.17, 0.075, 0.16, -1.5],
+    [0.13, -0.15, 0.06, 0.13, -1.5],
+  ];
+  const lens = cluster(points, 0, mat, CLEAR);
+  lens.rotation.z = -Math.PI / 2;
+  lens.position.set(0.12, BEAM_Y, 0);
+  face.add(lens);
   g.add(crystal, face);
-  return g;
+  showEmitter(mat, 0);
+  return { group: g, mat };
+}
+
+/** An emitter dark (`k` 0), shining (1), or flaring as it fires (over 1). */
+function showEmitter(mat: THREE.MeshStandardMaterial, k: number): void {
+  mat.color.setScalar(0.5 + 0.5 * Math.min(k, 1));
+  mat.emissiveIntensity = 0.22 * k;
 }
 
 export interface ReceiverView {
@@ -154,6 +189,10 @@ export interface ReceiverView {
   halo: THREE.Mesh;
   mat: THREE.MeshStandardMaterial;
   lit: boolean;
+  /** How bright it shows now, 0 to 1, so going dark starts from there. */
+  shown: number;
+  /** Bumped by every change, so an older flare never outruns the light. */
+  turn: number;
 }
 
 /** A receiver: crystals in its switch color growing out of a rock, the tall one standing in the beam's way. */
@@ -255,27 +294,123 @@ interface Turner {
   yaw: number;
 }
 
+/** Where each run starts and ends counted in tiles of light still to come, 0 or less where it's there already. */
+interface Reach {
+  start: number;
+  end: number;
+}
+
+/**
+ * How far light has to travel to each run of `runs`, from the nearest point of `old` it grows out of: a run carrying
+ * on where an old one stopped starts there. `charge` is a new emitter's wait. The other way round, it gives how far
+ * the dark has to travel along beams that went out.
+ */
+export function reachOf(runs: BeamRun[], old: BeamRun[], charge: number): Reach[] {
+  const out: Reach[] = [];
+  const way = (r: BeamRun) => `${r.x0},${r.y0},${Math.sign(r.x1 - r.x0)},${Math.sign(r.y1 - r.y0)},${r.strong}`;
+  const length = (r: BeamRun) => Math.abs(r.x1 - r.x0) + Math.abs(r.y1 - r.y0);
+  const before = new Map(old.map((r) => [way(r), length(r)]));
+  for (const r of runs) {
+    const len = length(r);
+    const had = before.get(way(r));
+    const start = had !== undefined ? -had : r.by < 0 ? charge : Math.max(0, out[r.by].end);
+    out.push({ start, end: start + len });
+  }
+  return out;
+}
+
+/** The beams as far as their light has got: what's on screen if they're cut before they arrive. */
+export function arrived(runs: BeamRun[], reach: Reach[], front: number): BeamRun[] {
+  return runs.map((r, i) => {
+    if (reach[i].end <= front) return r;
+    const len = Math.max(0, front - reach[i].start);
+    return { ...r, x1: r.x0 + Math.sign(r.x1 - r.x0) * len, y1: r.y0 + Math.sign(r.y1 - r.y0) * len, edge: false };
+  });
+}
+
+/**
+ * A beam material that shows only the light that has arrived: each point knows how far it is along the way (`aAt`, in
+ * tiles), and `front` runs along it. A dying beam's shows only what the dark hasn't reached yet.
+ */
+function travelling(color: number, opacity: number, front: { value: number }, dying: boolean): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFront = front;
+    shader.vertexShader = `attribute float aAt;\nvarying float vAt;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = aAt;');
+    shader.fragmentShader = `uniform float uFront;\nvarying float vAt;\n${shader.fragmentShader}`.replace('void main() {', `void main() {\nif (${dying ? 'vAt < uFront' : 'vAt > uFront'}) discard;`);
+  };
+  mat.customProgramCacheKey = () => `beam-${dying}`;
+  return mat;
+}
+
+/** One set of beams: the light there now, or the light going out. */
+interface BeamSet {
+  group: THREE.Group;
+  front: { value: number };
+  core: THREE.Material;
+  glow: THREE.Material;
+  strong: THREE.Material;
+  trace: THREE.Material;
+}
+
+function beamSet(dying: boolean): BeamSet {
+  const front = { value: 0 };
+  return {
+    group: new THREE.Group(),
+    front,
+    core: travelling(CORE, 0.95, front, dying),
+    glow: travelling(GLOW, 0.88, front, dying),
+    strong: travelling(STRONG_GLOW, 0.88, front, dying),
+    trace: travelling(GLOW, 0.4, front, dying),
+  };
+}
+
+interface EmitterView {
+  group: number;
+  mat: THREE.MeshStandardMaterial;
+  on: boolean;
+}
+
 /** The crystal pieces of a level and its beams: `sync` redraws the light for a state. */
 export class CrystalView {
   readonly group = new THREE.Group();
   private receivers = new Map<number, ReceiverView>();
+  private emitters: EmitterView[] = [];
   private turners: Turner[] = [];
-  private beams = new THREE.Group();
-  private coreMat = new THREE.MeshBasicMaterial({ color: CORE, transparent: true, opacity: 0.95, depthWrite: false });
-  private glowMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
-  private strongMat = new THREE.MeshBasicMaterial({ color: STRONG_GLOW, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
-  private traceMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending });
-  private key = '';
+  private live = beamSet(false);
+  private dying = beamSet(true);
+  private runs: BeamRun[] = [];
+  private reach: Reach[] = [];
+  /** Bumped by every change of light, so an older one's animation stops where it is. */
+  private turn = 0;
+  /** Nothing shines until the board has risen and the block has landed (`ignite`). */
+  private waiting = true;
+  private last: State | null = null;
+  /** Milliseconds until each receiver's color answers the last change of light. */
+  private delays = new Map<number, number>();
+  /** Sounds still to come, called off if the light changes at a jump (an undo). */
+  private pending: StopSound[] = [];
 
   constructor(
     private level: Level,
     private tween: Tween,
+    private sound: (id: SoundId, delay?: number) => StopSound,
   ) {
-    this.group.add(this.beams);
+    this.group.add(this.live.group, this.dying.group);
+    // One empty beam of each kind, never seen, so the shaders compile with the level and not on the first shot.
+    for (const set of [this.live, this.dying]) {
+      const g = new THREE.PlaneGeometry(0.01, 0.01);
+      g.setAttribute('aAt', new THREE.BufferAttribute(new Float32Array(4).fill(set === this.live ? 1e9 : -1e9), 1));
+      this.group.add(new THREE.Mesh(g, set.glow));
+    }
+  }
+
+  addEmitter(group: number, mat: THREE.MeshStandardMaterial): void {
+    this.emitters.push({ group, mat, on: false });
   }
 
   addReceiver(x: number, y: number, r: { gem: THREE.Mesh; halo: THREE.Mesh; mat: THREE.MeshStandardMaterial }): void {
-    this.receivers.set(y * this.level.width + x, { cell: y * this.level.width + x, ...r, lit: false });
+    this.receivers.set(y * this.level.width + x, { cell: y * this.level.width + x, ...r, lit: false, shown: 0, turn: 0 });
   }
 
   addTurner(tile: Tile.Mirror | Tile.Prism, group: number, turn: THREE.Group): void {
@@ -290,34 +425,169 @@ export class CrystalView {
     return level.tiles.some((t) => t >= Tile.Emitter && t <= Tile.CrystalWall);
   }
 
+  /** The board is set: the emitters that shine from the start fire. */
+  ignite(): void {
+    if (!this.waiting) return;
+    this.waiting = false;
+    if (this.last) this.sync(this.last);
+  }
+
+  /** How long after the last change of light a color's bridges and walls should answer: when the light, or the dark, gets there. */
+  gateDelay(color: number): number {
+    return this.delays.get(color) ?? 0;
+  }
+
   private yawOf(t: Turner, bridges: number): number {
     if (t.tile === Tile.Mirror) return mirrorYaw(mirrorSlant(t.group, bridges, this.level.bridgesOn));
     return YAW[prismPoints(t.group, bridges, this.level.bridgesOn)];
   }
 
-  /** Redraw the light for this state: beams, receivers lit or dark, mirrors and prisms turned. */
+  /** Redraw the light for this state: beams, emitters, receivers lit or dark, mirrors and prisms turned. */
   sync(state: State, animate = true): void {
+    this.last = state;
+    this.delays.clear();
+    this.turnPieces(state, animate);
+    if (this.waiting) return;
+    if (!animate) {
+      for (const stop of this.pending) stop();
+      this.pending = [];
+    }
     const light = traceLight(this.level, state.block, state.bridges, this.level.bridgesOn);
-    const key = JSON.stringify(light.runs);
-    if (key !== this.key) {
-      this.key = key;
-      this.drawBeams(light.runs);
+    let [fired, cut] = [false, false];
+    for (const e of this.emitters) {
+      const on = emitterOn(e.group, state.bridges, this.level.bridgesOn);
+      if (on !== e.on) {
+        e.on = on;
+        if (on) fired = true;
+        else cut = true;
+        // It glows up, flares as the beam leaves, and settles; going off, it just dims.
+        if (animate) void this.tween(CHARGE_MS + GLOW_MS, (t) => e.on === on && showEmitter(e.mat, on ? (t < 0.4 ? 2.6 * (t / 0.4) : 2.6 - 1.6 * easeOut((t - 0.4) / 0.6)) : 1 - easeOut(t)));
+      }
+      if (!animate) showEmitter(e.mat, on ? 1 : 0);
     }
-    for (const r of this.receivers.values()) {
-      const lit = light.litCells.includes(r.cell);
-      if (lit === r.lit) continue;
-      r.lit = lit;
-      const [from, to] = lit ? [0, 1] : [1, 0];
-      const show = (t: number) => {
-        const k = from + (to - from) * t;
-        r.mat.emissiveIntensity = 0.38 * k;
-        r.mat.color.set(r.mat.userData.color).multiplyScalar(0.4 + 0.6 * k);
-        (r.halo.material as THREE.MeshBasicMaterial).opacity = 0.28 * k;
-        r.gem.scale.setScalar(1 + 0.06 * k);
-      };
-      if (animate) void this.tween(GLOW_MS, (t) => show(easeOut(t)));
-      else show(1);
+    if (animate && fired) this.pending.push(this.sound('beamOn'));
+    if (animate && cut) this.pending.push(this.sound('beamOff'));
+
+    if (JSON.stringify(light.runs) !== JSON.stringify(this.runs) || !animate) {
+      const old = arrived(this.runs, this.reach, this.live.front.value);
+      this.runs = light.runs;
+      const turn = ++this.turn;
+      const speed = fired ? FIRE_SPEED : RELIGHT_SPEED;
+      const coming = reachOf(light.runs, old, CHARGE_MS * speed);
+      const going = reachOf(old, light.runs, 0);
+      this.reach = coming;
+      this.draw(this.live, light.runs, coming);
+      this.draw(this.dying, animate ? old : [], going);
+      const [far, gone] = [Math.max(0, ...coming.map((r) => r.end)) + FADE_TILES, Math.max(0, ...going.map((r) => r.end)) + FADE_TILES];
+      this.live.front.value = animate ? 0 : far;
+      this.dying.front.value = 0;
+      if (animate) {
+        void this.tween(far / speed, (t) => turn === this.turn && (this.live.front.value = far * t));
+        void this.tween(gone / DRAIN_SPEED, (t) => {
+          if (turn !== this.turn) return;
+          this.dying.front.value = gone * t;
+          if (t === 1) this.draw(this.dying, [], []);
+        });
+        light.runs.forEach((r, i) => {
+          if (coming[i].end <= 0 || r.edge) return;
+          const next = light.runs.find((n) => n.by === i);
+          if (tileAt(this.level, r.x1, r.y1) === Tile.Mirror && Number.isInteger(r.x1) && Number.isInteger(r.y1) && next) this.flash(splash(r, next), coming[i].end / speed, turn);
+        });
+      }
+      for (const r of this.receivers.values()) {
+        const lit = light.litCells.includes(r.cell);
+        if (lit === r.lit) continue;
+        const color = this.level.groups[r.cell];
+        const ends = (runs: BeamRun[], reach: Reach[]) => Math.min(...runs.flatMap((b, i) => (b.y1 * this.level.width + b.x1 === r.cell && Number.isInteger(b.x1) && Number.isInteger(b.y1) ? [Math.max(0, reach[i].end)] : [])));
+        const ms = !animate ? 0 : lit ? ends(light.runs, coming) / speed : ends(old, going) / DRAIN_SPEED;
+        this.wake(r, lit, Number.isFinite(ms) ? ms : 0, animate);
+        if (animate && Number.isFinite(ms)) this.delays.set(color, ms);
+      }
     }
+  }
+
+  /** A receiver answers the light, `ms` from now: it swells and blazes, throwing splinters of light, then settles to a glow; or it goes dull. */
+  private wake(r: ReceiverView, lit: boolean, ms: number, animate: boolean): void {
+    r.lit = lit;
+    const turn = ++r.turn;
+    const show = (k: number, flare = 0) => {
+      r.shown = k;
+      r.mat.emissiveIntensity = 0.38 * k + 0.9 * flare;
+      r.mat.color.set(r.mat.userData.color).multiplyScalar(0.4 + 0.6 * k);
+      (r.halo.material as THREE.MeshBasicMaterial).opacity = 0.28 * k + 0.45 * flare;
+      r.halo.scale.setScalar(1 + 0.5 * flare);
+      r.gem.scale.setScalar(1 + 0.06 * k + 0.12 * flare);
+    };
+    if (!animate) return show(lit ? 1 : 0);
+    this.pending.push(this.sound(lit ? 'crystalLit' : 'crystalDark', ms / 1000));
+    const long = lit ? SPARK_MS : GLOW_MS;
+    let sparked = false;
+    const bright = r.shown;
+    void this.tween(ms + long, (t) => {
+      const k = (t * (ms + long) - ms) / long;
+      if (k < 0 || r.turn !== turn) return;
+      if (lit && !sparked) {
+        sparked = true;
+        if (k < 1) this.sparks(r);
+      }
+      if (lit) show(easeOut(Math.min(1, k * 2.5)), Math.sin(Math.PI * Math.min(1, k) ** 0.45));
+      else show(bright * (1 - easeOut(Math.min(1, k))));
+    });
+  }
+
+  /** Splinters of light flying off a waking receiver, in its color. */
+  private sparks(r: ReceiverView): void {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(r.mat.userData.color).lerp(new THREE.Color(0xffffff), 0.3), transparent: true, depthWrite: false });
+    const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.1), mat, SPARKS);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    const [x, z] = [r.cell % this.level.width, Math.floor(r.cell / this.level.width)];
+    const at = new THREE.Object3D();
+    const place = (t: number) => {
+      for (let i = 0; i < SPARKS; i++) {
+        const way = i * 2.4;
+        const out = (0.4 + 0.85 * easeOut(t)) * (0.75 + 0.25 * ((i * 7) % 5) / 4);
+        at.position.set(x + Math.cos(way) * out, BEAM_Y + (((i * 5) % SPARKS) / SPARKS - 0.35) * 1.7 * easeOut(t) - 0.35 * t * t, z + Math.sin(way) * out);
+        at.rotation.set(way, way * 2 + t * 5, 0);
+        at.scale.set(1 - t, 1.9 * (1 - t), 1 - t);
+        at.updateMatrix();
+        mesh.setMatrixAt(i, at.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mat.opacity = 1 - t * t;
+    };
+    place(0);
+    this.group.add(mesh);
+    void this.tween(SPARK_MS, (t) => {
+      place(Math.min(t, 0.999));
+      mesh.visible = r.lit;
+      if (t < 1) return;
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.dispose();
+      mat.dispose();
+    });
+  }
+
+  /** A flash on a mirror's face as the beam gets there. */
+  private flash(at: THREE.Vector3, ms: number, turn: number): void {
+    const mat = new THREE.MeshBasicMaterial({ color: CORE, transparent: true, opacity: 0, depthWrite: false });
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 10), mat);
+    m.position.copy(at);
+    m.renderOrder = 5;
+    this.group.add(m);
+    void this.tween(ms + FLASH_MS, (t) => {
+      const k = turn === this.turn ? (t * (ms + FLASH_MS) - ms) / FLASH_MS : 1;
+      mat.opacity = k <= 0 ? 0 : 0.9 * (1 - k);
+      m.scale.setScalar(0.5 + 1.3 * easeOut(Math.max(0, Math.min(1, k))));
+      if (t < 1) return;
+      m.removeFromParent();
+      m.geometry.dispose();
+      mat.dispose();
+    });
+  }
+
+  private turnPieces(state: State, animate: boolean): void {
     for (const t of this.turners) {
       const yaw = this.yawOf(t, state.bridges);
       if (yaw === t.yaw) continue;
@@ -331,16 +601,17 @@ export class CrystalView {
     }
   }
 
-  /** The beams as three merged meshes (core, glow, the trace on the floor) and one for the strong ones' glow. */
-  private drawBeams(runs: BeamRun[]): void {
-    for (const c of this.beams.children) (c as THREE.Mesh).geometry.dispose();
-    this.beams.clear();
+  /** Beams as merged meshes (core, glow, the trace on the floor, the strong ones' glow), each point marked with how far off its light is. */
+  private draw(set: BeamSet, runs: BeamRun[], reach: Reach[]): void {
+    for (const c of set.group.children) (c as THREE.Mesh).geometry.dispose();
+    set.group.clear();
     const core: THREE.BufferGeometry[] = [];
     const glow: THREE.BufferGeometry[] = [];
     const strong: THREE.BufferGeometry[] = [];
     const trace: THREE.BufferGeometry[] = [];
-    const impact: THREE.BufferGeometry[] = [];
     for (const [i, r] of runs.entries()) {
+      // The dying set draws only what went out: the rest is in the live one.
+      if (set === this.dying && reach[i].end <= 0) continue;
       const dx = Math.sign(r.x1 - r.x0);
       const dz = Math.sign(r.y1 - r.y0);
       // Into a receiver, it ends at the gem's near face, or a strong beam washes out the gem's color.
@@ -351,55 +622,67 @@ export class CrystalView {
       const len = Math.abs(r.x1 - r.x0) + Math.abs(r.y1 - r.y0) - short;
       if (len <= 0) continue;
       const along = dx !== 0;
+      const mark = (g: THREE.BufferGeometry, fixed?: number) => {
+        const p = g.getAttribute('position');
+        const at = new Float32Array(p.count);
+        for (let v = 0; v < p.count; v++) at[v] = fixed ?? reach[i].start + (p.getX(v) - r.x0) * dx + (p.getZ(v) - r.y0) * dz;
+        return g.setAttribute('aAt', new THREE.BufferAttribute(at, 1));
+      };
       const bar = (thick: number, length: number, start: number, y = BEAM_Y, flat = false) => {
         const g = flat ? new THREE.BoxGeometry(along ? length : thick, 0.004, along ? thick : length) : new THREE.BoxGeometry(along ? length : thick, thick, along ? thick : length);
         const mid = start + length / 2;
-        return g.translate(r.x0 + dx * mid, y, r.y0 + dz * mid);
+        return mark(g.translate(r.x0 + dx * mid, y, r.y0 + dz * mid));
       };
       // Out of the piece's center, so a run ending at a mirror meets the next one there.
       const w = r.strong ? 1.8 : 1;
-      core.push(bar(0.065 * w, len - from, from));
-      (r.strong ? strong : glow).push(bar(0.2 * w, len - from, from));
-      const next = runs[i + 1];
-      if (into === Tile.Mirror && next && next.x0 === r.x1 && next.y0 === r.y1) {
+      core.push(bar(r.strong ? 0.09 : 0.035, len - from, from));
+      (r.strong ? strong : glow).push(bar(0.1 * w, len - from, from));
+      const next = runs.find((n) => n.by === i);
+      if (into === Tile.Mirror && next) {
         // Where it turns: a splash on the mirror's lit face, joining the beam in to the beam out.
-        const k = MIRROR_HALF / Math.SQRT2;
-        impact.push(new THREE.SphereGeometry(0.15 * w, 12, 8).translate(r.x1 + (Math.sign(next.x1 - next.x0) - dx) * k, BEAM_Y, r.y1 + (Math.sign(next.y1 - next.y0) - dz) * k));
+        const at = splash(r, next);
+        glow.push(mark(new THREE.SphereGeometry(0.09 * w, 12, 8).translate(at.x, at.y, at.z), reach[i].end));
       }
       if (!r.edge && (r.x1 % 1 !== 0 || r.y1 % 1 !== 0)) {
         // Stopped against a face (a standing block, a wall): a splash of light there.
-        impact.push(new THREE.SphereGeometry(r.strong ? 0.2 : 0.14, 12, 8).translate(r.x1, BEAM_Y, r.y1));
+        glow.push(mark(new THREE.SphereGeometry(r.strong ? 0.17 : 0.11, 12, 8).translate(r.x1, BEAM_Y, r.y1), reach[i].end));
       }
       if (r.edge) {
         // Fading out past the edge: shorter, fainter steps.
-        for (let k = 0; k < 4; k++) glow.push(bar(0.11 * w * (1 - k / 5), FADE_TILES / 4, len + (k * FADE_TILES) / 4));
+        for (let k = 0; k < 4; k++) glow.push(bar(0.09 * w * (1 - k / 5), FADE_TILES / 4, len + (k * FADE_TILES) / 4));
       }
-      // The trace on the floor, only over tiles (over a gap it would float).
+      // The trace on the floor, only over tiles (over a gap it would float): thin dashes, so it never reads as a beam.
       for (let s = 0; s < len; s += 0.5) {
         const cx = Math.round(r.x0 + dx * (s + 0.25));
         const cy = Math.round(r.y0 + dz * (s + 0.25));
         if (tileAt(this.level, cx, cy) === Tile.Empty) continue;
-        trace.push(bar(0.16 * w, 0.5, s, 0.012, true));
+        trace.push(bar(0.05 * w, 0.22, s + 0.14, 0.012, true));
       }
     }
     const add = (parts: THREE.BufferGeometry[], mat: THREE.Material, order: number) => {
       if (!parts.length) return;
       const m = new THREE.Mesh(mergeGeometries(parts.map((p) => p.toNonIndexed())), mat);
       m.renderOrder = order;
-      this.beams.add(m);
+      set.group.add(m);
       for (const p of parts) p.dispose();
     };
-    add(trace, this.traceMat, 1);
-    add(glow, this.glowMat, 3);
-    add(strong, this.strongMat, 3);
-    add(core, this.coreMat, 4);
-    add(impact, this.glowMat, 3);
+    add(trace, set.trace, 1);
+    add(glow, set.glow, 3);
+    add(strong, set.strong, 3);
+    add(core, set.core, 4);
   }
 
   dispose(): void {
-    for (const c of this.beams.children) (c as THREE.Mesh).geometry.dispose();
+    this.turn++;
+    for (const stop of this.pending) stop();
+    this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const set of [this.live, this.dying]) for (const m of [set.core, set.glow, set.strong, set.trace]) m.dispose();
     this.group.removeFromParent();
   }
 }
 
-export { crystalColor };
+/** The point on a mirror's lit face where run `r` turns into `next`. */
+function splash(r: BeamRun, next: BeamRun): THREE.Vector3 {
+  const k = MIRROR_HALF / Math.SQRT2;
+  return new THREE.Vector3(r.x1 + (Math.sign(next.x1 - next.x0) - Math.sign(r.x1 - r.x0)) * k, BEAM_Y, r.y1 + (Math.sign(next.y1 - next.y0) - Math.sign(r.y1 - r.y0)) * k);
+}

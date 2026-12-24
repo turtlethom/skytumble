@@ -221,7 +221,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried', 'beams', 'mirrors'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -341,6 +341,21 @@ describe('How To Play unlocks', () => {
     expect(rolls[1].blast?.opened).toEqual([{ x: 5, y: 0 }]);
     expect(rolls[5].outcome).toBe('win');
     expect(mechanicsIn(d.level)).toEqual(['bomb', 'dispenser']);
+  });
+
+  it('show a shadow dropping the wall beside a beam, and the block tipping into the gap', () => {
+    const b = run(entry('beams'));
+    // The press fires the crystal. Lying short of the beam the wall is up; standing in it the wall drops.
+    expect(b.map((r) => r.state.bridges & 1)).toEqual([1, 0, 1, 1]);
+    expect(b[3].outcome).toBe('win');
+    expect(mechanicsIn(findLevel('crystallab-01')!.level)).toEqual(['beams', 'mirrors']);
+  });
+
+  it('show a press turning a mirror, and the bridge its light puts out', () => {
+    const b = run(entry('mirrors'));
+    expect(initialState(entry('mirrors').level).bridges & 1).toBe(0);
+    expect(b[0].state.bridges & 1).toBe(1);
+    expect(b[3].outcome).toBe('win');
   });
 
   it('show the ash switch coating a standing block, then three moves on lava counting it down', () => {

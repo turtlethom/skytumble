@@ -1,8 +1,9 @@
 // Checks and transforms shared by the design tools: does each switch-wall color have to move, strip what
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
+import { crystalLint, flipLight, lightUses } from './light';
 import { crateShots, mineLint, mineUses, mineWork, shotsText } from './mine';
-import { Flow, Lamp, buryLevel, formatFlows, formatLevel, parseFlows, parseLevel } from '../../src/game/ascii';
+import { Flow, Lamp, buryLevel, formatFlows, formatLevel, lightLevel, parseFlows, parseLevel } from '../../src/game/ascii';
 import { Played, darkSteps, hasLights, lampsOf } from '../../src/game/lights';
 import { lightErrors } from '../../src/levels/validate';
 import { DIR_DELTA, DIRS, Dir, Level, Move, PAINT_NAMES, Paint, State, Tile } from '../../src/game/types';
@@ -163,6 +164,8 @@ export interface Draft {
   flows?: Flow[];
   /** What's under each cracked wall, a `buried:` line (World 10, phase 3). */
   buried?: string;
+  /** What each crystal piece is, a `light:` line (World 11). */
+  light?: string;
 }
 
 /**
@@ -188,6 +191,7 @@ export function toLevel(d: Draft): Level {
   if (d.paint) level.startPaint = d.paint;
   if (d.ash) level.ash = d.ash;
   if (d.buried) buryLevel(level, d.buried);
+  if (d.light) lightLevel(level, d.light);
   return level;
 }
 
@@ -260,13 +264,13 @@ export function backstops(level: Level, steps: Move[]): number {
   return n;
 }
 
-/** Groups that some switch in the level presses. */
+/** Groups that some switch in the level presses, or a receiver holds while lit (World 11). */
 function switchGroups(level: Level): Set<number> {
   // Buried switches (World 10, phase 3) count: their walls are in plain sight from the start.
   const open = unburied(level);
   const tiles = [...open.tiles, ...(level.ceiling?.tiles ?? [])];
   const groups = [...open.groups, ...(level.ceiling?.groups ?? [])];
-  return new Set(tiles.flatMap((t, i) => (isSwitch(t) ? [groups[i]] : [])));
+  return new Set(tiles.flatMap((t, i) => (isSwitch(t) || t === Tile.Receiver ? [groups[i]] : [])));
 }
 
 export interface WallColor {
@@ -383,8 +387,9 @@ export function strip(d: Draft, keep = ''): Draft {
       for (let x = 0; x < rows[y].length; x++) {
         const c = rows[y][x];
         // A spring stays: the solver doesn't need the basin, but validation fails a current without one.
-        // Lava stays too: to the block alone it's a gap, but it's what the level is made of.
-        if (c === '.' || c === 'S' || c === 'G' || c === '{' || 'YEz$'.includes(c) || keep.includes(c) || /^-+$/.test(rows[y].join(''))) continue;
+        // Lava stays too: to the block alone it's a gap, but it's what the level is made of. So do
+        // crystal pieces: the `light:` line names them in reading order.
+        if (c === '.' || c === 'S' || c === 'G' || c === '{' || 'YEz$`'.includes(c) || keep.includes(c) || /^-+$/.test(rows[y].join(''))) continue;
         const k = switchIndex(rows, x, y);
         const saved = [...switches];
         if (k >= 0) switches.splice(k, 1);
@@ -489,6 +494,8 @@ export function dropUnreachable(d: Draft): Draft {
 /** The same board seen from the other side: rows reversed, up and down belts and pads swapped, switches re-ordered. */
 export function flipNS(d: Draft): Draft {
   if (d.rows.some((r) => /^-{3,}/.test(r))) return d; // Two-layer levels keep their layout.
+  const light = d.light ? flipLight(d.rows, d.light) : undefined;
+  if (light === null) return d;
   const groupAt = new Map<string, number>();
   let k = 0;
   d.rows.forEach((r, y) => [...r].forEach((c, x) => SWITCH_CHARS.includes(c) && groupAt.set(`${x},${y}`, d.switches[k++] ?? 0)));
@@ -527,7 +534,7 @@ export function flipNS(d: Draft): Draft {
     }
     flows = parseFlows(flipped.join(' '));
   }
-  return { ...d, rows, switches, ...(d.gates ? { gates } : {}), ...(d.lamps ? { lamps } : {}), ...(flows ? { flows } : {}) };
+  return { ...d, rows, switches, ...(d.gates ? { gates } : {}), ...(d.lamps ? { lamps } : {}), ...(flows ? { flows } : {}), ...(light ? { light } : {}) };
 }
 
 /**
@@ -553,6 +560,8 @@ export function hidden(level: Level): string[] {
     [Tile.Dark]: 'dark tile', [Tile.Lamp]: 'light', [Tile.HoldSwitch]: 'held switch',
     // The mine: a fuse hidden is a blast the player can't plan.
     [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger', [Tile.Dispenser]: 'dispense button', [Tile.Charge]: 'charge',
+    // The crystal world: a beam reads from its pieces.
+    [Tile.Emitter]: 'emitter', [Tile.Receiver]: 'receiver', [Tile.Mirror]: 'mirror', [Tile.Prism]: 'prism',
   };
   const out: string[] = [];
   /** Whether a wall one or two tiles south hides the piece at x,y (and says so). */
@@ -777,6 +786,7 @@ export function lint(d: Draft): string[] {
   out.push(...lightLint(l));
   out.push(...idleStreams(l));
   out.push(...mineLint(l));
+  out.push(...crystalLint(l, COLOR));
   return out;
 }
 
@@ -986,7 +996,7 @@ export function usesInOrder(level: Level, steps: Move[]): string[] {
   let st = initialState(level);
   for (const m of steps) {
     const r = play(level, st, m);
-    seq.push(...waterUses(level, st, r), ...mineUses(level, st, r));
+    seq.push(...waterUses(level, st, r), ...mineUses(level, st, r), ...lightUses(level, st, r));
     st = r.state;
   }
   return seq;
@@ -1016,7 +1026,7 @@ export function report(d: Draft): Report | null {
     states: sol.explored,
     deadEnds: ex.nodes.size - ex.canWin.size,
     reachable: ex.nodes.size,
-    uses: [...ice.uses, ...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...lavaWork(level, sol.steps), ...mineWork(level, sol.steps)],
+    uses: [...ice.uses, ...padUses(level, sol.steps), ...flipUses(level, sol.steps), ...shapeUses(level, sol.steps), ...lavaWork(level, sol.steps), ...mineWork(level, sol.steps), ...lightWork(level, sol.steps)],
     pushes: ice.pushes,
     floorPar: parOf(tryLevel({ ...d, rows: floorRows })),
     moves: sol.moves.map((m) => LETTER[m]).join(''),
@@ -1027,6 +1037,18 @@ export function report(d: Draft): Report | null {
     order: usesInOrder(level, sol.steps),
     shots: shotsText(crateShots(level, sol.steps)),
   };
+}
+
+/** The light's uses along a solution. */
+function lightWork(level: Level, steps: Move[]): string[] {
+  const uses = new Set<string>();
+  let st = initialState(level);
+  for (const m of steps) {
+    const r = play(level, st, m);
+    lightUses(level, st, r).forEach((u) => uses.add(u));
+    st = r.state;
+  }
+  return [...uses];
 }
 
 /** The `!paint` and `!gates` option lines for a design block (empty strings when unused). */
@@ -1048,6 +1070,7 @@ export function block(name: string, d: Draft): string {
     d.flows?.length ? `!flow ${formatFlows(toLevel(d))}` : '',
     d.ash ? `!ash ${d.ash}` : '',
     d.buried ? `!buried ${d.buried}` : '',
+    d.light ? `!light ${d.light}` : '',
   ];
   return [`@${name}`, ...opts.filter(Boolean), ...d.rows].join('\n');
 }

@@ -474,7 +474,7 @@ const ARROWS = '^v<>';
 
 /**
  * Say what each crystal piece (`` ` `` in the grid, World 11) is, from a `light:` line: one entry per piece in reading
- * order. `e>` an emitter shining that way (`^ v < >`); `r1` a receiver of switch color 1; `/` or `\` a fixed mirror,
+ * order. `e>` an emitter shining that way (`^ v < >`), `e>1` one that starts dark and color 1 turns on and off; `r1` a receiver of switch color 1; `/` or `\` a fixed mirror,
  * `/0` one that color 0 turns to the other slant; `p^` a prism pointing that way, `p^2` one color 2 turns a quarter
  * turn clockwise; `w` a crystal wall. Pieces past the last entry are crystal walls.
  */
@@ -490,12 +490,12 @@ export function lightLevel(level: Level, text: string): Level {
       if (!/^[0-3]$/.test(rest)) throw new Error(`light: '${w}' has a color that isn't 0-3`);
       return c;
     };
-    const bad = () => new Error(`light: '${w}' is not e> r0 / \\ /0 p^ p^0 or w`);
+    const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 or w`);
     if (w === 'w') return;
     if (w[0] === 'e') {
       const d = ARROWS.indexOf(w[1] ?? '');
-      if (d < 0 || w.length !== 2) throw bad();
-      [level.tiles[i], level.groups[i]] = [Tile.Emitter, d];
+      if (d < 0) throw bad();
+      [level.tiles[i], level.groups[i]] = [Tile.Emitter, d + 4 * (color(w.slice(2)) + 1)];
     } else if (w[0] === 'r') {
       [level.tiles[i], level.groups[i]] = [Tile.Receiver, color(w.slice(1))];
       if (level.groups[i] < 0) throw bad();
@@ -516,7 +516,7 @@ export function formatLight(level: Level): string {
   level.tiles.forEach((t, i) => {
     const g = level.groups[i];
     const color = (c: number) => (c < 0 ? '' : String(c));
-    if (t === Tile.Emitter) words.push('e' + ARROWS[g]);
+    if (t === Tile.Emitter) words.push('e' + ARROWS[g & 3] + color((g >> 2) - 1));
     else if (t === Tile.Receiver) words.push('r' + g);
     else if (t === Tile.Mirror) words.push((g & 1 ? '\\' : '/') + color((g >> 1) - 1));
     else if (t === Tile.Prism) words.push('p' + ARROWS[g & 3] + color((g >> 2) - 1));

@@ -2,7 +2,7 @@
 // through on the real rules, over and over. Not levels anyone plays, so they aren't in a chapter file.
 // Moves are written out, not solved, so a scene can show every way a mechanic behaves in one loop, mistakes
 // included: standing and lying, pressed and pressed again. `[Z]` in a text is drawn as a key.
-import { buryLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
+import { buryLevel, lightLevel, parseFlows, parseLamps, parseLevel } from '../game/ascii';
 import { lavaOf } from '../game/rules';
 import { DIR_DELTA, DIRS, Level, Move, PAINT_NAMES, Tile } from '../game/types';
 import type { Chapter } from './format';
@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors';
 
 export interface Mechanic {
   id: MechanicId;
@@ -456,6 +456,25 @@ export const MECHANICS: Mechanic[] = [
     level: buryLevel(parseLevel(['S#F#Z#0##G', '....N.....']), 'o0'),
     moves: moves('RRRRRR'),
   },
+  {
+    id: 'beams',
+    name: 'Light beams',
+    text: 'A pink crystal shines a beam in a straight line. One with a colored line round its foot is dark until that color is switched on, and goes dark again when it\'s switched off. A receiver works its color for as long as the beam reaches it: its bridges stay out, its walls stay up or down. The beam runs at chest height, over gaps, low stone and a block lying down. A block standing in it casts a shadow, and the receiver goes dark until you move on. The light never hurts you.',
+    basic: false,
+    // The first roll fires the crystal, and the wall it works rises. Lying beside the beam nothing changes; standing in it the wall drops, and the block tips straight into the
+    // gap and on to the goal. The wall is east of the beam and the receiver well in front, so neither hides a thing.
+    level: lightLevel(parseLevel(['...`...', '.......', 'So##h#G', '.......', '.......', '...`...'], [1]), 'ev1 r0'),
+    moves: moves('RRRR'),
+  },
+  {
+    id: 'mirrors',
+    name: 'Mirrors',
+    text: 'A mirror bends a beam a quarter turn, on either face. One with a colored line round its foot turns to its other slant whenever that color is switched, and sends the beam the other way. It never moves from its tile, and you can\'t roll onto it.',
+    basic: false,
+    // The switch turns the mirror from off the board to the receiver: the bridge comes out, and the block crosses.
+    level: lightLevel(parseLevel(['`...`..', '.......', 'S#o##0G', '.......', '.......', '....`..'], [1]), 'r0 /1 e^'),
+    moves: moves('RRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -534,6 +553,9 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Dispenser)) found.add('dispenser');
   if (level.charges?.length) found.add('charge');
   if (level.cracks?.some((c) => c.under)) found.add('buried');
+  // The crystal world.
+  if (tiles.includes(Tile.Emitter)) found.add('beams');
+  if (tiles.includes(Tile.Mirror)) found.add('mirrors');
   return [...found];
 }
 

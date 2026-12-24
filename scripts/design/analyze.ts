@@ -5,15 +5,16 @@
 // where every pad sends the block, the closest it gets to the goal, and a map of where it can reach.
 // Env: TRACE=1 move-by-move trace · DIAG=1 diagnosis for solvable levels too · BLOCK=1 print each as a
 // design block (to copy a chapter level into a draft file).
-import { formatFlows, parseFlows } from '../../src/game/ascii';
+import { formatFlows, formatLight, parseFlows } from '../../src/game/ascii';
 import { blockCells, flowAt, heldSwitches, holed, initialState, layerView, play, tileAt } from '../../src/game/rules';
 import { Played, lightingAt } from '../../src/game/lights';
 import { Tile } from '../../src/game/types';
 import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { diagnose, explore } from './explore';
-import { archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUses, levelColors, lightReport, lightText, waterUses } from './checks';
+import { COLOR, archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUses, levelColors, lightReport, lightText, waterUses } from './checks';
 import { buriedAt, crateShots, kicks, mineUses, oneBombPar, pieceChar, shotsText } from './mine';
+import { lightState, lightUses } from './light';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -69,6 +70,7 @@ for (const arg of process.argv.slice(2)) {
       waterUses(level, st, r).forEach((u) => splitUses.add(u));
       lavaUses(level, st, r).forEach((u) => splitUses.add(u));
       mineUses(level, st, r).forEach((u) => splitUses.add(u));
+      lightUses(level, st, r).forEach((u) => splitUses.add(u));
       // Water: rides, a ride ending on a switch or a pad, a flight into a current, a rest half on water.
       if (r.motions.some((m) => m.kind === 'ride')) splitUses.add('ride');
       const lastRide = r.motions.map((m) => m.kind).lastIndexOf('ride');
@@ -100,10 +102,10 @@ for (const arg of process.argv.slice(2)) {
       const view = layerView(level, r.state.layer ?? 0);
       const dark = blockCells(r.state.block).flatMap(([x, y]) => (tileAt(view, x, y) === Tile.Dark ? [view.groups[y * level.width + x]] : []));
       const extra = `${heldSwitches(level, r.state).length ? ' HOLD' : ''}${dark.length ? (dark.some((c) => !((lit >> c) & 1)) ? ' DARK' : ' lit') : ''}`;
-      trace[trace.length - 1] += extra;
+      trace[trace.length - 1] += extra + (r.outcome === 'fall' ? '' : lightState(level, r.state, COLOR));
       st = r.state;
     }
-    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{_z$ENFZl()}\/]/g, '#'))), switches, on, level.startShape ?? 2));
+    const plain = solve(build(rows.map((l) => (/^-{3,}/.test(l) ? l : l.replace(/[~^v<>UDLR+\[\]AVruys{_z$ENFZl()}\/]/g, '#'))), switches, on, level.startShape ?? 2, undefined, [], [], [], undefined, '', formatLight(level)));
     // Held switches and their bridges as floor: how many moves keeping a hand on a held switch costs.
     const hf = heldFloor(level);
     const heldPlain = hf && solve(hf);
@@ -144,7 +146,7 @@ for (const arg of process.argv.slice(2)) {
         `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${ashText}${mineText}${backstopText}${stoneText_}${archText}${beltText}${swapText}`,
     );
     const seen = touched(level, sol.steps);
-    console.log(rows.map((r, y) => [...r].map((c, x) => ('.-'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));
+    console.log(rows.map((r, y) => [...r].map((c, x) => ('.-`'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));
     // Special pieces the solution never touches read as clutter (toy-17's stray cube switch). Raised walls
     // are left out: one the solution never bumps can still be doing its job.
     const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*BgF\\]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));

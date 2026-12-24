@@ -130,7 +130,8 @@ export enum Tile {
   Charge = 39,
   /**
    * The crystal world (World 11, settled 2026-12-21; DESIGN.md *World 11: the crystal world*): an emitter, a
-   * crystal pillar that always shines a beam its way (group = an index into DIRS). Solid, like a spring.
+   * crystal pillar that shines a beam its way (group = an index into DIRS + 4 × (color + 1)). Color -1 always shines;
+   * one of a switch color starts dark and shines while its color is switched (2026-12-23). Solid, like a spring.
    */
   Emitter = 40,
   /** A receiver (group = its switch color): its color stays switched while a beam reaches it, like a held switch. Solid. */

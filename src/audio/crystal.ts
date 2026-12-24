@@ -1,0 +1,74 @@
+// The crystal world's sounds (*Sound* in DESIGN.md), so far only its mechanics, which every world starts from: a beam
+// firing and going out, and a receiver crystal waking and going dark. Glass and pure tones, never hiss.
+
+import { BELL, hum, room, tone, bar, vary, type Kit, type SoundDef } from './synth';
+
+const MECH_GROUP = 'Mechanics (the crystal world\'s, every world\'s default)';
+
+/** A glassy hall: a longer, brighter room than a table's. */
+const hall = (k: Kit) => room(k, { seconds: 0.9, mix: 0.3, tone: 5200 });
+
+export const CRYSTAL_MECHANICS: SoundDef[] = [
+  {
+    id: 'beamOn',
+    name: 'A light beam firing',
+    group: MECH_GROUP,
+    seconds: 1.3,
+    variants: 3,
+    parts: [
+      'The charge: two soft tones a hair apart climb two octaves in 0.14 s, as the emitter glows up on screen.',
+      'The shot: a round tone drops from about 1500 to 520 Hz as the beam leaves, with a small struck-glass ping on its front.',
+      'The beam: a warm chord (330 Hz and its fifth, slightly beating) swells and fades in under a second. No hiss anywhere.',
+    ],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 330, 0.015);
+      for (const d of [1, 1.006]) hum(k, { seconds: 0.15, type: 'triangle', freq: [f * 0.67 * d, f * 2.67 * d], gain: (x) => 0.12 * (x / 0.15) ** 1.5 * Math.min(1, (0.15 - x) / 0.015), tone: 2400 }, r);
+      tone(k, { type: 'triangle', freq: f * 4.5, glideTo: f * 1.6, glideTime: 0.2, t: 0.14, attack: 0.004, decay: 0.26, gain: 0.2 }, r);
+      bar(k, { freq: f * 6, t: 0.14, gain: 0.08, decay: 0.4, ratios: BELL }, r);
+      for (const [m, g] of [[1, 0.13], [1.008, 0.1], [1.5, 0.07]] as const) tone(k, { freq: f * m, t: 0.15, attack: 0.09, decay: 0.75, gain: g }, r);
+    },
+  },
+  {
+    id: 'beamOff',
+    name: 'A light beam going out',
+    group: MECH_GROUP,
+    seconds: 0.9,
+    variants: 3,
+    parts: ['The beam\'s chord running down: the same two tones slide from 330 to about 90 Hz in under half a second, softening as they fall, with one dull glass tick as the emitter lets go.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 330, 0.015);
+      bar(k, { freq: f * 3, gain: 0.06, decay: 0.08, ratios: BELL }, r);
+      for (const [m, g] of [[1, 0.2], [1.5, 0.1]] as const) tone(k, { type: 'triangle', freq: f * m, glideTo: f * m * 0.27, glideTime: 0.42, attack: 0.008, decay: 0.45, gain: g }, r);
+    },
+  },
+  {
+    id: 'crystalLit',
+    name: 'A receiver crystal waking in the light',
+    group: MECH_GROUP,
+    seconds: 1.6,
+    variants: 3,
+    parts: ['Three struck glass bars climbing a chord (880, 1320 and 1760 Hz), 50 ms apart, ringing out in the hall over a soft low swell: the crystal takes the light and blazes up.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 880, 0.01);
+      [1, 1.5, 2].forEach((m, i) => bar(k, { freq: f * m, t: i * 0.05, gain: 0.13 - i * 0.02, decay: 0.8, ratios: BELL }, r));
+      tone(k, { freq: f / 2, attack: 0.05, decay: 0.5, gain: 0.12 }, r);
+    },
+  },
+  {
+    id: 'crystalDark',
+    name: 'A receiver crystal going dark',
+    group: MECH_GROUP,
+    seconds: 0.7,
+    variants: 3,
+    parts: ['The waking\'s first two notes the other way round (1320, then 880 Hz), short and muffled, over a small low sigh. Quieter than the waking: it happens every time the block\'s shadow falls.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 880, 0.01);
+      [1.5, 1].forEach((m, i) => bar(k, { freq: f * m, t: i * 0.06, gain: 0.08, decay: 0.16, ratios: [1, 2.76] }, r));
+      tone(k, { freq: f / 2, glideTo: f / 3, attack: 0.01, decay: 0.25, gain: 0.1 }, r);
+    },
+  },
+];

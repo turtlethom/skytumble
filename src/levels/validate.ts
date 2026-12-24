@@ -1,7 +1,8 @@
 import { blockCells, blockLength, buriedMask, findGoal, initialState, isRing, isSolid, isWall, lavaOf, layerView, play, ringLocked, tileAt, unburied, widestIsland } from '../game/rules';
 import { solve } from '../game/solver';
 import { lampOf } from '../game/ascii';
-import { Level, Move, State, Tile } from '../game/types';
+import { hasLight, isCrystal, traceLight } from '../game/beams';
+import { Block, Level, Move, State, Tile } from '../game/types';
 import { Chapter, HandmadeLevel } from './format';
 
 /**
@@ -433,6 +434,49 @@ function chargeErrors(level: Level): string[] {
   return errors;
 }
 
+/**
+ * The crystal world's checks (World 11, lab phase 1): one floor, the normal block, its settled partners (walls,
+ * bridges, planks, ice and pads); one receiver per color, and no switch in a receiver's color; and light that
+ * settles one way from where things stand. A receiver whose own color cuts its beam would flicker, and one whose
+ * color lights it would depend on what came before; both are refused, wherever the block could stand.
+ */
+const BEAM_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Ice, Tile.Pad, Tile.Emitter, Tile.Receiver, Tile.Mirror, Tile.Prism, Tile.CrystalWall]);
+
+export function beamErrors(level: Level): string[] {
+  if (!level.tiles.some(isCrystal) && !level.ceiling?.tiles.some(isCrystal)) return [];
+  const errors: string[] = [];
+  if (level.ceiling) errors.push('light stays on one floor');
+  if (level.startShape) errors.push('light only meets the normal block');
+  if (level.stones?.length || level.bomb || level.mines?.length || level.charges?.length || level.tiles.some((t) => !BEAM_TILES.has(t))) errors.push('light only mixes with the basics (floor, planks, switches, bridges), walls, ice and pads');
+  const receivers = level.tiles.flatMap((t, i) => (t === Tile.Receiver ? [level.groups[i]] : []));
+  if (!hasLight(level)) return receivers.length ? [...errors, 'receivers with no emitter to light them'] : errors;
+  if (!receivers.length) errors.push('an emitter with no receiver to light');
+  for (const g of new Set(receivers)) {
+    if (receivers.filter((r) => r === g).length > 1) errors.push(`color ${g} has more than one receiver`);
+    if (level.tiles.some((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch) && level.groups[i] === g)) errors.push(`color ${g} has both a receiver and a switch: a color is worked one way`);
+  }
+  const mask = receivers.reduce((m, g) => m | (1 << g), 0);
+  const blocks: Block[] = [{ x: -9, y: -9, o: 'X' }, ...level.tiles.flatMap((t, i): Block[] => (t === Tile.Empty || isCrystal(t) ? [] : [{ x: i % level.width, y: Math.floor(i / level.width), o: 'S' }]))];
+  for (const block of blocks) {
+    const settled = new Map<number, number>();
+    for (let start = 0; start < 16; start++) {
+      let now = start;
+      let next = now;
+      for (let round = 0; round < 6; round++) {
+        next = (now & ~mask) | ((level.bridgesOn ^ traceLight(level, block, now, level.bridgesOn).lit) & mask);
+        if (next === now) break;
+        now = next;
+      }
+      const where = block.o === 'S' ? ` with the block standing at ${block.x},${block.y}` : '';
+      const pressed = start & ~mask;
+      if (next !== now || traceLight(level, block, now, level.bridgesOn).lit !== (((now ^ level.bridgesOn) & mask))) return [...errors, `the light never settles${where}: a receiver's color cuts the beam lighting it`];
+      if (settled.has(pressed) && settled.get(pressed) !== now) return [...errors, `the light depends on what came before${where}: a receiver's color lights it`];
+      settled.set(pressed, now);
+    }
+  }
+  return errors;
+}
+
 export function lightErrors(level: Level): string[] {
   const errors: string[] = [];
   const press = new Set<number>();
@@ -460,7 +504,7 @@ export function lightErrors(level: Level): string[] {
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
   // Buried pieces (World 10, phase 3) count as the switches and fuses they are: what colors move, what fires.
   const open = unburied(h.level);
-  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open)];
+  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open), ...beamErrors(h.level)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');

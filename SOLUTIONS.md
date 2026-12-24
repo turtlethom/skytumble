@@ -3308,3 +3308,24 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 41-45  ↑ → ↓ → ↑◼●
 46-50  → ↑ → → →✔
 ```
+
+## `crystallab-01` Sunbridge
+
+```
+ 1- 5  ↓ → ↑● → ↓
+ 6-10  ↓ ↓ →● ↓● ←
+11-15  ↓ → → → ↑
+16-20  → ↑ ↑ → ↑
+21-24  ← ← ↑ →✔
+```
+
+## `crystallab-02` Silhouette
+
+```
+ 1- 5  ↑ → → → →
+ 6-10  → ↓● ← ↑ ↑
+11-15  →● ↑● ↑ ← ↓
+16-20  ← ↑ → ↓ ←
+21-25  ↑ ↑ →● ↑● ↑
+26-27  → →✔
+```

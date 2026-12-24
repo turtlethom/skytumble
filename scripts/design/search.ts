@@ -31,6 +31,7 @@ import { solve } from '../../src/game/solver';
 import { flipUses, iceUses, padUses, shapeUses } from '../../src/levels/validate';
 import { backstops, heldFloor, noBackstopPar, wallColors, wantMet, waterUses } from './checks';
 import { crateShots, mineUses } from './mine';
+import { lightUses } from './light';
 import { diagnose } from './explore';
 import { build, paintOpts, parseBlock, touched } from './lib';
 
@@ -41,7 +42,7 @@ const seeds = seedArg.includes('-')
 const want = wantArg.split(',').filter(Boolean);
 const reloadMax = process.env.RELOAD === undefined ? undefined : Number(process.env.RELOAD);
 const templateLines = readFileSync(file, 'utf8').trim().split('\n');
-const { rows: template, switches, on, shape, paint, gates, lamps, flows, ash, buried } = parseBlock(templateLines);
+const { rows: template, switches, on, shape, paint, gates, lamps, flows, ash, buried, light } = parseBlock(templateLines);
 // Coral Cay's currents: the template's flow line, carried through (the search never lays water, so it still fits).
 const flowLine = templateLines.find((l) => l.startsWith('!flow '));
 const clutter = Number(process.env.CLUTTER ?? 0.5);
@@ -74,7 +75,7 @@ const render = (choice: string[]) => {
 function score(rows: string[], floor = -Infinity): number {
   let level;
   try {
-    level = build(rows, switches, on, shape, paint, gates, lamps, flows, ash, buried);
+    level = build(rows, switches, on, shape, paint, gates, lamps, flows, ash, buried, light);
   } catch {
     return -1e9;
   }
@@ -98,7 +99,9 @@ function score(rows: string[], floor = -Infinity): number {
     r.pressed.forEach((c) => pressed.add(`${c.x},${c.y}`));
     const w = waterUses(level, st, r);
     const m = mineUses(level, st, r);
-    seq.push(...w, ...m);
+    const l = lightUses(level, st, r);
+    seq.push(...w, ...m, ...l);
+    for (const u of l) if (!uses.includes(u)) uses.push(u);
     for (const u of w) if (!uses.includes(u)) uses.push(u);
     // The mine's uses too (a wasted blast is no use).
     for (const u of m) if (u === 'wasted blast') wasted++;
@@ -141,7 +144,7 @@ function neededPlanks(rows: string[], par: number): number {
   for (const [x, y] of slots) {
     if (rows[y][x] !== 'f') continue;
     const swapped = rows.map((r, j) => (j === y ? r.slice(0, x) + '#' + r.slice(x + 1) : r));
-    const sol = solve(build(swapped, switches, on, shape, paint, gates, lamps, flows, ash, buried));
+    const sol = solve(build(swapped, switches, on, shape, paint, gates, lamps, flows, ash, buried, light));
     if (sol && sol.moves.length < par) n++;
   }
   return n;
@@ -149,7 +152,7 @@ function neededPlanks(rows: string[], par: number): number {
 
 const skeleton = render(slots.map((_, i) => (slotPalette[i] === palette ? '#' : '~')));
 const t0 = performance.now();
-const skeletonSol = solve(build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash, buried));
+const skeletonSol = solve(build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash, buried, light));
 const solveMs = performance.now() - t0;
 if (skeletonSol && !process.env.SEARCH_CHILD) {
   // The cost up front (2026-12-20: Artillery's open field took 15 minutes): each step solves a fill, and a fill
@@ -161,7 +164,7 @@ if (skeletonSol && !process.env.SEARCH_CHILD) {
 if (!skeletonSol) {
   // On stderr, so a redirected results file stays empty rather than holding a non-design.
   console.error('The template is unsolvable even with every ? as floor, so no fill can work. Diagnosis:');
-  console.error(diagnose(skeleton, build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash, buried)).join('\n'));
+  console.error(diagnose(skeleton, build(skeleton, switches, on, shape, paint, gates, lamps, flows, ash, buried, light)).join('\n'));
   process.exit(1);
 }
 
@@ -218,6 +221,7 @@ const opts = [
   flowLine ?? '',
   ash ? `!ash ${ash}` : '',
   buried ? `!buried ${buried}` : '',
+  light ? `!light ${light}` : '',
   lamps?.length ? `!lamps ${lamps.map((l) => `${l.timer || 'held'}${l.color ? `/${l.color}` : ''}`).join(' ')}` : '',
 ];
 console.log([`@score ${results[0].s.toFixed(1)} seed ${seedArg}`, ...opts.filter(Boolean), ...results[0].rows].join('\n'));

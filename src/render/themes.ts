@@ -408,6 +408,8 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
   paintlab: SPLATTER,
   // The Hollow Deep's lab: the readability test bed for its look.
   chasmlab: HOLLOW,
+  // The crystal world's lab, in its settled palette (the sky and scenery still to come).
+  crystallab: CRYSTAL,
 };
 
 /** Every theme by id, so `?theme=forest` can preview one on any level or on the tile sheet. */

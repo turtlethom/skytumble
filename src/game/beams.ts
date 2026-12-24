@@ -13,6 +13,8 @@ export interface BeamRun {
   strong: boolean;
   /** It leaves the map: drawn fading out past the edge. */
   edge: boolean;
+  /** The run it comes out of (an index into `Light.runs`, always an earlier one), or -1 straight from an emitter. */
+  by: number;
 }
 
 export interface Light {
@@ -44,8 +46,15 @@ export function mirrorSlant(group: number, bridges: number, startBridges: number
   return (group & 1) ^ (flipped(color, bridges, startBridges) ? 1 : 0);
 }
 
-/** A mirror's or prism's switch color, or -1 for a fixed one. */
+/** Whether an emitter shines now: one of a switch color starts dark, and shines while its color is switched (the user, 2026-12-23). */
+export function emitterOn(group: number, bridges: number, startBridges: number): boolean {
+  const color = (group >> 2) - 1;
+  return color < 0 || flipped(color, bridges, startBridges);
+}
+
+/** An emitter's, mirror's or prism's switch color, or -1 for a fixed one. */
 export function crystalColor(tile: Tile, group: number): number {
+  if (tile === Tile.Emitter) return (group >> 2) - 1;
   if (tile === Tile.Mirror) return (group >> 1) - 1;
   if (tile === Tile.Prism) return (group >> 2) - 1;
   return -1;
@@ -69,9 +78,20 @@ export function hasLight(level: Level): boolean {
   return has;
 }
 
+/** Switch colors a switch or a receiver works, a bit per color: a wall of any other color never moves. */
+const WORKED = new WeakMap<Tile[], number>();
+function workedMask(level: Level): number {
+  let mask = WORKED.get(level.tiles);
+  if (mask !== undefined) return mask;
+  mask = 0;
+  level.tiles.forEach((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch || t === Tile.ExtraHeavy || t === Tile.HoldSwitch || t === Tile.Receiver) && (mask! |= 1 << level.groups[i]));
+  WORKED.set(level.tiles, mask);
+  return mask;
+}
+
 /**
- * Every beam on this floor: from each emitter in a straight line, at chest height. It passes over gaps, the floor
- * and anything low (a lying block, a cube, a stone); a standing block, a raised wall or a crystal wall stops it at
+ * Every beam on this floor: from each shining emitter in a straight line, at chest height. It passes over gaps, the floor
+ * and anything low (a lying block, a cube, a stone, low stone: a wall no switch moves); a standing block, a raised wall or a crystal wall stops it at
  * its face; a receiver takes it; a mirror turns it; a prism splits it, or merges two into one strong beam.
  */
 export function traceLight(view: Level, block: Block, bridges: number, startBridges: number): Light {
@@ -81,19 +101,20 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
   const merges: number[] = [];
   const splits: number[] = [];
   let lit = 0;
+  const worked = workedMask(view);
   const standing = block.o === 'S' && blockLength(block) >= 2 ? blockCells(block)[0] : null;
   const seen = new Set<number>();
   /** Which ways beams came into each prism from its sides (bit per way), and the prisms already merging. */
   const sides = new Map<number, number>();
   const merged = new Set<number>();
-  const work: { x: number; y: number; d: number; strong: boolean }[] = [];
+  const work: { x: number; y: number; d: number; strong: boolean; by: number }[] = [];
   view.tiles.forEach((t, i) => {
-    if (t === Tile.Emitter) work.push({ x: i % width, y: Math.floor(i / width), d: view.groups[i], strong: false });
+    if (t === Tile.Emitter && emitterOn(view.groups[i], bridges, startBridges)) work.push({ x: i % width, y: Math.floor(i / width), d: view.groups[i] & 3, strong: false, by: -1 });
   });
   const stops = (x: number, y: number): boolean => {
     if (standing && standing[0] === x && standing[1] === y) return true;
     const t = tileAt(view, x, y);
-    if (isWall(t)) return wallUp(t, groupAt(view, x, y), bridges, startBridges);
+    if (isWall(t)) return ((worked >> groupAt(view, x, y)) & 1) === 1 && wallUp(t, groupAt(view, x, y), bridges, startBridges);
     if (isSluice(t)) return sluiceUp(t, groupAt(view, x, y), bridges, startBridges);
     return t === Tile.CrystalWall || t === Tile.Emitter;
   };
@@ -104,7 +125,7 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
     seen.add(key);
     const { dx, dy } = DIR_DELTA[DIRS[beam.d]];
     let [x, y] = [beam.x + dx, beam.y + dy];
-    const run = (x1: number, y1: number, edge = false) => runs.push({ x0: beam.x, y0: beam.y, x1, y1, strong: beam.strong, edge });
+    const run = (x1: number, y1: number, edge = false) => runs.push({ x0: beam.x, y0: beam.y, x1, y1, strong: beam.strong, edge, by: beam.by });
     for (;;) {
       if (x < 0 || y < 0 || x >= width || y >= height) {
         run(x - dx / 2, y - dy / 2, true);
@@ -126,7 +147,7 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
       if (t === Tile.Mirror) {
         run(x, y);
         const d = (mirrorSlant(g, bridges, startBridges) ? BACKSLASH : SLASH)[beam.d];
-        work.push({ x, y, d, strong: beam.strong });
+        work.push({ x, y, d, strong: beam.strong, by: runs.length - 1 });
         break;
       }
       if (t === Tile.Prism) {
@@ -135,14 +156,14 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
         if (beam.d === p) {
           // Into its back: out both sides.
           if (!splits.includes(cell)) splits.push(cell);
-          work.push({ x, y, d: CW[p], strong: beam.strong }, { x, y, d: CCW[p], strong: beam.strong });
+          work.push({ x, y, d: CW[p], strong: beam.strong, by: runs.length - 1 }, { x, y, d: CCW[p], strong: beam.strong, by: runs.length - 1 });
         } else if (beam.d !== OPPOSITE[p]) {
           const from = (sides.get(cell) ?? 0) | (1 << beam.d);
           sides.set(cell, from);
           if (from === ((1 << CW[p]) | (1 << CCW[p])) && !merged.has(cell)) {
             merged.add(cell);
             merges.push(cell);
-            work.push({ x, y, d: p, strong: true });
+            work.push({ x, y, d: p, strong: true, by: runs.length - 1 });
           }
         }
         break;

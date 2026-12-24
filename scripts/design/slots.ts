@@ -220,7 +220,7 @@ export function check(t: Template, k: number, limit: number, lo: number, hi: num
   let level: Level;
   try {
     const p = parseBlock(lay.lines);
-    level = build(p.rows, p.switches, p.on, p.shape, p.paint, p.gates, p.lamps, p.flows, p.ash, p.buried);
+    level = build(p.rows, p.switches, p.on, p.shape, p.paint, p.gates, p.lamps, p.flows, p.ash, p.buried, p.light);
   } catch {
     return null;
   }
