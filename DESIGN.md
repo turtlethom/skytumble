@@ -237,6 +237,8 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 **Amethyst Spires, batch 2 as built** (2026-12-24, both rebuilt with room after the first playtest, then committed):
 - `06` Two Roads (15×10, 44 moves, 76 states, no dead ends; the light is worth 15 moves): one button, a prism, two gates, two roads of panes. Out along the upper road, whose shadow opens the gate north; down the long way round; then the lower road, whose shadow opens the gate to the goal. *Changed from the pitch:* each road's crystal holds the gate beside its **own** road, because a gate only helps if you're standing next to it as your shadow drops it. The first build (12×9, 40 moves, 96 states, ten special tiles) was sent back as cluttered and cramped.
 - `07` Too Soon (15×8, 42 moves, 244 states, 134 dead ends): the wall falls when both buttons are on, whichever is second, and the laser it was holding back shuts the gate. Near button first, then through the gate, then the far one. The other order leaves you shut in with the near button. Five special tiles, down from the first build's twelve. The blue bridges don't change par (`walls` says so); they are what makes the wrong order a dead end.
+- `08` Second Nature (15×10, 36 moves, 114 states, no dead ends): one button, one beam crossed twice. Clear in it on row 2, the split lights the west crystal and the east wall goes down; the ring then brings you back into the beam on row 6, where your shadow drops the gate to the goal's island. The gate costs 10 moves, so the shadow is found, not stumbled on. The first build had the two tricks the other way round and its floor lopsided (sent back).
+- `09` Three's Company (17×10, 48 moves, 1282 states, no dead ends; pitched and first built as Guilt by Association, a name the user didn't like): three melts from three columns, one per set of walls. Column 7 clears the upper way, 5 the lower one, and 8 the pair in front of the third laser, whose light lowers the two gates of the lower way (worth 8 moves). The second build had that laser *shut* the gates, so its walls and crystal only mattered after a mistake and the user couldn't see why they were there.
 - *Lessons:* a press gives the same board whenever you make it, so doing something early only costs you if it can be done from the wrong **side**. A gate behind a one-wide gap never matters (only a standing block could get in anyway) unless something else can roll in there.
 - **Room** (the user, "we have plenty of space, let's use it"): boards go wide, not deep (10 rows at most, up to 23 columns), islands apart, few special tiles and none packed together, gates on the far side of a road so a raised one never hides it.
 - The starting block covers the two tiles behind it, not one: `lint` and a test now check both (`behindStart`).
@@ -1639,6 +1641,12 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-24, Second Nature and Three's Company committed.** "commit it, then start on both ways".
+
+**2026-12-24, `crystal-08` and `09`, second builds:** Second Nature good. In `09` the user didn't see why there was another set of crystal walls and an orange receiver, and didn't like the name. Rebuilt so lighting the receiver is a step of the solution, and renamed Three's Company. A piece that only matters after a mistake reads as a piece with no reason: every special piece does something on the right route.
+
+**2026-12-24, `crystal-08` and `09`, first builds:** Second Nature showed its two tricks in the wrong order (the shadow way out is the cooler one, so it belongs after the split) and its map felt off center. Guilt by Association was too simple for a ninth level, its last part a straightaway to the goal. Both rebuilt. From now on: no straight corridor after the trick, the cooler trick last, and the board centered.
 
 **2026-12-24 — the roomier Two Roads and Too Soon committed.** "commit it, then start on second nature and guilt by association" → Kept as rebuilt.
 
