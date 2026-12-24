@@ -347,3 +347,30 @@ describe('belts that light turns (World 11, 2026-12-24)', () => {
     }
   });
 });
+
+describe('Clear Conscience (crystallab-23)', () => {
+  const level = findLevel('crystallab-23')!.level;
+
+  it('keeps the gate up with a crystal block in front of it, and drops it for a solid one', () => {
+    const block = { x: 8, y: 4, o: 'S' as const };
+    // The walls down and the lasers on, as when the block gets there.
+    const state = { ...initialState(level), block, melted: 3, bridges: 2 };
+    const view = holed(level, state);
+    const receiver = 4 * level.width + 11;
+    expect(traceLight(view, block, 3, level.bridgesOn, true).lit & 1).toBe(1);
+    expect(traceLight(view, block, 3, level.bridgesOn, false).lit & 1).toBe(0);
+    expect(level.tiles[receiver]).toBe(Tile.Receiver);
+  });
+
+  it('is only ever crossed solid', () => {
+    let s = initialState(level);
+    for (const m of solve(level)!.moves) {
+      const r = step(level, s, m);
+      if (r.state.block.x === 8 && r.state.block.y === 2) expect(s.gem ?? false).toBe(false);
+      s = r.state;
+    }
+    // Without the mirrors, a crystal block would do, and the way is shorter.
+    const bare = { ...level, tiles: level.tiles.map((t) => (t === Tile.Mirror ? Tile.Empty : t)) };
+    expect(solve(bare)!.moves.length).toBeLessThan(solve(level)!.moves.length);
+  });
+});
