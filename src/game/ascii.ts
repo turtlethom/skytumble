@@ -486,7 +486,7 @@ export function lightWords(text: string): string[] {
  * Say what each crystal piece (`` ` `` in the grid, World 11) is, from a `light:` line: one entry per piece in reading
  * order. `e>` an emitter shining that way (`^ v < >`), `e>1` one that starts dark and color 1 turns on and off; `r1` a receiver of switch color 1; `/` or `\` a fixed mirror,
  * `/0` one that color 0 turns to the other slant; `p^` a prism pointing that way, `p^2` one color 2 turns a quarter
- * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them); `c` a crystal tile, which turns the block to crystal and back. Pieces past the last entry are crystal walls.
+ * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them); `c` a crystal tile, which turns the block to crystal and back; `b>1` a belt that runs backward while color 1 is switched. Pieces past the last entry are crystal walls.
  */
 export function lightLevel(level: Level, text: string): Level {
   const words = lightWords(text);
@@ -500,7 +500,7 @@ export function lightLevel(level: Level, text: string): Level {
       if (!/^[0-3]$/.test(rest)) throw new Error(`light: '${w}' has a color that isn't 0-3`);
       return c;
     };
-    const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 g c or w`);
+    const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 g c b>0 or w`);
     if (w === 'w') return;
     if (w === 'c') {
       level.tiles[i] = Tile.Gem;
@@ -523,6 +523,10 @@ export function lightLevel(level: Level, text: string): Level {
       const d = ARROWS.indexOf(w[1] ?? '');
       if (d < 0) throw bad();
       [level.tiles[i], level.groups[i]] = [Tile.Prism, d + 4 * (color(w.slice(2)) + 1)];
+    } else if (w[0] === 'b') {
+      const d = ARROWS.indexOf(w[1] ?? '');
+      if (d < 0 || w.length < 3) throw bad();
+      [level.tiles[i], level.groups[i]] = [Tile.Conveyor, d + 4 * (color(w.slice(2)) + 1)];
     } else throw bad();
   });
   return level;
@@ -541,6 +545,7 @@ export function formatLight(level: Level): string {
     else if (t === Tile.CrystalWall) words.push('w');
     else if (t === Tile.Pane) words.push('g');
     else if (t === Tile.Gem) words.push('c');
+    else if (t === Tile.Conveyor && g >= 4) words.push('b' + ARROWS[g & 3] + ((g >> 2) - 1));
   });
   while (words[words.length - 1] === 'w') words.pop();
   const out: string[] = [];
@@ -610,6 +615,7 @@ export function formatLevel(level: Level): string {
         else if (t === Tile.FlipLocked) row += RINGS_LOCKED[l.groups[i]];
         else if (t === Tile.Door) row += l.groups[i] === 1 ? '|' : '=';
         else if (t === Tile.Flip && l.groups[i] >= 0) row += RINGS_OPEN[l.groups[i]];
+        else if (t === Tile.Conveyor && l.groups[i] >= 4) row += '`';
         else if (t === Tile.Conveyor) row += CONVEYOR_CHARS[DIRS[l.groups[i]]];
         else if (t === Tile.Pad) row += PAD_CHARS[DIRS[l.groups[i]]];
         else if (t === Tile.Lava && l.groups[i] === 4) row += 'z';

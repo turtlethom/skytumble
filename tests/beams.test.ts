@@ -2,7 +2,7 @@ import { explore } from '../scripts/design/explore';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { formatLight, lightLevel, parseLevel } from '../src/game/ascii';
-import { struckWalls, traceLight } from '../src/game/beams';
+import { beltWay, struckWalls, traceLight } from '../src/game/beams';
 import { flightLandings, holed, initialState, paned, step } from '../src/game/rules';
 import { solve, stateKey } from '../src/game/solver';
 import { type State, Tile } from '../src/game/types';
@@ -309,5 +309,41 @@ describe('the crystal block (the user\'s rules, 2026-12-24)', () => {
     const ex = explore(findLevel('crystallab-17')!.level);
     const poses = (gem: boolean) => new Set([...ex.nodes.values()].filter((n) => !!n.state.gem === gem).map((n) => `${JSON.stringify(n.state.block)}${n.state.bridges}${n.state.melted ?? 0}`));
     expect([...poses(true)].some((k) => poses(false).has(k))).toBe(true);
+  });
+});
+
+describe('belts that light turns (World 11, 2026-12-24)', () => {
+  const row = () => lightLevel(parseLevel(['`S````#G`']), 'e> b>0 b>0 b>0 b>0 r0');
+
+  it('run the other way while their color is switched, and say so in the light line', () => {
+    const level = row();
+    const g = level.groups[2];
+    expect([beltWay(g, 0, 0), beltWay(g, 1, 0), beltWay(g, 2, 0)]).toEqual([3, 2, 3]);
+    expect(beltWay(3, 1, 0)).toBe(3);
+    expect(formatLight(level)).toBe('e> b>0 b>0 b>0 b>0 r0');
+    expect(beamErrors(level)).toEqual([]);
+  });
+
+  it('push the way they ran as the move began', () => {
+    const level = row();
+    // Standing in the beam keeps the crystal dark, so the belts still run as laid under the roll that lets the light by.
+    const out = step(level, initialState(level), 'right');
+    expect(out.state.block).toEqual({ x: 3, y: 0, o: 'X' });
+    const back = step(level, out.state, 'right');
+    expect(back.motions[back.motions.length - 1]).toMatchObject({ kind: 'push', dir: 'left' });
+  });
+
+  it('need a crystal of their color', () => {
+    expect(beamErrors(lightLevel(parseLevel(['`S``#G`']), 'e> b>1 b>1 r0')).join()).toContain('belts of color 1');
+    expect(() => lightLevel(parseLevel(['`S`G`']), 'e> b> r0')).toThrow();
+  });
+
+  it('Undertow and Return Ticket can\'t be won with the belts as laid', () => {
+    for (const id of ['crystallab-21', 'crystallab-22']) {
+      const level = findLevel(id)!.level;
+      const laid = { ...level, groups: level.groups.map((g, i) => (level.tiles[i] === Tile.Conveyor ? g & 3 : g)) };
+      expect(solve(laid)).toBeNull();
+      expect(solve(level)).not.toBeNull();
+    }
   });
 });

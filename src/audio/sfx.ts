@@ -34,7 +34,7 @@ export type SoundId =
   | 'waterRide' | 'waterSettle' | 'stoneNudge' | 'stoneLodge' | 'stoneLost' | 'sluice'
   | 'burn' | 'lavaCut' | 'lavaPour' | 'lavaChurn' | 'stoneCool' | 'ashOn' | 'ashSpend'
   | 'crateRise' | 'crateKick' | 'fling' | 'crateLost' | 'fuse' | 'crateBlast' | 'mineBlast' | 'chargeDrop' | 'dispense' | 'unearth'
-  | 'beamOn' | 'beamOff' | 'crystalLit' | 'crystalDark' | 'crystalMelt' | 'paneOn' | 'paneOff' | 'beamBlocked' | 'gemOn' | 'gemOff' | 'beamSplit';
+  | 'beamOn' | 'beamOff' | 'crystalLit' | 'crystalDark' | 'crystalMelt' | 'paneOn' | 'paneOff' | 'beamBlocked' | 'gemOn' | 'gemOff' | 'beamSplit' | 'beltTurn';
 
 /**
  * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds

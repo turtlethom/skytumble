@@ -1,4 +1,4 @@
-import { crystalWalls, hasLight, hasPanes, isCrystal, receiverMask, struckWalls, traceLight, wallChain } from './beams';
+import { beltWay, crystalWalls, hasLight, hasPanes, isCrystal, receiverMask, struckWalls, traceLight, wallChain } from './beams';
 import { ASH_MOVES, Block, DIR_DELTA, DIRS, Dir, Level, Move, Paint, State, Tile } from './types';
 
 /** `bump`: something in the way stopped the roll, and nothing changed: it isn't a move. */
@@ -847,10 +847,13 @@ function rideOn(level: Level, state: State, b: Block): { motions: Motion[]; bloc
   return { motions, block: cur, hit };
 }
 
-/** The direction conveyors push the block, if it is fully on conveyors that all agree. */
-function conveyorPush(level: Level, b: Block): Dir | null {
+/**
+ * The direction conveyors push the block, if it is fully on conveyors that all agree. Belts light turns run the way
+ * they did as the move began, like walls and light panes: rolling out of a beam, the push is the one your shadow set.
+ */
+function conveyorPush(level: Level, b: Block, bridges: number): Dir | null {
   if (!fullyOn(level, b, Tile.Conveyor)) return null;
-  const dirs = new Set(blockCells(b).map(([x, y]) => groupAt(level, x, y)));
+  const dirs = new Set(blockCells(b).map(([x, y]) => beltWay(groupAt(level, x, y), bridges, level.bridgesOn)));
   return dirs.size === 1 ? DIRS[[...dirs][0]] : null;
 }
 
@@ -1542,7 +1545,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     }
     // Wholly on flowing water that carries it nowhere (a bend whose halves point apart): swept under too.
     if (onWater(view, state, block)) return fell(state.bridges);
-    const push = pushed ? null : conveyorPush(view, block);
+    const push = pushed ? null : conveyorPush(view, block, state.bridges);
     if (push) {
       pushed = true;
       // A wall where the belt would push holds the block where it is. The belt tries again only the

@@ -741,7 +741,7 @@ export function lint(d: Draft): string[] {
   // A belt pushing at a wall, with solid ground behind it: the block can lie across the two and roll
   // straight onto the wall's tile, skipping the ride.
   l.tiles.forEach((t, i) => {
-    if (t !== Tile.Conveyor) return;
+    if (t !== Tile.Conveyor || l.groups[i] >= 4) return;
     const [x, y] = [i % l.width, Math.floor(i / l.width)];
     const { dx, dy } = DIR_DELTA[DIRS[l.groups[i]]];
     const at = (cx: number, cy: number) => (cx < 0 || cy < 0 || cx >= l.width || cy >= l.height ? Tile.Empty : l.tiles[cy * l.width + cx]);

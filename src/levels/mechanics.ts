@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts';
 
 export interface Mechanic {
   id: MechanicId;
@@ -506,6 +506,15 @@ export const MECHANICS: Mechanic[] = [
     level: lightLevel(parseLevel(['`S#`#`..', '.#......', '.#......', '.###``#G'], []), 'e> c e< w w'),
     moves: moves('RRLLDDRRRR'),
   },
+  {
+    id: 'lightBelts',
+    name: 'Belts turned by light',
+    text: "A belt with colored rails belongs to the crystal of that color. While the crystal is lit, the belt runs the other way. Watch the arrows: a belt pushes you the way they pointed as you started your move, so rolling out of a beam you were blocking, you still get the push you saw.",
+    basic: false,
+    // Off the beam's row onto belts still running south; the light gets by, they turn, and they push it north again.
+    level: lightLevel(parseLevel(['`S.`', '.`#.', '.`#.', '.`G.', '.#..'], []), 'e> r0 bv0 bv0 bv0'),
+    moves: moves('DDURD'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -590,6 +599,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Prism)) found.add('prisms');
   if (tiles.includes(Tile.Pane)) found.add('panes');
   if (tiles.includes(Tile.Gem)) found.add('gem');
+  if (tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4)) found.add('lightBelts');
   return [...found];
 }
 

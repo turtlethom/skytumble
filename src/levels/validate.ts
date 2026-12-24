@@ -1,7 +1,7 @@
 import { blockCells, blockLength, buriedMask, findGoal, holed, initialState, isRing, isSolid, isWall, lavaOf, layerView, play, ringLocked, tileAt, unburied, widestIsland } from '../game/rules';
 import { solve } from '../game/solver';
 import { lampOf } from '../game/ascii';
-import { crystalWalls, hasLight, isCrystal, struckWalls, traceLight, wallChain } from '../game/beams';
+import { crystalColor, crystalWalls, hasLight, isCrystal, struckWalls, traceLight, wallChain } from '../game/beams';
 import { Block, Level, MAX_CRYSTAL_WALLS, Move, State, Tile } from '../game/types';
 import { Chapter, HandmadeLevel } from './format';
 
@@ -443,13 +443,17 @@ function chargeErrors(level: Level): string[] {
 const BEAM_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Ice, Tile.Conveyor, Tile.Pad, Tile.Emitter, Tile.Receiver, Tile.Mirror, Tile.Prism, Tile.CrystalWall, Tile.Pane, Tile.Gem]);
 
 export function beamErrors(level: Level): string[] {
-  if (!level.tiles.some(isCrystal) && !level.ceiling?.tiles.some(isCrystal)) return [];
+  const turning = level.tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4);
+  if (!level.tiles.some(isCrystal) && !level.ceiling?.tiles.some(isCrystal)) return turning ? ['belts that light turns, with no crystals'] : [];
   const errors: string[] = [];
   if (level.ceiling) errors.push('light stays on one floor');
   if (level.startShape) errors.push('light only meets the normal block');
   if (level.stones?.length || level.bomb || level.mines?.length || level.charges?.length || level.tiles.some((t) => !BEAM_TILES.has(t))) errors.push('light only mixes with the basics (floor, planks, switches, bridges), walls, ice, belts and pads');
   if (level.tiles.includes(Tile.Gem) && !hasLight(level)) errors.push('a crystal tile with no beam for the block to stand in');
   const receivers = level.tiles.flatMap((t, i) => (t === Tile.Receiver ? [level.groups[i]] : []));
+  for (const g of new Set(level.tiles.flatMap((t, i) => (t === Tile.Conveyor && level.groups[i] >= 4 ? [crystalColor(t, level.groups[i])] : [])))) {
+    if (!receivers.includes(g)) errors.push(`belts of color ${g} have no receiver to turn them`);
+  }
   if (!hasLight(level)) return receivers.length ? [...errors, 'receivers with no emitter to light them'] : errors;
   if (!receivers.length && !crystalWalls(level).length && !level.tiles.includes(Tile.Pane)) errors.push('an emitter with no receiver to light');
   for (const g of new Set(receivers)) {

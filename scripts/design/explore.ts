@@ -107,7 +107,7 @@ function tileName(level: Level, x: number, y: number, bridges: number): string {
     case Tile.Pad:
       return `pad ${DIRS[g]}`;
     case Tile.Conveyor:
-      return `belt ${DIRS[g]}`;
+      return `belt ${DIRS[g & 3]}${g >= 4 ? ' (light turns it)' : ''}`;
     default:
       return Tile[t].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
   }

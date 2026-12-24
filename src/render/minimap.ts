@@ -153,8 +153,8 @@ export function miniMap(level: Level): string {
         }
       } else if (t === Tile.Conveyor) {
         parts.push(
-          `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +
-            ` transform="rotate(${ARROW_DEG[g]} ${cx} ${cy})"/>`,
+          `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${g >= 4 ? GROUP_COLORS[((g >> 2) - 1) % 4] : cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +
+            ` transform="rotate(${ARROW_DEG[g & 3]} ${cx} ${cy})"/>`,
         );
       }
     }

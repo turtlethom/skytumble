@@ -54,11 +54,17 @@ export function emitterOn(group: number, bridges: number, startBridges: number):
   return color < 0 || flipped(color, bridges, startBridges);
 }
 
-/** An emitter's, mirror's or prism's switch color, or -1 for a fixed one. */
+/** The way a belt runs now (an index into DIRS): one of a switch color runs backward while its color is switched (World 11, 2026-12-24). */
+export function beltWay(group: number, bridges: number, startBridges: number): number {
+  return flipped((group >> 2) - 1, bridges, startBridges) ? OPPOSITE[group & 3] : group & 3;
+}
+
+/** An emitter's, mirror's, prism's or belt's switch color, or -1 for a fixed one. */
 export function crystalColor(tile: Tile, group: number): number {
   if (tile === Tile.Emitter) return (group >> 2) - 1;
   if (tile === Tile.Mirror) return (group >> 1) - 1;
   if (tile === Tile.Prism) return (group >> 2) - 1;
+  if (tile === Tile.Conveyor) return (group >> 2) - 1;
   return -1;
 }
 

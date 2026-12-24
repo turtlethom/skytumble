@@ -179,4 +179,20 @@ export const CRYSTAL_MECHANICS: SoundDef[] = [
       for (const [m, g] of [[0.5, 0.1], [0.504, 0.08]] as const) tone(k, { freq: f * m, t: 0.04, attack: 0.05, decay: 0.5, gain: g }, r);
     },
   },
+  {
+    id: 'beltTurn',
+    name: 'Belts turning round as their crystal lights or goes dark',
+    group: MECH_GROUP,
+    seconds: 0.8,
+    variants: 3,
+    parts: ['The drive letting go and catching the other way: a damped metal knock (210 Hz), the motor dipping and coming back up (130 falling to 70, then up to 140 Hz), and a second, higher knock (290 Hz) 230 ms later. Smooth tones and struck metal, no grit.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 1, 0.02);
+      bar(k, { freq: 210 * f, gain: 0.25, decay: 0.1, ratios: [1, 2.76] }, r);
+      tone(k, { type: 'triangle', freq: 130 * f, glideTo: 70 * f, glideTime: 0.12, attack: 0.01, decay: 0.16, gain: 0.22 }, r);
+      tone(k, { type: 'triangle', freq: 70 * f, glideTo: 140 * f, glideTime: 0.16, t: 0.13, attack: 0.03, decay: 0.22, gain: 0.22 }, r);
+      bar(k, { freq: 290 * f, t: 0.23, gain: 0.22, decay: 0.12, ratios: [1, 2.76] }, r);
+    },
+  },
 ];

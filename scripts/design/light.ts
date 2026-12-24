@@ -1,11 +1,11 @@
 // The crystal world's light (World 11) for the design tools: what it does along a solution, what a draft's beams
 // do and never do, and the `light:` line turned over with the board.
-import { crystalColor, crystalWalls, emitterOn, hasLight, isCrystal, mirrorSlant, prismPoints, traceLight } from '../../src/game/beams';
+import { beltWay, crystalColor, crystalWalls, emitterOn, hasLight, isCrystal, mirrorSlant, prismPoints, traceLight } from '../../src/game/beams';
 import { lightWords } from '../../src/game/ascii';
 import type { StepResult } from '../../src/game/rules';
 import { blockCells, holed, isWall, play } from '../../src/game/rules';
 import { solve } from '../../src/game/solver';
-import { Block, Level, State, Tile } from '../../src/game/types';
+import { Block, DIRS, Level, State, Tile } from '../../src/game/types';
 import { explore } from './explore';
 
 /** A block lying off the board: it casts no shadow. */
@@ -20,7 +20,7 @@ export function shadowed(level: Level, s: State): number {
 }
 
 /** What a move did with light: `shadow` (the block's shadow now darkens a receiver), `light` (a receiver came on), `beam on` and `beam off` (a switch worked an emitter), `mirror turn`, `prism turn`, `split` and `merge` (a prism starts to), `melt`, `pane` and `pane stand` (resting on light), `gem` and `solid` (a crystal tile turned the block), `block split` and `block merge` (the crystal block in the light). */
-export function lightUses(level: Level, before: State, r: Pick<StepResult, 'state' | 'outcome' | 'melted' | 'gemmed'>): string[] {
+export function lightUses(level: Level, before: State, r: Pick<StepResult, 'state' | 'outcome' | 'melted' | 'gemmed'> & Partial<Pick<StepResult, 'motions'>>): string[] {
   if (!hasLight(level) || r.outcome === 'fall') return [];
   const uses: string[] = [];
   if (shadowed(level, r.state) & ~shadowed(level, before)) uses.push('shadow');
@@ -31,6 +31,11 @@ export function lightUses(level: Level, before: State, r: Pick<StepResult, 'stat
   prism(now.merges, was.merges, 'merge');
   if (r.gemmed) uses.push(r.state.gem ? 'gem' : 'solid');
   if (r.melted?.length) uses.push('melt');
+  // Carried by a belt light turns: the way it was laid, or back.
+  for (const m of r.motions ?? []) {
+    const g = m.kind === 'push' ? level.groups[m.from.y * level.width + m.from.x] : -1;
+    if (g >= 4) uses.push(DIRS[g & 3] === m.dir ? 'belt out' : 'belt back');
+  }
   // On light panes: standing on one puts out the ones beyond it.
   const onPane = blockCells(r.state.block).some(([x, y]) => level.tiles[y * level.width + x] === Tile.Pane);
   if (onPane) uses.push(r.state.block.o === 'S' ? 'pane stand' : 'pane');
@@ -39,6 +44,7 @@ export function lightUses(level: Level, before: State, r: Pick<StepResult, 'stat
     const g = level.groups[i];
     if (crystalColor(t, g) < 0) return;
     if (t === Tile.Emitter && emitterOn(g, before.bridges, on) !== emitterOn(g, r.state.bridges, on)) uses.push(emitterOn(g, r.state.bridges, on) ? 'beam on' : 'beam off');
+    if (t === Tile.Conveyor && beltWay(g, before.bridges, on) !== beltWay(g, r.state.bridges, on)) uses.push('belt turn');
     if (t === Tile.Mirror && mirrorSlant(g, before.bridges, on) !== mirrorSlant(g, r.state.bridges, on)) uses.push('mirror turn');
     if (t === Tile.Prism && prismPoints(g, before.bridges, on) !== prismPoints(g, r.state.bridges, on)) uses.push('prism turn');
   });
@@ -104,6 +110,13 @@ export function crystalLint(level: Level, names: string[]): string[] {
     const without = solve({ ...level, tiles: level.tiles.map((t) => (t === Tile.Gem ? Tile.Floor : t)) })?.moves.length;
     const par = solve(level)?.moves.length;
     if (without !== undefined && par !== undefined && without <= par) out.push(`WARN: with the crystal tile plain floor par is ${without}: nothing needs the block to be crystal`);
+  }
+  // Belts light turns: laid for good either way, each has to change par, or the light may as well leave them alone.
+  if (level.tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4)) {
+    const best = solve(level)?.moves.length;
+    const fixed = (back: boolean) => solve({ ...level, groups: level.groups.map((g, i) => (level.tiles[i] === Tile.Conveyor && g >= 4 ? (back ? [1, 0, 3, 2][g & 3] : g & 3) : g)) })?.moves.length;
+    const [out1, back1] = [fixed(false), fixed(true)];
+    out.push(`${out1 === best || back1 === best ? 'WARN' : 'note'}: with its light-turned belts running one way for good par is ${out1 ?? 'unsolvable'} as laid, ${back1 ?? 'unsolvable'} the other way (it's ${best})`);
   }
   const at = (i: number) => `${i % level.width},${Math.floor(i / level.width)}`;
   const [everLit, everDark, reached] = [new Set<number>(), new Set<number>(), new Set<number>()];

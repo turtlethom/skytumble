@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ashMoves, blockCells, crossOf, holed, paned, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
-import { hasPanes } from '../game/beams';
+import { beltWay, hasPanes } from '../game/beams';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
@@ -182,6 +182,8 @@ const SLIDE_FADE_FROM = 0.45;
 const SLIDE_FADE_TAIL_S = 0.12;
 /** Conveyor chevrons travel one tile length per this many ms. */
 const BELT_MS = 1100;
+/** A belt light turns, spinning its arrows round. */
+const BELT_TURN_MS = 340;
 /**
  * Falls (`World.fall`): gravity (tiles per second squared); how fast a block half on starts tipping over the edge,
  * how fast it tips faster, how far it turns before letting go (radians), and how much of its spin it keeps as it
@@ -494,6 +496,8 @@ export class World {
     /** 0–1 flare while the belt is shoving the block. */
     boost: number;
   }[] = [];
+  /** Belts that light turns, by cell key: `run` is what spins round as one starts running the other way. */
+  private turners = new Map<number, { group: number; run: THREE.Group; way: number; turn: number }>();
   /** Launch-pad arrows by cell key (y * 10000 + x), so a launch can flash them. */
   private padArrows = new Map<number, { mat: THREE.MeshStandardMaterial; boost: number }>();
   /** Wind streaks drifting over each pad along its arrow. */
@@ -829,6 +833,7 @@ export class World {
     this.clearGold();
     this.goalCaps = [];
     this.chevrons = [];
+    this.turners.clear();
     this.padArrows.clear();
     this.gusts = [];
     this.swirls = [];
@@ -1536,20 +1541,25 @@ export class World {
       belt.position.y = -0.09;
       g.add(belt, earth(jitter, this.theme));
       // Chevrons are built pointing +x (right), then the whole belt top turns to face its arrow.
-      const dir = DIRS[group];
+      const dir = DIRS[group & 3];
+      // A belt that light turns wears its crystal's color, rails and arrows (World 11, 2026-12-24).
+      const lightColor = group >= 4 ? this.groupColor((group >> 2) - 1) : null;
+      const run = new THREE.Group();
       const top = new THREE.Group();
       top.rotation.y = BELT_ROTATION[dir];
+      top.add(run);
+      if (lightColor !== null) this.turners.set(cell, { group, run, way: group & 3, turn: 0 });
       if (plastic) {
         // Tank-tread links that scroll with the arrows, between ivory rails.
         const tread = new THREE.Mesh(treadGeometry, treadMaterial());
         tread.rotation.x = -Math.PI / 2;
         tread.position.y = 0.006;
         tread.receiveShadow = true;
-        top.add(tread);
+        run.add(tread);
       }
       for (const side of [-1, 1]) {
         const { brass } = this.theme.finish;
-        const rail = plastic && switchBase !== undefined
+        const rail = lightColor !== null ? box(0.98, 0.07, 0.1, lightColor, { roughness: 0.45 }) : plastic && switchBase !== undefined
           ? box(0.98, 0.05, 0.08, switchBase, { roughness: 0.3 })
           : box(0.98, 0.05, 0.08, brass ?? this.theme.finish.rail ?? COLORS.rail, brass === undefined ? {} : { metalness: 0.15, roughness: 0.5 });
         rail.position.set(0, 0.02, side * 0.44);
@@ -1561,8 +1571,8 @@ export class World {
         }
       }
       for (const phase of [0, 0.5]) {
-        const chevron = makeChevron(CONVEYOR_COLORS[dir]);
-        top.add(chevron);
+        const chevron = makeChevron(lightColor ?? CONVEYOR_COLORS[dir]);
+        run.add(chevron);
         this.chevrons.push({ obj: chevron, phase, cell, mat: chevron.userData.mat, dir, boost: 0 });
       }
       g.add(top);
@@ -4026,8 +4036,55 @@ export class World {
     });
   }
 
+  /** Set a belt that light turns straight to the way it runs. */
+  private faceBelt(cell: number, way: number): void {
+    const b = this.turners.get(cell);
+    if (!b) return;
+    b.turn++;
+    b.way = way;
+    b.run.rotation.y = way === (b.group & 3) ? 0 : Math.PI;
+    b.run.scale.setScalar(1);
+    for (const c of this.chevrons) if (c.cell === cell) c.dir = DIRS[way];
+  }
+
+  /** Turn every belt whose crystal lit or went dark, as the light gets there: its arrows spin round and run the other way. Nothing waits for it. */
+  private turnBelts(state: State, animate: boolean): void {
+    if (!this.turners.size) return;
+    const waits = new Set<number>();
+    for (const [cell, b] of this.turners) {
+      const way = beltWay(b.group, state.bridges, this.level!.bridgesOn);
+      if (!animate) {
+        this.faceBelt(cell, way);
+        continue;
+      }
+      if (way === b.way) continue;
+      const turn = ++b.turn;
+      b.way = way;
+      const wait = this.crystal?.gateDelay((b.group >> 2) - 1) ?? 0;
+      waits.add(wait);
+      const from = b.run.rotation.y;
+      const to = way === (b.group & 3) ? 0 : Math.PI;
+      const span = wait + BELT_TURN_MS;
+      void this.tween(span, (t) => {
+        if (turn !== b.turn) return;
+        const k = Math.max(0, t * span - wait) / BELT_TURN_MS;
+        b.run.rotation.y = from + (to - from) * easeOut(k);
+        // Drawn in as they swing, so the arrows stay clear of the rails.
+        b.run.scale.setScalar(1 - 0.25 * Math.sin(Math.PI * Math.min(1, k)));
+        for (const c of this.chevrons) {
+          if (c.cell !== cell) continue;
+          c.boost = 0.8 * Math.sin(Math.PI * Math.min(1, k));
+          if (k > 0.5) c.dir = DIRS[way];
+        }
+      });
+    }
+    for (const wait of waits) this.sound('beltTurn', wait / 1000);
+  }
+
   /** Light up the whole belt run the block is on, rippling away from it in the push direction. */
   private flareBelts(b: Block, dir: Dir): void {
+    // A belt still turning as it shoves shows the way it shoves.
+    for (const [x, y] of blockCells(b)) this.faceBelt(y * 10000 + x, DIRS.indexOf(dir));
     const byCell = new Map(this.chevrons.filter((c) => c.dir === dir).map((c) => [c.cell, c] as const));
     const depth = new Map<number, number>();
     const queue = blockCells(b).map(([x, y]) => this.layer * 1e8 + y * 10000 + x).filter((k) => byCell.has(k));
@@ -4082,6 +4139,7 @@ export class World {
    */
   setHolds(state: State, animate = true): void {
     this.crystal?.sync(state, animate);
+    this.turnBelts(state, animate);
     const layer = state.layer ?? 0;
     const w = this.level?.width ?? 1;
     const resting = new Set([

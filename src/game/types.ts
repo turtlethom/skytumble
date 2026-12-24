@@ -207,7 +207,8 @@ export interface Level {
   tiles: Tile[];
   /**
    * Group for Bridge and wall tiles, switch target group for switch tiles, index for Hedge tiles,
-   * arrow direction (index into DIRS) for Conveyor and Pad tiles, -1 otherwise.
+   * arrow direction (index into DIRS) for Conveyor and Pad tiles, -1 otherwise. A belt that light turns adds
+   * 4 × (its switch color + 1): it runs the other way while its color is switched (`beltWay`).
    */
   groups: number[];
   start: { x: number; y: number };

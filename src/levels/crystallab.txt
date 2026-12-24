@@ -302,3 +302,30 @@ light: r0 e>1 pv e<1 w c w e>1 w r3 w*2 r2
 .....x`#3##.
 ............
 ...`........
+
+=== crystallab-21
+par: 35
+name: Undertow
+idea: The goal is just below you, past a pair of belts that carry you back every time you try. Their arrows belong to the orange crystal: light it and every orange belt turns round and runs your way. So go the long way for the button, against the current, and come home with it. Stand in the beam and the crystal goes dark, and the belts turn on you again.
+switches: 1
+light: e>1 r0 b^0 b^0 b^0 b^0 b^0 b^0 b^0 b^0
+`....#####`
+..S.##.#x#.
+..####``##.
+..`.`#..#`.
+..`.`#..#`.
+....G...##.
+
+=== crystallab-22
+par: 34
+name: Return Ticket
+idea: The belts run one way, out to the far side, and the goal is back on the side you started from. Over there, become the prism: your strong beam brings down the crystal wall, the laser behind it lights the orange crystal, and every belt you came out on turns round to carry you home.
+switches: 1
+light: e>1 c e<1 b>0 b>0 b>0 b>0 b>0 b>0 b>0 b>0 r0 w e<1
+`S##....`#.`
+..###```##x.
+.....``.###.
+..G##``.###.
+..###`......
+............
+......`..`.`
