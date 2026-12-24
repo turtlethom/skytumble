@@ -132,9 +132,26 @@ function workedMask(level: Level): number {
 /**
  * Every beam on this floor: from each shining emitter in a straight line, at chest height. It passes over gaps, the floor
  * and anything low (a lying block, a cube, a stone, low stone: a wall no switch moves); a standing block, a raised wall or a crystal wall stops it at
- * its face; a receiver takes it; a mirror turns it; a prism splits it, or merges two into one strong beam.
+ * its face; a receiver takes it; a mirror turns it; a prism splits it, or merges two into one strong beam. A standing
+ * block turned to crystal (`gem`, the user's rules, 2026-12-24) splits a beam from any way out of both its sides; beams
+ * from the west and the east at once merge, and leave to the south, the bottom of the opening view, as a strong one.
  */
-export function traceLight(view: Level, block: Block, bridges: number, startBridges: number): Light {
+export function traceLight(view: Level, block: Block, bridges: number, startBridges: number, gem = false): Light {
+  const apart = trace(view, block, bridges, startBridges, gem ? 'split' : 'stop');
+  if (!gem || !fedBothSides(apart, block)) return apart;
+  // Merged, its two sides give nothing back: if one of the beams was its own, come round by mirrors, the merge can't hold.
+  const together = trace(view, block, bridges, startBridges, 'merge');
+  return fedBothSides(together, block) ? together : apart;
+}
+
+/** Whether beams reach a crystal block from the west and from the east. */
+function fedBothSides(light: Light, block: Block): boolean {
+  const into = (from: number) => light.runs.some((r) => !r.edge && r.y0 === block.y && r.y1 === block.y && r.x1 === block.x && Math.sign(r.x0 - r.x1) === from);
+  return into(-1) && into(1);
+}
+
+/** The beams with a standing block that stops them, splits each out of its two sides, or merges the pair from west and east out to the south. */
+function trace(view: Level, block: Block, bridges: number, startBridges: number, as: 'stop' | 'split' | 'merge'): Light {
   const { width, height } = view;
   const runs: BeamRun[] = [];
   const litCells: number[] = [];
@@ -173,6 +190,21 @@ export function traceLight(view: Level, block: Block, bridges: number, startBrid
         break;
       }
       if (tileAt(view, x, y) === Tile.Pane && !panes.includes(y * width + x)) panes.push(y * width + x);
+      if (as !== 'stop' && standing && standing[0] === x && standing[1] === y) {
+        run(x, y);
+        const cell = y * width + x;
+        const by = runs.length - 1;
+        if (as === 'split' || beam.d < 2) {
+          if (!splits.includes(cell)) splits.push(cell);
+          work.push({ x, y, d: CW[beam.d], strong: beam.strong, by }, { x, y, d: CCW[beam.d], strong: beam.strong, by });
+        } else if (!merged.has(cell)) {
+          // The first of the two to come in carries the merged beam (the pair is certain: `traceLight`).
+          merged.add(cell);
+          merges.push(cell);
+          work.push({ x, y, d: 1, strong: true, by });
+        }
+        break;
+      }
       if (stops(x, y)) {
         run(x - dx / 2, y - dy / 2);
         break;

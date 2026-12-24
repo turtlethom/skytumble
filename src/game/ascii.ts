@@ -468,6 +468,7 @@ const CHARS: Record<Tile, string> = {
   [Tile.Prism]: '`',
   [Tile.CrystalWall]: '`',
   [Tile.Pane]: '`',
+  [Tile.Gem]: '`',
 };
 
 
@@ -485,7 +486,7 @@ export function lightWords(text: string): string[] {
  * Say what each crystal piece (`` ` `` in the grid, World 11) is, from a `light:` line: one entry per piece in reading
  * order. `e>` an emitter shining that way (`^ v < >`), `e>1` one that starts dark and color 1 turns on and off; `r1` a receiver of switch color 1; `/` or `\` a fixed mirror,
  * `/0` one that color 0 turns to the other slant; `p^` a prism pointing that way, `p^2` one color 2 turns a quarter
- * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them). Pieces past the last entry are crystal walls.
+ * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them); `c` a crystal tile, which turns the block to crystal and back. Pieces past the last entry are crystal walls.
  */
 export function lightLevel(level: Level, text: string): Level {
   const words = lightWords(text);
@@ -499,8 +500,12 @@ export function lightLevel(level: Level, text: string): Level {
       if (!/^[0-3]$/.test(rest)) throw new Error(`light: '${w}' has a color that isn't 0-3`);
       return c;
     };
-    const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 g or w`);
+    const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 g c or w`);
     if (w === 'w') return;
+    if (w === 'c') {
+      level.tiles[i] = Tile.Gem;
+      return;
+    }
     if (w === 'g') {
       level.tiles[i] = Tile.Pane;
       return;
@@ -535,6 +540,7 @@ export function formatLight(level: Level): string {
     else if (t === Tile.Prism) words.push('p' + ARROWS[g & 3] + color((g >> 2) - 1));
     else if (t === Tile.CrystalWall) words.push('w');
     else if (t === Tile.Pane) words.push('g');
+    else if (t === Tile.Gem) words.push('c');
   });
   while (words[words.length - 1] === 'w') words.pop();
   const out: string[] = [];

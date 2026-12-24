@@ -27,7 +27,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
-import { CrystalView, makeCrystalWall, makeEmitter, makeMirror, makePane, makePrism, makeReceiver } from './crystal';
+import { CrystalView, makeCrystalWall, makeEmitter, makeGemTile, makeMirror, makePane, makePrism, makeReceiver } from './crystal';
 import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeChargeLid, makeHatch, makeMineLid, makeSlinger } from './mine';
 
 const COLORS = {
@@ -506,6 +506,11 @@ export class World {
   /** Ash switches by cell, to dip when pressed; and the block's ash (moves on lava left), as shown. */
   private ashSwitches = new Map<string, THREE.Group>();
   private blockAsh: number | undefined;
+  /** Counts the block's changes to clear crystal and back (`State.gem`), so an undo stops one still going. */
+  private gemTurn = 0;
+  private gemTiles = new Map<number, THREE.Mesh>();
+  /** The solid block's face pattern, to go back to from clear crystal. */
+  private solidMap: THREE.Texture | null = null;
   /**
    * The coats changing (`wearCoat`), by which cube, with a token that a newer change or a fresh placing bumps to
    * stop it; and the idle cube's ash, as shown.
@@ -810,6 +815,7 @@ export class World {
     this.switches.clear();
     this.ashSwitches.clear();
     this.holdSwitches.clear();
+    this.gemTiles.clear();
     this.darkTiles = [];
     this.lampViews = [];
     this.bridges = [];
@@ -1964,6 +1970,14 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Gem) {
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
+      const piece = makeGemTile();
+      g.add(piece.group);
+      this.gemTiles.set(y * 10000 + x, piece.gem);
+      return g;
+    }
+
     if (tile === Tile.Emitter || tile === Tile.Receiver || tile === Tile.Mirror || tile === Tile.Prism || tile === Tile.CrystalWall) {
       // The crystal world (World 11): stand-in pieces for its tile sheet, the beams drawn by `CrystalView`.
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme));
@@ -2250,6 +2264,7 @@ export class World {
     this.frames[this.layer].add(this.block);
     this.blockPaint = state.paint;
     this.blockAsh = state.ash;
+    this.setGem(!!state.gem, false);
     this.stopWear();
     this.placeBlock(state.block);
     this.block.visible = true;
@@ -3326,6 +3341,48 @@ export class World {
       f.material.dispose();
     }
     this.fades = this.fades.filter((f) => !which.includes(f));
+  }
+
+  /** Turn the block to clear crystal or back, with the crystal tile under it dipping. Nothing waits for it. */
+  turnGem(state: State, cells: { x: number; y: number }[]): void {
+    this.sound(state.gem ? 'gemOn' : 'gemOff');
+    this.setGem(!!state.gem, true);
+    for (const { x, y } of cells) {
+      const gem = this.gemTiles.get(y * 10000 + x);
+      if (gem) void this.tween(GEM_MS, (t) => gem.scale.set(1, 1 - 0.7 * Math.sin(Math.PI * Math.min(1, t * 1.4)), 1));
+    }
+  }
+
+  /** The block's look: solid, or clear crystal the light shows through. A change whitens it, swaps it at its brightest, and clears. */
+  private setGem(on: boolean, animate: boolean): void {
+    const turn = ++this.gemTurn;
+    const m = this.blockMat;
+    const show = (clear: boolean) => {
+      const { color, corners, facets } = this.theme.block;
+      const map = clear ? crystalBlockMap(GEM_FACETS, corners) : this.solidMap;
+      if (m.map === map && m.transparent === clear) return;
+      m.map = map;
+      m.color.set(clear || facets ? 0xffffff : color);
+      m.transparent = clear;
+      m.opacity = clear ? GEM_OPACITY : 1;
+      m.needsUpdate = true;
+    };
+    const glow = (k: number) => {
+      m.emissive.set(k > 0 ? 0xffd6f0 : 0x000000);
+      m.emissiveIntensity = k;
+    };
+    const rest = on ? GEM_GLOW : 0;
+    if (!animate) {
+      show(on);
+      glow(rest);
+      return;
+    }
+    const from = on ? 0 : GEM_GLOW;
+    void this.tween(GEM_MS, (t) => {
+      if (turn !== this.gemTurn) return;
+      if (t >= 0.4) show(on);
+      glow(t < 0.4 ? from + (0.95 - from) * (t / 0.4) : 0.95 + (rest - 0.95) * ((t - 0.4) / 0.6));
+    });
   }
 
   /** Which coat shows which half: the halves' order depends on how the block lies (see State.paint). */
@@ -5196,6 +5253,7 @@ export class World {
     const { facets } = theme.block;
     if (facets) this.blockMat.color.set(0xffffff);
     const grain = facets ? crystalBlockMap(facets, theme.block.corners) : theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
+    this.solidMap = grain;
     if (this.blockMat.map !== grain) {
       this.blockMat.map = grain;
       this.blockMat.needsUpdate = true;
@@ -6911,6 +6969,11 @@ function crystalSlats(light: number, dark: number, jitter: number): THREE.Object
   return parts;
 }
 
+/** The clear block's facets, darkest first, how solid it looks, its resting glow and how long the change takes. */
+const GEM_FACETS = [0xd58fd0, 0xe6a6dc, 0xf3c0e8, 0xfbd9f3, 0xffffff];
+const GEM_OPACITY = 0.62;
+const GEM_GLOW = 0.16;
+const GEM_MS = 420;
 const crystalMaps = new Map<string, THREE.CanvasTexture>();
 
 /**

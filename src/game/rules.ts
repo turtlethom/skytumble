@@ -87,6 +87,8 @@ export interface StepResult {
   spent?: { x: number; y: number }[];
   /** The ash switch the block stood on, which coated it in ash and refilled its counter. */
   ashed?: { x: number; y: number };
+  /** The crystal tiles under the block, which turned it to clear crystal or back (`State.gem`). */
+  gemmed?: { x: number; y: number }[];
   /**
    * Lava that came back carried off stones lying on its bed, in rounds: the stones of a round ride together,
    * with the colors set like `bridges`, and what they press (also in `pressed`) can start the next round.
@@ -989,7 +991,7 @@ export function holdMask(level: Level): number {
  * rests on one of its held switches: the block (any cell) or the idle cube. Returns `bridges` with
  * those groups set from what rests where; other groups are left as they are.
  */
-export function applyHolds(level: Level, layer: number, block: Block, other: { x: number; y: number } | undefined, bridges: number, stones: number[] = []): number {
+export function applyHolds(level: Level, layer: number, block: Block, other: { x: number; y: number } | undefined, bridges: number, stones: number[] = [], gem = false): number {
   const mask = holdMask(level);
   if (!mask) return bridges;
   const view = layerView(level, layer);
@@ -1001,7 +1003,7 @@ export function applyHolds(level: Level, layer: number, block: Block, other: { x
   if (other) rest(other.x, other.y);
   for (const i of stones) rest(i % level.width, Math.floor(i / level.width));
   const holding = (bridges & ~mask) | ((level.bridgesOn ^ held) & mask);
-  return hasLight(view) ? applyLight(view, block, holding, level.bridgesOn) : holding;
+  return hasLight(view) ? applyLight(view, block, holding, level.bridgesOn, gem) : holding;
 }
 
 /**
@@ -1009,11 +1011,11 @@ export function applyHolds(level: Level, layer: number, block: Block, other: { x
  * that colors move, so the light is worked out again until it settles; validation keeps a receiver's own color from
  * cutting its beam, so it settles in a few rounds.
  */
-function applyLight(view: Level, block: Block, bridges: number, startBridges: number): number {
+function applyLight(view: Level, block: Block, bridges: number, startBridges: number, gem: boolean): number {
   const mask = receiverMask(view);
   let now = bridges;
   for (let round = 0; round < 6; round++) {
-    const next = (now & ~mask) | ((startBridges ^ traceLight(view, block, now, startBridges).lit) & mask);
+    const next = (now & ~mask) | ((startBridges ^ traceLight(view, block, now, startBridges, gem).lit) & mask);
     if (next === now) break;
     now = next;
   }
@@ -1054,7 +1056,7 @@ const PANED = new WeakMap<Level, Map<string, Level>>();
 export function paned(level: Level, state: State): Level {
   const board = holed(level, state);
   if (!hasPanes(level)) return board;
-  const lit = traceLight(board, level.steadyPanes ? { x: -9, y: -9, o: 'X' } : state.block, state.bridges, level.bridgesOn).panes.sort((a, b) => a - b);
+  const lit = traceLight(board, level.steadyPanes ? { x: -9, y: -9, o: 'X' } : state.block, state.bridges, level.bridgesOn, state.gem).panes.sort((a, b) => a - b);
   let known = PANED.get(board);
   if (!known) PANED.set(board, (known = new Map()));
   const key = lit.join('.');
@@ -1084,14 +1086,14 @@ function melt(level: Level, before: State, r: StepResult): StepResult {
   const walls = crystalWalls(level);
   for (;;) {
     const board = holed(level, state);
-    const struck = wallChain(board, struckWalls(board, traceLight(board, state.block, state.bridges, level.bridgesOn)));
+    const struck = wallChain(board, struckWalls(board, traceLight(board, state.block, state.bridges, level.bridgesOn, state.gem)));
     if (!struck.length) break;
     for (const c of struck) {
       melted |= 1 << walls.indexOf(c);
       cells.push({ x: c % level.width, y: Math.floor(c / level.width) });
     }
     state = { ...state, melted };
-    state = { ...state, bridges: applyHolds(holed(level, state), 0, state.block, undefined, state.bridges) };
+    state = { ...state, bridges: applyHolds(holed(level, state), 0, state.block, undefined, state.bridges, undefined, state.gem) };
   }
   if (!cells.length) return melted ? { ...r, state } : r;
   const out: StepResult = { ...r, state, melted: cells, toggled: before.bridges ^ state.bridges };
@@ -1484,7 +1486,9 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   const idle = other ? { other, ...(state.otherPaint ? { otherPaint: state.otherPaint } : {}), ...idleAshed(state.otherAsh) } : {};
   // The bomb (the mine): a press can drop it, and a fresh one can drop in at its start.
   let bomb = state.bomb;
-  const mine = (): Partial<State> => ({ ...(bomb ? { bomb } : {}), ...(state.opened ? { opened: state.opened } : {}), ...(state.blown ? { blown: state.blown } : {}), ...(state.dropped ? { dropped: state.dropped } : {}) });
+  // Clear crystal or solid: a crystal tile it comes to rest on changes it.
+  let gem = !!state.gem;
+  const mine = (): Partial<State> => ({ ...(gem ? { gem: true as const } : {}), ...(bomb ? { bomb } : {}), ...(state.opened ? { opened: state.opened } : {}), ...(state.blown ? { blown: state.blown } : {}), ...(state.dropped ? { dropped: state.dropped } : {}) });
   const fell = (bridges: number, extra: Partial<StepResult> = {}): StepResult => ({
     state: { block, bridges, layer, ...hedges, ...idle, ...painted(paint), ...ashed(ash), ...(state.stones ? { stones: state.stones } : {}), ...lodged, ...mine() },
     outcome: 'fall',
@@ -1625,6 +1629,10 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     ashSwitch = { x: block.x, y: block.y };
   }
 
+  // A crystal tile turns the block to clear crystal, or back (World 11, 2026-12-24), under any part of it, as a soft switch works.
+  const gemmed = blockCells(block).filter(([x, y]) => tileAt(view, x, y) === Tile.Gem).map(([x, y]) => ({ x, y }));
+  if (gemmed.length) gem = !gem;
+
   // A shape switch under a standing block sets its shape, right where it stands.
   let reshaped: StepResult['reshaped'];
   if (standing && tileAt(view, block.x, block.y) === Tile.ShapeSwitch) {
@@ -1730,7 +1738,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   // Lava the move lets back in carries off the stones on its bed, which can press and hold switches too.
   const pours: Pour[] = [];
   for (let i = 0; i < MAX_POURS; i++) {
-    const holding = applyHolds(level, layer, block, waiting, bridges, restingCells(level, stones, bomb));
+    const holding = applyHolds(level, layer, block, waiting, bridges, restingCells(level, stones, bomb), gem);
     const poured = pourRound(view, state, block, waiting, { bridges: holding, stones, ...lodged });
     if (holding === bridges && !poured) break;
     bridges = holding;
@@ -1794,6 +1802,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     ...(reshaped ? { reshaped } : {}),
     ...(spentAsh.length ? { spent: spentAsh } : {}),
     ...(ashSwitch ? { ashed: ashSwitch } : {}),
+    ...(gemmed.length ? { gemmed } : {}),
     ...(held.length ? { held } : {}),
     ...(locked.length ? { locked } : {}),
     ...(split ? { split } : {}),

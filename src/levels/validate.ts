@@ -440,7 +440,7 @@ function chargeErrors(level: Level): string[] {
  * settles one way from where things stand. A receiver whose own color cuts its beam would flicker, and one whose
  * color lights it would depend on what came before; both are refused, wherever the block could stand.
  */
-const BEAM_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Ice, Tile.Conveyor, Tile.Pad, Tile.Emitter, Tile.Receiver, Tile.Mirror, Tile.Prism, Tile.CrystalWall, Tile.Pane]);
+const BEAM_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Ice, Tile.Conveyor, Tile.Pad, Tile.Emitter, Tile.Receiver, Tile.Mirror, Tile.Prism, Tile.CrystalWall, Tile.Pane, Tile.Gem]);
 
 export function beamErrors(level: Level): string[] {
   if (!level.tiles.some(isCrystal) && !level.ceiling?.tiles.some(isCrystal)) return [];
@@ -448,6 +448,7 @@ export function beamErrors(level: Level): string[] {
   if (level.ceiling) errors.push('light stays on one floor');
   if (level.startShape) errors.push('light only meets the normal block');
   if (level.stones?.length || level.bomb || level.mines?.length || level.charges?.length || level.tiles.some((t) => !BEAM_TILES.has(t))) errors.push('light only mixes with the basics (floor, planks, switches, bridges), walls, ice, belts and pads');
+  if (level.tiles.includes(Tile.Gem) && !hasLight(level)) errors.push('a crystal tile with no beam for the block to stand in');
   const receivers = level.tiles.flatMap((t, i) => (t === Tile.Receiver ? [level.groups[i]] : []));
   if (!hasLight(level)) return receivers.length ? [...errors, 'receivers with no emitter to light them'] : errors;
   if (!receivers.length && !crystalWalls(level).length && !level.tiles.includes(Tile.Pane)) errors.push('an emitter with no receiver to light');
@@ -473,20 +474,21 @@ export function beamErrors(level: Level): string[] {
 
 /** What is wrong with a board's light, wherever the block stands: it never settles, or depends on what came before. */
 function unsettled(level: Level, mask: number): string | null {
+  const gems = level.tiles.includes(Tile.Gem) ? [false, true] : [false];
   const blocks: Block[] = [{ x: -9, y: -9, o: 'X' }, ...level.tiles.flatMap((t, i): Block[] => (t === Tile.Empty || isCrystal(t) ? [] : [{ x: i % level.width, y: Math.floor(i / level.width), o: 'S' }]))];
-  for (const block of blocks) {
+  for (const gem of gems) for (const block of blocks) {
     const settled = new Map<number, number>();
     for (let start = 0; start < 16; start++) {
       let now = start;
       let next = now;
       for (let round = 0; round < 6; round++) {
-        next = (now & ~mask) | ((level.bridgesOn ^ traceLight(level, block, now, level.bridgesOn).lit) & mask);
+        next = (now & ~mask) | ((level.bridgesOn ^ traceLight(level, block, now, level.bridgesOn, gem).lit) & mask);
         if (next === now) break;
         now = next;
       }
       const where = block.o === 'S' ? ` with the block standing at ${block.x},${block.y}` : '';
       const pressed = start & ~mask;
-      if (next !== now || traceLight(level, block, now, level.bridgesOn).lit !== (((now ^ level.bridgesOn) & mask))) return `the light never settles${where}: a receiver's color cuts the beam lighting it`;
+      if (next !== now || traceLight(level, block, now, level.bridgesOn, gem).lit !== (((now ^ level.bridgesOn) & mask))) return `the light never settles${where}: a receiver's color cuts the beam lighting it`;
       if (settled.has(pressed) && settled.get(pressed) !== now) return `the light depends on what came before${where}: a receiver's color lights it`;
       settled.set(pressed, now);
     }

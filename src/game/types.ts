@@ -154,6 +154,11 @@ export enum Tile {
    * block stops the beam, so it stands on its own pane while the ones beyond it go out (`paned`).
    */
   Pane = 45,
+  /**
+   * A crystal tile (World 11, 2026-12-24): works like a soft switch, on the block itself. Resting any part on it turns
+   * the block to clear crystal, and back the next time (`State.gem`). Standing in a beam, a crystal block is a prism.
+   */
+  Gem = 46,
 }
 
 /**
@@ -284,6 +289,8 @@ export interface State {
   opened?: number;
   /** Crystal walls a strong beam has melted, a bit per wall in reading order: floor for good (`holed`). Absent until one melts. */
   melted?: number;
+  /** The block is clear crystal (`Tile.Gem`): standing, it splits a beam instead of stopping it. Absent while it's solid. */
+  gem?: true;
   /**
    * Mines gone off, a bit per index in `Level.mines`: the plain floor in each one's cross is a hole for good
    * (`holed`). Absent until one goes off.

@@ -352,6 +352,31 @@ export function makePane(): { group: THREE.Group; slab: THREE.Mesh; mat: THREE.M
   return { group: g, slab, mat };
 }
 
+/**
+ * A crystal tile (World 11, 2026-12-24), which turns the block to clear crystal and back: a round soft switch by its
+ * shape, as it works like one, cut like a gem and pale pink, in a stone ring.
+ */
+export function makeGemTile(): { group: THREE.Group; gem: THREE.Mesh } {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.43, 0.05, 8).rotateY(Math.PI / 8).translate(0, 0.025, 0), shared().frame);
+  ring.receiveShadow = true;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xff9fd6, emissiveIntensity: 0.3, roughness: 0.12, flatShading: true });
+  // A brilliant seen from above: a flat table with sloped facets round it.
+  const cut = new THREE.CylinderGeometry(0.16, 0.34, 0.08, 8).toNonIndexed().translate(0, 0.08, 0);
+  const at = cut.getAttribute('position');
+  const colors = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i += 3) {
+    const c = new THREE.Color([0xffd9f0, 0xe79bd8, 0xfff4fb, 0xc98ae0][Math.floor(i / 6) % 4]);
+    for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3);
+  }
+  cut.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  cut.computeVertexNormals();
+  const gem = new THREE.Mesh(cut, mat);
+  gem.receiveShadow = true;
+  g.add(ring, gem);
+  return { group: g, gem };
+}
+
 interface Turner {
   tile: Tile.Mirror | Tile.Prism;
   group: number;
@@ -537,7 +562,7 @@ export class CrystalView {
       this.pending = [];
     }
     this.board = holed(this.level, state);
-    const light = traceLight(this.board, state.block, state.bridges, this.level.bridgesOn);
+    const light = traceLight(this.board, state.block, state.bridges, this.level.bridgesOn, state.gem);
     let [fired, cut] = [false, false];
     for (const e of this.emitters) {
       const on = emitterOn(e.group, state.bridges, this.level.bridgesOn);
@@ -597,10 +622,11 @@ export class CrystalView {
   /** A beam landing on the block as it stands up into one, or as one is fired at it (the user, 2026-12-24). */
   private soundBlocked(state: State, runs: BeamRun[], animate: boolean): void {
     const { x, y, o } = state.block;
-    const i = o !== 'S' ? -1 : runs.findIndex((r) => !r.edge && Math.abs(r.x1 - x) + Math.abs(r.y1 - y) === 0.5);
+    // A crystal block takes the beam in to its middle; a solid one stops it at its face.
+    const i = o !== 'S' ? -1 : runs.findIndex((r) => !r.edge && Math.abs(r.x1 - x) + Math.abs(r.y1 - y) === (state.gem ? 0 : 0.5));
     const was = this.blocked;
-    this.blocked = i < 0 ? null : `${x},${y}`;
-    if (animate && this.blocked && this.blocked !== was) this.pending.push(this.sound('beamBlocked', Math.max(0, this.reach[i]?.end ?? 0) / this.speed / 1000));
+    this.blocked = i < 0 ? null : `${x},${y}${state.gem ? ' gem' : ''}`;
+    if (animate && this.blocked && this.blocked !== was) this.pending.push(this.sound(state.gem ? 'beamSplit' : 'beamBlocked', Math.max(0, this.reach[i]?.end ?? 0) / this.speed / 1000));
   }
 
   /** Fill the light panes a beam is over as it gets to each, and empty the ones it has left at once: those are holes now. */

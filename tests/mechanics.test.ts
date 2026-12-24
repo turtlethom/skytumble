@@ -221,7 +221,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried', 'beams', 'mirrors', 'prisms', 'panes'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried', 'beams', 'mirrors', 'prisms', 'panes', 'gem'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -370,6 +370,13 @@ describe('How To Play unlocks', () => {
     expect(b.map((r) => r.outcome)).toEqual(['ok', 'ok', 'ok', 'win']);
     // Standing on the middle pane, the two beyond it are gaps.
     expect(paned(e.level, b[1].state).tiles.slice(3, 8)).toEqual([Tile.Floor, Tile.Floor, Tile.Floor, Tile.Empty, Tile.Empty]);
+  });
+
+  it('show the crystal block joining two beams, then crossing solid where the walls stood', () => {
+    const b = run(entry('gem'));
+    expect(b.map((r) => !!r.state.gem).slice(0, 3)).toEqual([true, true, false]);
+    expect(b[1].melted).toEqual([{ x: 4, y: 3 }, { x: 5, y: 3 }]);
+    expect(b[9].outcome).toBe('win');
   });
 
   it('show the ash switch coating a standing block, then three moves on lava counting it down', () => {

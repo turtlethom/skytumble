@@ -11,7 +11,7 @@ import { explore } from './explore';
 /** A block lying off the board: it casts no shadow. */
 const NOWHERE: Block = { x: -9, y: -9, o: 'X' };
 
-const lightIn = (level: Level, s: State, block = s.block) => traceLight(holed(level, s), block, s.bridges, level.bridgesOn);
+const lightIn = (level: Level, s: State, block = s.block) => traceLight(holed(level, s), block, s.bridges, level.bridgesOn, s.gem);
 const litIn = (level: Level, s: State, block = s.block) => lightIn(level, s, block).lit;
 
 /** The colors dark only because the block stands in their beam. */
@@ -19,15 +19,17 @@ export function shadowed(level: Level, s: State): number {
   return litIn(level, s, NOWHERE) & ~litIn(level, s);
 }
 
-/** What a move did with light: `shadow` (the block's shadow now darkens a receiver), `light` (a receiver came on), `beam on` and `beam off` (a switch worked an emitter), `mirror turn`, `prism turn`, `split` and `merge` (a prism starts to), `melt`, `pane` and `pane stand` (resting on light). */
-export function lightUses(level: Level, before: State, r: Pick<StepResult, 'state' | 'outcome' | 'melted'>): string[] {
+/** What a move did with light: `shadow` (the block's shadow now darkens a receiver), `light` (a receiver came on), `beam on` and `beam off` (a switch worked an emitter), `mirror turn`, `prism turn`, `split` and `merge` (a prism starts to), `melt`, `pane` and `pane stand` (resting on light), `gem` and `solid` (a crystal tile turned the block), `block split` and `block merge` (the crystal block in the light). */
+export function lightUses(level: Level, before: State, r: Pick<StepResult, 'state' | 'outcome' | 'melted' | 'gemmed'>): string[] {
   if (!hasLight(level) || r.outcome === 'fall') return [];
   const uses: string[] = [];
   if (shadowed(level, r.state) & ~shadowed(level, before)) uses.push('shadow');
   if (litIn(level, r.state) & ~litIn(level, before)) uses.push('light');
   const [was, now] = [lightIn(level, before), lightIn(level, r.state)];
-  if (now.splits.some((c) => !was.splits.includes(c))) uses.push('split');
-  if (now.merges.some((c) => !was.merges.includes(c))) uses.push('merge');
+  const prism = (cells: number[], then: number[], use: string) => cells.forEach((c) => !then.includes(c) && uses.push(level.tiles[c] === Tile.Prism ? use : `block ${use}`));
+  prism(now.splits, was.splits, 'split');
+  prism(now.merges, was.merges, 'merge');
+  if (r.gemmed) uses.push(r.state.gem ? 'gem' : 'solid');
   if (r.melted?.length) uses.push('melt');
   // On light panes: standing on one puts out the ones beyond it.
   const onPane = blockCells(r.state.block).some(([x, y]) => level.tiles[y * level.width + x] === Tile.Pane);
@@ -48,7 +50,7 @@ export function lightState(level: Level, s: State, names: string[]): string {
   if (!hasLight(level)) return '';
   const list = (mask: number) => names.filter((_, g) => (mask >> g) & 1).join(', ');
   const [lit, shade] = [litIn(level, s), shadowed(level, s)];
-  return ` lit(${list(lit) || 'none'})${shade ? ` SHADOW(${list(shade)})` : ''}`;
+  return `${s.gem ? ' GEM' : ''} lit(${list(lit) || 'none'})${shade ? ` SHADOW(${list(shade)})` : ''}`;
 }
 
 /**
@@ -93,6 +95,15 @@ export function crystalLint(level: Level, names: string[]): string[] {
     const best = solve(level)?.moves.length;
     const steady = solve({ ...level, steadyPanes: true })?.moves.length;
     if (best !== undefined && steady !== undefined) out.push(`${best - steady < 4 ? 'WARN' : 'note'}: as bridges the light works, with no shadow, par would be ${steady} (it's ${best})`);
+  }
+  // The standing block at the start hides the tile right behind it as the level opens (Glass Heart's first build).
+  const behind = [Tile.Gem, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Goal];
+  if (level.start.y > 0 && behind.includes(level.tiles[(level.start.y - 1) * level.width + level.start.x])) out.push(`HIDDEN: the block starts right in front of ${names[(level.start.y - 1) * level.width + level.start.x] ?? 'the crystal tile, a switch or the goal'} at ${level.start.x},${level.start.y - 1}`);
+  if (level.tiles.includes(Tile.Gem) && !ex.truncated) {
+    if (![...ex.nodes.values()].some((n) => n.state.gem)) out.push('WARN: the block never gets to the crystal tile');
+    const without = solve({ ...level, tiles: level.tiles.map((t) => (t === Tile.Gem ? Tile.Floor : t)) })?.moves.length;
+    const par = solve(level)?.moves.length;
+    if (without !== undefined && par !== undefined && without <= par) out.push(`WARN: with the crystal tile plain floor par is ${without}: nothing needs the block to be crystal`);
   }
   const at = (i: number) => `${i % level.width},${Math.floor(i / level.width)}`;
   const [everLit, everDark, reached] = [new Set<number>(), new Set<number>(), new Set<number>()];

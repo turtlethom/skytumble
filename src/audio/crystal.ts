@@ -136,4 +136,47 @@ export const CRYSTAL_MECHANICS: SoundDef[] = [
       for (const [m, g] of [[1, 0.11], [1.03, 0.09], [1.5, 0.05]] as const) tone(k, { type: 'triangle', freq: f * m, t: 0.01, attack: 0.012, decay: 0.3, gain: g }, r);
     },
   },
+  {
+    id: 'gemOn',
+    name: 'The block turning to clear crystal',
+    group: MECH_GROUP,
+    seconds: 1.4,
+    variants: 3,
+    parts: ['Five struck glass notes climbing a chord (440 to 1320 Hz), 45 ms apart, while a round tone slides up an octave under them: the stone going clear from the foot to the top.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 440, 0.01);
+      [1, 1.25, 1.5, 2, 3].forEach((m, i) => bar(k, { freq: f * m, t: i * 0.045, gain: 0.11 - i * 0.012, decay: 0.6, ratios: BELL }, r));
+      tone(k, { type: 'triangle', freq: f / 2, glideTo: f, glideTime: 0.24, attack: 0.02, decay: 0.4, gain: 0.12 }, r);
+    },
+  },
+  {
+    id: 'gemOff',
+    name: 'The block turning solid again',
+    group: MECH_GROUP,
+    seconds: 0.9,
+    variants: 3,
+    parts: ['The same glass notes running down and muffled (880, 660, 440 Hz), 45 ms apart, ending on a low round knock (165 falling to 95 Hz): the weight coming back.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 440, 0.01);
+      [2, 1.5, 1].forEach((m, i) => bar(k, { freq: f * m, t: i * 0.045, gain: 0.09, decay: 0.15, ratios: [1, 2.76] }, r));
+      tone(k, { freq: f * 0.375, glideTo: f * 0.216, glideTime: 0.12, t: 0.12, attack: 0.004, decay: 0.2, gain: 0.26 }, r);
+    },
+  },
+  {
+    id: 'beamSplit',
+    name: 'A light beam going through the crystal block',
+    group: MECH_GROUP,
+    seconds: 1.3,
+    variants: 3,
+    parts: ['One struck glass note (660 Hz) that opens into two, a fifth above and a fourth below (990 and 495 Hz), 60 ms later, over the beam\'s own warm chord: one light going in, more coming out.'],
+    recipe: (k) => {
+      const r = hall(k);
+      const f = vary(k.rand, 660, 0.01);
+      bar(k, { freq: f, gain: 0.13, decay: 0.4, ratios: BELL }, r);
+      for (const m of [1.5, 0.75]) bar(k, { freq: f * m, t: 0.06, gain: 0.1, decay: 0.65, ratios: BELL }, r);
+      for (const [m, g] of [[0.5, 0.1], [0.504, 0.08]] as const) tone(k, { freq: f * m, t: 0.04, attack: 0.05, decay: 0.5, gain: g }, r);
+    },
+  },
 ];

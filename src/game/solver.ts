@@ -37,7 +37,7 @@ export type StateKey = number | string;
 export function stateKey(level: Level, s: State, splits = level.tiles.includes(Tile.Splitter), paints = hasPaint(level)): StateKey {
   const key = numberKey(level, s, splits, paints);
   // Which crystal walls have melted (World 11, never on a board with the mine's pieces).
-  if (s.melted) return `${key}*${s.melted}`;
+  if (s.melted || s.gem) return `${key}*${s.melted ?? 0}${s.gem ? 'c' : ''}`;
   if (!level.bomb && !level.mines && !level.charges) return key;
   // The bomb's cell (`-` while a fresh one waits), which cracked walls are open, which mines went off, and
   // which islands the charges dropped.

@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem';
 
 export interface Mechanic {
   id: MechanicId;
@@ -497,6 +497,15 @@ export const MECHANICS: Mechanic[] = [
     level: lightLevel(parseLevel(['`.G`````S'], []), 'e> g*5'),
     moves: moves('LLLL'),
   },
+  {
+    id: 'gem',
+    name: 'Crystal block',
+    text: 'A pink cut-crystal tile turns the block to clear crystal. It answers any touch, like a round switch, so the next touch turns it solid again. Standing in a beam, a crystal block splits it out of both its sides. Standing between two beams, one from the left and one from the right, it joins them into one strong beam that leaves toward the bottom of the screen as each level opens. Lying down, beams pass over it as always.',
+    basic: false,
+    // Solid at first, stopping the left crystal's beam. Over the tile and between the two: the strong beam brings down the walls below. Back round, solid again, and over where they stood.
+    level: lightLevel(parseLevel(['`S#`#`..', '.#......', '.#......', '.###``#G'], []), 'e> c e< w w'),
+    moves: moves('RRLLDDRRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -580,6 +589,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Mirror)) found.add('mirrors');
   if (tiles.includes(Tile.Prism)) found.add('prisms');
   if (tiles.includes(Tile.Pane)) found.add('panes');
+  if (tiles.includes(Tile.Gem)) found.add('gem');
   return [...found];
 }
 

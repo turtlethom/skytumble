@@ -951,6 +951,7 @@ class Game {
     if (result.painted || result.washed) this.world.paintBlock(result.state, !!result.washed && !result.painted);
     // Ash coats spent on lava burn off with a puff of smoke.
     if (result.ashed) this.world.coatAsh(result.state, result.ashed);
+    if (result.gemmed) this.world.turnGem(result.state, result.gemmed);
     // A cube popped out into lava spends after it has popped out (2026-12-18).
     if (result.spent && !result.split) this.world.spendAsh(result.state, result.spent);
     if (result.split) {

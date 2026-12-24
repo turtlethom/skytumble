@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { formatLight, lightLevel, parseLevel } from '../src/game/ascii';
-import { traceLight } from '../src/game/beams';
+import { struckWalls, traceLight } from '../src/game/beams';
 import { flightLandings, holed, initialState, paned, step } from '../src/game/rules';
-import { stateKey } from '../src/game/solver';
+import { solve, stateKey } from '../src/game/solver';
 import { type State, Tile } from '../src/game/types';
 import { crystalSheet } from '../src/levels/sheet';
 import { findLevel, HANDMADE } from '../src/levels';
@@ -233,5 +233,59 @@ describe('landing marks and crystal walls', () => {
     const gone = { ...start, melted: 0b111111 };
     expect(at(gone)).toEqual(expect.arrayContaining(['8,6', '9,6']));
     expect(at(gone)).not.toContain('7,6');
+  });
+});
+
+describe('the crystal block (the user\'s rules, 2026-12-24)', () => {
+  const at = (rows: string[], light: string, x: number, y: number, gem = true) => {
+    const level = lightLevel(parseLevel(rows), light);
+    return traceLight(level, { x, y, o: 'S' }, level.bridgesOn, level.bridgesOn, gem);
+  };
+  const ends = (l: ReturnType<typeof traceLight>) => l.runs.map((r) => `${r.x1},${r.y1}${r.strong ? ' strong' : ''}`).sort();
+
+  it('a crystal tile works like a soft switch: any touch turns the block, the next turns it back', () => {
+    const level = lightLevel(parseLevel(['`S#`###G']), 'e> c');
+    const lying = step(level, initialState(level), 'right');
+    expect([lying.state.gem, lying.gemmed]).toEqual([true, [{ x: 3, y: 0 }]]);
+    const on = step(level, lying.state, 'right');
+    expect(on.state.gem).toBe(true);
+    const back = step(level, on.state, 'left');
+    expect('gem' in back.state).toBe(false);
+    expect(stateKey(level, lying.state)).not.toBe(stateKey(level, { ...lying.state, gem: undefined }));
+  });
+
+  it('standing, it splits a beam from any way out of both its sides; lying or solid it doesn\'t', () => {
+    const side = ['S....', '`.#..', '.....'];
+    expect(ends(at(side, 'e>', 2, 1))).toEqual(['2,-0.5', '2,1', '2,2.5']);
+    expect(ends(at(side, 'e>', 2, 1, false))).toEqual(['1.5,1']);
+    expect(ends(at(['S.`..', '..#..', '.....'], 'ev', 2, 1))).toEqual(['-0.5,1', '2,1', '4.5,1']);
+    const level = lightLevel(parseLevel(side), 'e>');
+    expect(ends(traceLight(level, { x: 1, y: 1, o: 'X' }, 0, 0, true))).toEqual(['4.5,1']);
+  });
+
+  it('beams from the west and the east merge and leave to the south; from north and south each splits', () => {
+    const both = at(['S....', '`.#.`', '.....'], 'e> e<', 2, 1);
+    expect([both.merges, both.splits]).toEqual([[7], []]);
+    expect(both.runs.filter((r) => r.strong)).toMatchObject([{ x0: 2, y0: 1, x1: 2, y1: 2.5, edge: true }]);
+    const upright = at(['S.`..', '.....', '..#..', '.....', '..`..'], 'ev e^', 2, 2);
+    expect(upright.merges).toEqual([]);
+    expect(upright.runs.some((r) => r.strong)).toBe(false);
+  });
+
+  it('a merge fed by its own split can\'t hold, so it stays a split', () => {
+    // The half going north comes round into the east side: merged, there would be no north half.
+    const loop = at(['..`.`', 'S....', '`.#.`', '.....'], '/ \\ e> /', 2, 2);
+    expect(loop.merges).toEqual([]);
+    expect(loop.splits).toEqual([12]);
+  });
+
+  it('Glass Heart needs the crystal tile, and Understudy the right column', () => {
+    const heart = findLevel('crystallab-17')!.level;
+    const plain = { ...heart, tiles: heart.tiles.map((t) => (t === Tile.Gem ? Tile.Floor : t)) };
+    expect(solve(plain)).toBeNull();
+    const level = findLevel('crystallab-18')!.level;
+    const on = level.bridgesOn ^ 2;
+    const down = (x: number) => struckWalls(level, traceLight(level, { x, y: 0, o: 'S' }, on, level.bridgesOn, true)).length;
+    expect([down(3), down(6)]).toEqual([0, 1]);
   });
 });
