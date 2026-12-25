@@ -256,6 +256,8 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 **Batch 4 as built:**
 - `16` Last Wall Standing (16×8, 56 moves, 688 states, 24 dead ends): two strips of ice and a wall on each. The upper wall is the only thing that stops you beside the way off, on both crossings; the lower one shuts the way to the goal. The laser button is in the upper wall's column, so press it solid: stand there as crystal with the lasers on and your stop is gone for good. In the first builds that column couldn't be reached at all, so there was nothing to decide.
 - `17` Return to Sender (17×10, 58 moves, 332 states, 15 dead ends): two pairs of belts beside one laser's lane. *Changed from the pitch:* the belts run across your way, not along it, since a belt pushes one tile a move and the block can plod straight against one. Crystal, your side beam turns the upper pair north to the button for the last bridge; stepping back on in the dark brings you home; then turn solid and take the lower pair south. As crystal the lower pair throws you off.
+- `18` Unfolding (19×9, 58 moves, 1123 states, 8 dead ends): one button, one crystal tile, three single crystal walls. The middle lane of light is shut at both ends; both walls are cut from the strip above, from two footings (the second needs a trip back over the crystal tile and a turn in the corner). That lane then lights, and its far end is the only place to cut the third wall from, which lights the last lane, under the first, to the goal. Three cuts, not four; no shadow (`lint` warns), like Lights Out. *Lesson:* in the first drafts the second footing couldn't be reached by parity, so nothing could be solved until the strip was opened to the search.
+- `19` Shooting Star (20×10, 56 moves, 237 states, no dead ends): three islands, the lane of light on the edge of the middle one. Four flights: over solid, across to the crystal tile, back onto the light as crystal, and over again to the road home once both walls are cut. Take away either right-hand pad or the left-hand one and it can't be solved. *Changed from the pitch:* you come down lying on the light and roll upright into it, not landing upright. Paired pads that do land you upright were built, but a lane you can also walk made them worth 2 moves. Below the target of low 60s: the 68-move version only added shuffling on the right-hand island. The panes don't change par (`lint` warns); they are dark until the button, so flying first is a fall.
 
 **Batch 3 as built:**
 - `11` About Face (16×10, 35 moves, 110 states, no dead ends): two pairs of belts laid east that run west while orange is lit. Out in the dark to the button, home on the same belts lit, then out by the lower pair from the shadow; the last bridge needs the light. Belts that never turn, either way, make it unsolvable.
@@ -1663,6 +1665,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-25, Last Wall Standing and Return to Sender approved; Unfolding and Shooting Star built.** "commit it, then start on unfolding and shooting star" → `16` and `17` committed; `crystal-18` and `19` handed over (*Batch 4 as built*). "i found the two levels enjoyable" → committed; `20` Crescendo next.
 
 **2026-12-25, the last five picked; Last Wall Standing and Return to Sender built.** "yes i'm happy with all five, let's build Last Wall Standing and Return to Sender." → `crystal-16` and `17` handed over (*Batch 4 as built*), then committed; `18`-`20` after.
 
