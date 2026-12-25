@@ -3981,6 +3981,25 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 36-38  → → →✔
 ```
 
+## `newfrost-06` Ski Lift
+
+```
+ 1- 5  ↓ → → → ↓
+ 6-10  →● ← ↑ ↑ ↓
+11-15  ↓ ↑ → → →
+16-19  ↑ → ↓ →✔
+```
+
+## `newfrost-07` Kicked Out
+
+```
+ 1- 5  → ↓ → → ↓
+ 6-10  → → ↑ ← ←
+11-15  →● ← → → ↑
+16-20  ← ↓ ← ↓ ←
+21-24  ↓ → → →✔
+```
+
 ## `newfrost-13` Cold Stop
 
 ```
