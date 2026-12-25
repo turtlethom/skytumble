@@ -302,3 +302,20 @@ light: c e>1 g g g e<1 w w
 ......###`#`#####...
 ......##............
 .....G##............
+
+=== crystal-20
+par: 72
+name: Crescendo
+idea: Everything the spires have taught you, one after another. Cross on the light, let your shadow open the way to the crystal, then go back the way you came and cut twice. The last cut lights the road to the goal, and you walk in on it.
+switches: 1
+light: ev1 e>1 g g g g g e<1 c r0 e>1 w g g g w
+..............`.....
+`..x#S`````###.....`
+...###.....####h###`
+...###.....##....#..
+...........##h######
+.................###
+................####
+..............`.##..
+................##..
+`...`.G```##`#####..
