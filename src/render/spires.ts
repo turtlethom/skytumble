@@ -42,6 +42,8 @@ const DEPTH = 46;
 const GEODES = 8;
 /** The sizes a geode may take, biggest first, and where it may float. */
 const GEODE_SIZES = [4.2, 3.5, 2.9, 2.4, 2, 1.7];
+/** For a turn that would have no geode at all (Light Landing's long, low board). */
+const GEODE_LAST = [1.4];
 const GEODE_DISTS = [18, 21, 24, 27, 30, 34, 38, 43, 48, 54, 60];
 const GEODE_TOPS = [-8, -12, -16, -20, -24, -28];
 /** What a geode sweeps as it bobs and turns, chips and all, in its own sizes. */
@@ -430,21 +432,24 @@ export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vect
   return Array.from({ length: count }, (_, i) => {
     const v = i % views.length;
     let best: (GeodeSpot & { score: number; boxes: (Box | null)[] }) | null = null;
-    for (let deg = 0; deg < 360; deg += 6) {
-      const [cos, sin] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
-      for (const dist of GEODE_DISTS) {
-        for (const y of GEODE_TOPS) {
-          const [x, z] = [cos * dist, sin * dist];
-          for (const size of GEODE_SIZES) {
-            if (taken.some((t) => Math.hypot(t.x - x, t.y - y, t.z - z) < (t.size + size) * GEODE_REACH)) continue;
-            const own = boxAt(v, x, y, z, size);
-            if (!own) continue;
-            const score = own.x1 - own.x0;
-            if (best && score <= best.score) break;
-            const boxes = views.map((_, w) => (w === v ? own : boxAt(w, x, y, z, size)));
-            if (boxes.some((b) => b === false)) continue;
-            best = { x, y, z, size, score, boxes: boxes as (Box | null)[] };
-            break;
+    for (const sizes of i < views.length ? [GEODE_SIZES, GEODE_LAST] : [GEODE_SIZES]) {
+      if (best) break;
+      for (let deg = 0; deg < 360; deg += 6) {
+        const [cos, sin] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+        for (const dist of GEODE_DISTS) {
+          for (const y of GEODE_TOPS) {
+            const [x, z] = [cos * dist, sin * dist];
+            for (const size of sizes) {
+              if (taken.some((t) => Math.hypot(t.x - x, t.y - y, t.z - z) < (t.size + size) * GEODE_REACH)) continue;
+              const own = boxAt(v, x, y, z, size);
+              if (!own) continue;
+              const score = own.x1 - own.x0;
+              if (best && score <= best.score) break;
+              const boxes = views.map((_, w) => (w === v ? own : boxAt(w, x, y, z, size)));
+              if (boxes.some((b) => b === false)) continue;
+              best = { x, y, z, size, score, boxes: boxes as (Box | null)[] };
+              break;
+            }
           }
         }
       }
