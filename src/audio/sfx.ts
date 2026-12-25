@@ -35,7 +35,7 @@ export type SoundId =
   | 'waterRide' | 'waterSettle' | 'stoneNudge' | 'stoneLodge' | 'stoneLost' | 'sluice'
   | 'burn' | 'lavaCut' | 'lavaPour' | 'lavaChurn' | 'stoneCool' | 'ashOn' | 'ashSpend'
   | 'crateRise' | 'crateKick' | 'fling' | 'crateLost' | 'fuse' | 'crateBlast' | 'mineBlast' | 'chargeDrop' | 'dispense' | 'unearth'
-  | 'beamOn' | 'beamOff' | 'crystalLit' | 'crystalDark' | 'crystalMelt' | 'paneOn' | 'paneOff' | 'beamBlocked' | 'gemOn' | 'gemOff' | 'gemRoll' | 'gemStand' | 'beamSplit' | 'beltTurn'
+  | 'beamOn' | 'beamOff' | 'crystalLit' | 'crystalDark' | 'crystalMelt' | 'paneOn' | 'paneOff' | 'beamBlocked' | 'gemOn' | 'gemOff' | 'gemRoll' | 'gemStand' | 'beamSplit' | 'beltTurn' | 'plateTurn'
   | 'portal' | 'portalStone';
 
 /**

@@ -52,6 +52,26 @@ function shimmer(k: Kit, o: { freq: number; seconds: number; gain: number; densi
 
 const ICE_GROUP = 'Mechanics (Frost Isle\'s, every world\'s default)';
 
+/** The belt drive catching, its ka-chunk: a damped metal clunk with a short burst of low noise, then the pawl's small click. */
+function ratchet(k: Kit, t: number, gain: number, to: AudioNode): void {
+  bar(k, { freq: vary(k.rand, 180, 0.05), t, gain: 0.3 * gain, decay: 0.05, ratios: METAL, gains: [1, 0.3, 0.1] }, to);
+  noise(k, { t, attack: 0.001, decay: 0.015, gain: 0.22 * gain, filter: 'lowpass', freq: 1500 }, to);
+  bar(k, { freq: vary(k.rand, 1400, 0.05), t: t + 0.018, gain: 0.05 * gain, decay: 0.012, ratios: METAL, gains: [1, 0.2, 0.05] }, to);
+  noise(k, { t: t + 0.018, attack: 0.0005, decay: 0.003, gain: 0.14 * gain, filter: 'bandpass', freq: 3000, q: 2 }, to);
+}
+
+/** The chain over the rollers: ticks that follow the belt's speed, `rate` a second at rest and at full speed. */
+function chain(k: Kit, o: { from: number; seconds: number; rate: [number, number]; gain: number }, to: AudioNode): void {
+  const out = filtered(k, 'lowpass', 4500, to);
+  for (let t = o.from, n = 0; t < o.seconds - 0.02; n++) {
+    const speed = Math.sin((Math.PI * t) / o.seconds);
+    const g = (0.5 + 0.5 * speed) * o.gain;
+    bar(k, { freq: vary(k.rand, n % 2 ? 1900 : 1700, 0.02), t, gain: 0.075 * g, decay: 0.01, ratios: METAL, gains: [1, 0.2, 0.05] }, out);
+    noise(k, { t, attack: 0.0005, decay: 0.002, gain: 0.11 * g, filter: 'bandpass', freq: 2500, q: 3 }, out);
+    t += 1 / (o.rate[0] + (o.rate[1] - o.rate[0]) * speed);
+  }
+}
+
 export const ICE_SOUNDS: SoundDef[] = [
   {
     id: 'iceStep',
@@ -89,6 +109,33 @@ export const ICE_SOUNDS: SoundDef[] = [
     },
   },
   {
+    id: 'beltTurn',
+    name: 'Belts turning round, at a switch press or as their crystal lights or goes dark',
+    group: ICE_GROUP,
+    seconds: 0.55,
+    variants: 4,
+    parts: [
+      'The belt\'s own machine, reversing (the user, 2026-12-25: "more mechanical, in line with how the belts sound when the block goes on it"): the drive lets go with the push\'s ka-chunk.',
+      'The chain runs hard over the rollers for a sixth of a second, up to 75 ticks a second, over the push\'s motor (two sawtooths an octave apart), which dips as it stops and climbs as it catches the other way.',
+      'A second, heavier ka-chunk as the drive catches, with a low thump (120 falling to 75 Hz) for its weight.',
+    ],
+    recipe: (k) => {
+      const r = room({ ...k, out: gainTo(k.ctx, k.out, 1.55) }, { seconds: 0.25, mix: 0.14, tone: 3000 });
+      // As long as the turn on screen (BELT_TURN_MS in world.ts).
+      const T = 0.17;
+      ratchet(k, 0, 0.8, r);
+      chain(k, { from: 0.03, seconds: T, rate: [40, 75], gain: 1.3 }, r);
+      const motor = filtered(k, 'lowpass', 900, r);
+      const f = vary(k.rand, 95, 0.03);
+      for (const m of [1, 2.01]) {
+        tone(k, { type: 'sawtooth', freq: f * m * 1.3, glideTo: f * m * 0.75, glideTime: T / 2, attack: 0.01, decay: T / 2 + 0.02, gain: 0.13 / m }, motor);
+        tone(k, { type: 'sawtooth', freq: f * m * 0.75, glideTo: f * m * 1.5, glideTime: T / 2, t: T / 2, attack: 0.02, decay: T / 2 + 0.05, gain: 0.13 / m }, motor);
+      }
+      ratchet(k, T, 1.3, r);
+      tone(k, { freq: 120, glideTo: 75, t: T, decay: 0.09, gain: 0.32 }, r);
+    },
+  },
+  {
     id: 'beltPush',
     name: 'Pushed by a belt',
     group: ICE_GROUP,
@@ -104,20 +151,8 @@ export const ICE_SOUNDS: SoundDef[] = [
       // Levelled with the old smooth motor (about -24 dB on the sheet).
       const r = room({ ...k, out: gainTo(c, k.out, 1.45) }, { seconds: 0.25, mix: 0.14, tone: 3000 });
       const T = 0.3;
-      // The ratchet catching, and its pawl.
-      bar(k, { freq: vary(k.rand, 180, 0.05), gain: 0.3, decay: 0.05, ratios: METAL, gains: [1, 0.3, 0.1] }, r);
-      noise(k, { attack: 0.001, decay: 0.015, gain: 0.22, filter: 'lowpass', freq: 1500 }, r);
-      bar(k, { freq: vary(k.rand, 1400, 0.05), t: 0.018, gain: 0.05, decay: 0.012, ratios: METAL, gains: [1, 0.2, 0.05] }, r);
-      noise(k, { t: 0.018, attack: 0.0005, decay: 0.003, gain: 0.14, filter: 'bandpass', freq: 3000, q: 2 }, r);
-      // The chain over the rollers: ticks that follow the belt's speed.
-      const chain = filtered(k, 'lowpass', 4500, r);
-      for (let t = 0.035, n = 0; t < T - 0.02; n++) {
-        const speed = Math.sin((Math.PI * t) / T);
-        const g = 0.5 + 0.5 * speed;
-        bar(k, { freq: vary(k.rand, n % 2 ? 1900 : 1700, 0.02), t, gain: 0.075 * g, decay: 0.01, ratios: METAL, gains: [1, 0.2, 0.05] }, chain);
-        noise(k, { t, attack: 0.0005, decay: 0.002, gain: 0.11 * g, filter: 'bandpass', freq: 2500, q: 3 }, chain);
-        t += 1 / (16 + 34 * speed);
-      }
+      ratchet(k, 0, 1, r);
+      chain(k, { from: 0.035, seconds: T, rate: [16, 50], gain: 1 }, r);
       // The motor underneath.
       const run = c.createGain();
       run.gain.setValueAtTime(0, 0.01);

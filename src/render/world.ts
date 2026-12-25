@@ -193,7 +193,11 @@ const WARP_STONE_MS = 170;
 /** Conveyor chevrons travel one tile length per this many ms. */
 const BELT_MS = 1100;
 /** A belt light turns, spinning its arrows round. */
-const BELT_TURN_MS = 340;
+const BELT_TURN_MS = 170;
+/** A belt a switch turns starts this long after the press, so the press doesn't cover its sound (the user, 2026-12-25). */
+const BELT_TURN_WAIT_MS = 60;
+/** The square of its color that spreads from it as it finishes. */
+const BELT_PULSE_MS = 300;
 /**
  * Falls (`World.fall`): gravity (tiles per second squared); how fast a block half on starts tipping over the edge,
  * how fast it tips faster, how far it turns before letting go (radians), and how much of its spin it keeps as it
@@ -4142,7 +4146,11 @@ export class World {
     for (const c of this.chevrons) if (c.cell === cell) c.dir = DIRS[way];
   }
 
-  /** Turn every belt whose crystal lit or went dark, as the light gets there: its arrows spin round and run the other way. Nothing waits for it. */
+  /**
+   * Turn every belt whose switch was pressed, or whose crystal lit or went dark, as the light gets there: its arrows
+   * spin round in place and a square of its color spreads from it (the user, 2026-12-25; the whole top lifting out of
+   * the floor was tried and dropped). Nothing waits for it.
+   */
   private turnBelts(state: State, animate: boolean): void {
     if (!this.turners.size) return;
     const waits = new Set<number>();
@@ -4155,25 +4163,56 @@ export class World {
       if (way === b.way) continue;
       const turn = ++b.turn;
       b.way = way;
-      const wait = this.crystal?.gateDelay((b.group >> 2) - 1) ?? 0;
+      const wait = this.crystal ? this.crystal.gateDelay((b.group >> 2) - 1) : BELT_TURN_WAIT_MS;
       waits.add(wait);
       const from = b.run.rotation.y;
       const to = way === (b.group & 3) ? 0 : Math.PI;
+      const [cx, cz] = [cell % 10000, Math.floor((cell % 1e8) / 10000)];
+      const color = this.groupColor((b.group >> 2) - 1);
+      let landed = false;
       const span = wait + BELT_TURN_MS;
       void this.tween(span, (t) => {
         if (turn !== b.turn) return;
         const k = Math.max(0, t * span - wait) / BELT_TURN_MS;
+        const swing = Math.sin(Math.PI * Math.min(1, k));
         b.run.rotation.y = from + (to - from) * easeOut(k);
         // Drawn in as they swing, so the arrows stay clear of the rails.
-        b.run.scale.setScalar(1 - 0.25 * Math.sin(Math.PI * Math.min(1, k)));
+        b.run.scale.setScalar(1 - 0.25 * swing);
+        if (k >= 1 && !landed) {
+          landed = true;
+          this.beltPulse(cell, cx, cz, color);
+        }
         for (const c of this.chevrons) {
           if (c.cell !== cell) continue;
-          c.boost = 0.8 * Math.sin(Math.PI * Math.min(1, k));
+          c.boost = 1.6 * swing;
           if (k > 0.5) c.dir = DIRS[way];
         }
       });
     }
     for (const wait of waits) this.sound('beltTurn', wait / 1000);
+  }
+
+  /** A belt done turning: its arrows flare, and a square of its color spreads from the tile. */
+  private beltPulse(cell: number, x: number, z: number, color: number): void {
+    // Faded, not added to what's behind: added light over the sky's clear canvas shows as black.
+    const material = () => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const [fill, edge] = [material(), material()];
+    const pulse = makeFootprint(fill, edge);
+    setFootprint(pulse, 1, 1);
+    pulse.position.set(x, FOOTPRINT_LIFT + 0.05, z);
+    this.frames[this.layer].add(pulse);
+    const lit = this.chevrons.filter((c) => c.cell === cell);
+    void this.tween(BELT_PULSE_MS, (t) => {
+      const spread = 1 + easeOut(t) * 0.9;
+      pulse.scale.set(spread, 1, spread);
+      fill.opacity = 0.4 * (1 - t) * (1 - t);
+      edge.opacity = 0.95 * (1 - t);
+      for (const c of lit) c.boost = 1.6 * (1 - t);
+    }).then(() => {
+      pulse.removeFromParent();
+      fill.dispose();
+      edge.dispose();
+    });
   }
 
   /** Light up the whole belt run the block is on, rippling away from it in the push direction. */
@@ -4313,7 +4352,7 @@ export class World {
         });
         return;
       }
-      this.sound('beltTurn');
+      this.sound('plateTurn');
       const on = (o: THREE.Object3D) => o.visible && onPlate(p, Math.round(o.position.x), Math.round(o.position.z));
       // A lying block's middle is on a tile edge, so ask by its cells: turned, it's still on the plate.
       const riders = [...(onPlate(p, result.state.block.x, result.state.block.y) ? [this.block] : []), ...this.stoneMeshes.filter(on)];

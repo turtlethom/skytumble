@@ -214,8 +214,8 @@ export const CRYSTAL_MECHANICS: SoundDef[] = [
     },
   },
   {
-    id: 'beltTurn',
-    name: 'Belts turning round as their crystal lights or goes dark',
+    id: 'plateTurn',
+    name: 'A turntable swinging a quarter turn',
     group: MECH_GROUP,
     seconds: 0.8,
     variants: 3,
