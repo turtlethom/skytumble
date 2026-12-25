@@ -1462,6 +1462,132 @@ function mineBackdrop(): string {
   </svg>`;
 }
 
+// ---------------------------------------------------------------------------
+// Amethyst Spires: crystal spires rising out of a rose haze, geodes with a fox asleep in one, and the whale with her
+// calf (render/spires.ts, render/spirelife.ts). A laser runs between two islands, the world's puzzles in one line.
+
+/** A six-sided spire: three facets under a pointed cap, sinking into the haze at its foot. `layer` names its colors. */
+function amethystSpire(x: number, base: number, w: number, h: number, lean: number, layer: string): string {
+  const at = (u: number, v: number) => `${r1(x + u * w * (1 - v * 0.18) + lean * h * v)} ${r1(base - h * v)}`;
+  const cap = 1 - Math.min(0.32, (w * 1.5) / h);
+  const tip = at(0.06, 1);
+  return `<path fill="url(#bd-spire-${layer}-lit)" d="M${at(-0.5, 0)}L${at(-0.5, cap - 0.02)}L${tip}L${at(-0.16, cap - 0.06)}L${at(-0.16, 0)}Z"/><path fill="url(#bd-spire-${layer}-mid)" d="M${at(-0.17, 0)}L${at(-0.17, cap - 0.06)}L${tip}L${at(0.24, cap - 0.04)}L${at(0.24, 0)}Z"/><path fill="url(#bd-spire-${layer}-dim)" d="M${at(0.23, 0)}L${at(0.23, cap - 0.04)}L${tip}L${at(0.5, cap)}L${at(0.5, 0)}Z"/>`;
+}
+
+/** Spires of one distance: each `[x, width, height, lean]`, with a shorter one leaning out from its foot. */
+function spires(list: [number, number, number, number][], base: number, layer: string): string {
+  return list.map(([x, w, h, lean]) => amethystSpire(x + w * 0.75, base, w * 0.6, h * 0.55, lean + 0.16, layer) + amethystSpire(x - w * 0.6, base, w * 0.5, h * 0.42, lean - 0.18, layer) + amethystSpire(x, base, w, h, lean, layer)).join('');
+}
+
+/** The three facets' colors for one distance, tip to foot, the foot gone into the haze. */
+function spireInk(layer: string, facets: [string, string][], strength: number): string {
+  return facets
+    .map(([tip, foot], i) => `<linearGradient id="bd-spire-${layer}-${['lit', 'mid', 'dim'][i]}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tip}" stop-opacity="${strength}"/><stop offset="0.5" stop-color="${foot}" stop-opacity="${strength}"/><stop offset="1" stop-color="${foot}" stop-opacity="0"/></linearGradient>`)
+    .join('');
+}
+
+/** A geode broken open toward us: a stone shell, a pale agate rim, a violet hollow full of crystals, or the fox. */
+function geode(x: number, y: number, r: number, delay: number, fox: boolean): string {
+  const ring = (k: number, squash: number, dy: number) =>
+    [1, 0.93, 1.04, 0.96, 1.02, 0.92, 1.03, 0.97, 1.01, 0.94].map((n, i) => `${i ? 'L' : 'M'}${r1(Math.cos((i / 10) * Math.PI * 2 + 0.2) * r * k * n)} ${r1(Math.sin((i / 10) * Math.PI * 2 + 0.2) * r * k * n * squash + dy)}`).join('') + 'Z';
+  let inside = '';
+  if (fox) {
+    inside = `<g transform="translate(0 ${r1(r * 0.12)}) scale(${r1(r) / 100})">
+          <path fill="#b47ad8" d="M-44 10C-46 -26 -16 -42 12 -38C40 -34 52 -10 44 12L10 22Z"/><path fill="#cf96ea" d="M-44 10C-44 -14 -22 -30 6 -28C30 -26 40 -8 34 12L4 26Z"/>
+          <path fill="#cf96ea" d="M34 4C52 14 46 40 20 44C6 46 -4 42 -8 36C10 36 24 26 34 4Z"/><path fill="#ffffff" d="M24 43C10 48 -8 47 -22 39C-10 38 4 37 18 30Z"/>
+          <path fill="#ddb0f2" d="M-52 8L-36 -4L-14 0L-6 14L-26 36Z"/><path fill="#ffffff" d="M-52 8L-38 20L-26 36ZM-6 14L-20 20L-26 36Z"/>
+          <path fill="#b47ad8" d="M-50 8L-52 -18L-36 -4ZM-20 -1L-8 -22L-6 12Z"/><path fill="#ffb4e6" d="M-52 -18L-51 -7L-45 -12ZM-8 -22L-13 -12L-7 -9Z"/>
+          <path fill="none" stroke="#4a2a68" stroke-width="2.4" stroke-linecap="round" d="M-43 14q3 3 6 1M-22 13q4 3 7 0"/>
+        </g>`;
+  } else {
+    for (const [cx, h, lean] of [[-0.42, 0.42, -0.1], [-0.2, 0.62, -0.05], [0.05, 0.75, 0.03], [0.28, 0.55, 0.08], [0.48, 0.36, 0.12]]) {
+      const [bx, by, w] = [cx * r, r * 0.42, r * 0.1];
+      const [tx, ty] = [bx + lean * r, by - h * r];
+      inside += `<path fill="#ffb4e6" d="M${r1(bx - w)} ${r1(by)}L${r1(bx - w + lean * r * 0.7)} ${r1(ty + r * 0.16)}L${r1(tx)} ${r1(ty)}L${r1(bx)} ${r1(by)}Z"/><path fill="#c06ad8" d="M${r1(bx)} ${r1(by)}L${r1(tx)} ${r1(ty)}L${r1(bx + w + lean * r * 0.7)} ${r1(ty + r * 0.16)}L${r1(bx + w)} ${r1(by)}Z"/>`;
+    }
+  }
+  return `
+      <g transform="translate(${x} ${y})"><g class="bd-bob" style="animation-delay:${delay}s">
+        <path fill="#6a607c" d="${ring(1.12, 0.94, r * 0.16)}"/><path fill="#8d829c" d="${ring(1.08, 0.88, r * 0.05)}"/><path fill="#f4e6f2" d="${ring(1, 0.84, 0)}"/>
+        <path fill="#b878e4" d="${ring(0.86, 0.82, 0)}"/><path fill="#7a50bc" d="${ring(0.72, 0.8, r * 0.02)}"/>${inside}
+        <path fill="#8d829c" d="M${r1(r * 1.22)} ${r1(r * 0.5)}l${r1(r * 0.12)} ${r1(-r * 0.05)}l${r1(r * 0.05)} ${r1(r * 0.13)}l${r1(-r * 0.13)} ${r1(r * 0.06)}Z"/><path fill="#a050d8" d="M${r1(-r * 1.3)} ${r1(r * 0.34)}l${r1(r * 0.17)} ${r1(-r * 0.08)}l${r1(r * 0.03)} ${r1(r * 0.12)}Z"/>
+      </g></g>`;
+}
+
+/** The whale, facing east in a 200x90 box, amethyst along her back. The arrival's in style.css is the same drawing. */
+const WHALE = `<path fill="#5c5cae" d="M190 46C187 31 162 22 130 22C94 22 62 35 28 41L6 21C4 33 9 42 17 47C9 52 5 61 8 71L33 53C66 63 110 68 148 63C174 60 191 56 190 46Z"/><path fill="#7676c2" d="M190 46C180 42 150 40 120 43C90 46 60 50 33 53C66 63 110 68 148 63C174 60 191 56 190 46Z"/><path fill="#cfc4ec" d="M189 50C170 54 140 55 112 56C126 65 170 62 189 50Z"/><path fill="#6666b8" d="M136 56L110 86C128 83 146 72 154 58Z"/><path fill="#a050d8" d="M57.4 37.8L56.3 34.0L57.8 32.0L60.4 37.0zM63.4 36.2L61.5 30.6L62.4 27.4L66.4 35.4zM69.4 34.5L68.0 30.1L69.3 27.7L72.4 33.7zM74.6 32.9L72.0 25.5L73.0 21.1L78.4 32.1zM82.4 31.2L80.5 25.6L81.4 22.4L85.4 30.4zM87.6 29.7L84.2 20.5L84.7 14.9L91.4 28.9zM94.6 28.4L92.2 21.6L93.5 17.6L98.4 27.6zM100.6 27.4L96.6 17.0L96.8 10.6L104.4 26.6zM107.6 26.3L105.0 18.9L106.0 14.5L111.4 25.5zM113.6 25.8L110.2 16.6L110.7 11.0L117.4 25.0zM121.4 25.2L119.5 19.6L120.4 16.4L124.4 24.4zM126.6 25.2L124.2 18.4L125.5 14.4L130.4 24.4zM133.4 25.6L132.0 21.2L133.3 18.8L136.4 24.8z"/><path fill="#ffb4e6" d="M60.2 37.0L57.8 32.0L61.2 34.3L62.6 37.0zM66.2 35.4L62.4 27.4L66.5 31.0L68.6 35.4zM72.2 33.7L69.3 27.7L73.0 30.4L74.6 33.7zM78.2 32.1L73.0 21.1L78.6 26.1L81.4 32.1zM85.2 30.4L81.4 22.4L85.5 26.0L87.6 30.4zM91.2 28.9L84.7 14.9L90.9 21.2L94.4 28.9zM98.2 27.6L93.5 17.6L98.8 22.1L101.4 27.6zM104.2 26.6L96.8 10.6L103.5 17.8L107.4 26.6zM111.2 25.5L106.0 14.5L111.6 19.5L114.4 25.5zM117.2 25.0L110.7 11.0L116.9 17.3L120.4 25.0zM124.2 24.4L120.4 16.4L124.5 20.0L126.6 24.4zM130.2 24.4L125.5 14.4L130.8 18.9L133.4 24.4zM136.2 24.8L133.3 18.8L137.0 21.5L138.6 24.8z"/><path fill="#c9c4f4" d="M156 32h3v2h-3zM144 36h2.4v2h-2.4zM168 37h2.4v2h-2.4zM130 33h2.4v2h-2.4zM118 38h3v2h-3zM104 34h2.4v2h-2.4zM92 41h3v2h-3zM76 41h2.4v2h-2.4zM150 45h2.4v2h-2.4zM60 45h2.4v2h-2.4z"/><circle cx="173" cy="49" r="1.9" fill="#1c1838"/>`;
+
+/** A floating island of the board's stone, amethyst hanging beneath, with a crystal standing on it if `gem` gives its colors. */
+function crystalSlab(x: number, y: number, w: number, gem?: [string, string, string]): string {
+  const [dep, face] = [w * 0.24, w * 0.09];
+  const [x0, x1, sk] = [x - w / 2, x + w / 2, w * 0.07];
+  let shards = '';
+  for (let i = 0; i < 7; i++) {
+    const [a, b] = [x0 + (w * (i + 0.12)) / 7, x0 + (w * (i + 0.88)) / 7];
+    const len = w * (0.13 + 0.2 * Math.sin(((i + 0.5) / 7) * Math.PI) * (i % 2 ? 1 : 0.7));
+    shards += `<path fill="#7a4aa0" d="M${r1(a)} ${r1(y + face)}H${r1(b)}L${r1((a + b) / 2)} ${r1(y + face + len)}Z"/><path fill="#a86cc4" d="M${r1(a)} ${r1(y + face)}H${r1((a + b) / 2)}V${r1(y + face + len)}Z"/>`;
+  }
+  let seams = `M${r1(x0 + sk / 2)} ${r1(y - dep / 2)}H${r1(x1 - sk / 2)}`;
+  for (let i = 1; i < 4; i++) seams += `M${r1(x0 + (w * i) / 4)} ${r1(y)}L${r1(x0 + sk + ((w - 2 * sk) * i) / 4)} ${r1(y - dep)}`;
+  let stand = '';
+  if (gem) {
+    const [lit, mid, dim] = gem;
+    const shard = (cx: number, by: number, cw: number, h: number, lean: number) => `<path fill="${lit}" d="M${r1(cx - cw)} ${r1(by)}L${r1(cx - cw + lean)} ${r1(by - h * 0.72)}L${r1(cx + lean)} ${r1(by - h)}L${r1(cx - cw * 0.1)} ${r1(by)}Z"/><path fill="${mid}" d="M${r1(cx - cw * 0.1)} ${r1(by)}L${r1(cx + lean)} ${r1(by - h)}L${r1(cx + cw * 0.5)} ${r1(by)}Z"/><path fill="${dim}" d="M${r1(cx + cw * 0.5)} ${r1(by)}L${r1(cx + lean)} ${r1(by - h)}L${r1(cx + cw + lean)} ${r1(by - h * 0.68)}L${r1(cx + cw)} ${r1(by)}Z"/>`;
+    const g = y - dep * 0.42;
+    stand = `<ellipse cx="${x}" cy="${r1(g)}" rx="${r1(w * 0.24)}" ry="${r1(w * 0.07)}" fill="#77708a"/>${shard(x - w * 0.14, g, w * 0.05, w * 0.28, -w * 0.06)}${shard(x + w * 0.14, g, w * 0.05, w * 0.26, w * 0.06)}${shard(x, g + w * 0.02, w * 0.1, w * 0.55, 0)}`;
+  }
+  return `<g>${shards}<rect x="${r1(x0)}" y="${r1(y)}" width="${w}" height="${r1(face)}" fill="#75658a"/><path fill="#bfb3cb" d="M${r1(x0)} ${y}H${r1(x1)}L${r1(x1 - sk)} ${r1(y - dep)}H${r1(x0 + sk)}Z"/><path fill="none" stroke="#9b8cab" stroke-width="2" d="${seams}"/>${stand}</g>`;
+}
+
+function spiresBackdrop(): string {
+  const rand = seeded(47);
+  let glints = '';
+  for (let i = 0; i < 16; i++) {
+    const k = 5 + rand() * 7;
+    glints += `<path class="bd-drift bd-glint" fill="#ffffff" d="M0 ${r1(-k)}L${r1(k * 0.18)} ${r1(-k * 0.18)}L${r1(k)} 0L${r1(k * 0.18)} ${r1(k * 0.18)}L0 ${r1(k)}L${r1(-k * 0.18)} ${r1(k * 0.18)}L${r1(-k)} 0L${r1(-k * 0.18)} ${r1(-k * 0.18)}Z" style="--x:${r1(40 + rand() * 1520)}px;--y:${r1(110 + rand() * 560)}px;--delay:${r1(-rand() * 9)}s;--dur:${r1(6 + rand() * 5)}s"/>`;
+  }
+  return `
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bd-spire-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7fb0f0"/><stop offset="0.2" stop-color="#a9b9f0"/><stop offset="0.45" stop-color="#c6b8ea"/><stop offset="0.72" stop-color="#dcbfe6"/><stop offset="1" stop-color="#eccde2"/>
+      </linearGradient>
+      <linearGradient id="bd-spire-haze" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f3dcec" stop-opacity="0"/><stop offset="1" stop-color="#f3dcec" stop-opacity="0.85"/>
+      </linearGradient>
+      <linearGradient id="bd-spire-beam" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ff1f9c" stop-opacity="0"/><stop offset="0.35" stop-color="#ff1f9c" stop-opacity="0.5"/><stop offset="0.5" stop-color="#ffe3f4"/><stop offset="0.65" stop-color="#ff1f9c" stop-opacity="0.5"/><stop offset="1" stop-color="#ff1f9c" stop-opacity="0"/>
+      </linearGradient>
+      ${spireInk('far', [['#c4b0f0', '#b9a8ea'], ['#b5a2ea', '#ae9ee4'], ['#a596e2', '#a295de']], 0.6)}
+      ${spireInk('mid', [['#f0b4ea', '#c48ee4'], ['#d79ae6', '#ab7adc'], ['#b482da', '#9068cc']], 0.82)}
+      ${spireInk('near', [['#ffc4ec', '#cc80e4'], ['#ee9ce4', '#a864d8'], ['#c078dc', '#7c4cc0']], 1)}
+    </defs>
+    <rect width="1600" height="900" fill="url(#bd-spire-sky)"/>
+    <g class="bd-layer" data-depth="0.06">
+      ${spires([[-300, 90, 640, 0.02], [-60, 70, 520, -0.03], [150, 96, 760, 0.03], [390, 64, 560, -0.02], [600, 84, 660, 0.02], [800, 56, 470, 0], [990, 88, 700, -0.02], [1210, 66, 560, 0.03], [1420, 94, 780, -0.03], [1660, 72, 600, 0.02], [1880, 88, 700, 0]], 900, 'far')}
+    </g>
+    <g class="bd-layer" data-depth="0.14">
+      <g class="bd-drift bd-swim" style="--x:-640px;--y:34px;--delay:-46s;--dur:120s"><g opacity="0.9"><g transform="translate(230 0) scale(2.1)">${WHALE}</g><g transform="translate(40 120) scale(0.9)">${WHALE}</g></g></g>
+      ${geode(1400, 150, 44, -3, false)}
+    </g>
+    <g class="bd-layer" data-depth="0.22">
+      ${spires([[-260, 120, 620, 0.04], [40, 130, 700, 0.05], [300, 84, 400, -0.04], [1290, 92, 430, 0.05], [1540, 136, 720, -0.05], [1830, 120, 640, 0.02]], 930, 'mid')}
+      <rect x="-400" y="520" width="2400" height="380" fill="url(#bd-spire-haze)"/>
+    </g>
+    <g class="bd-layer" data-depth="0.38">
+      ${geode(545, 470, 70, 0, true)}
+      ${geode(1262, 475, 56, -5, false)}
+      <rect x="292" y="577" width="1016" height="26" fill="url(#bd-spire-beam)"/>
+      ${crystalSlab(270, 640, 200, ['#ffc0e8', '#e07cc8', '#9a4fc4'])}
+      ${crystalSlab(1330, 640, 200, ['#a8f0b8', '#4fcf74', '#2a9450'])}
+    </g>
+    <g class="bd-layer" data-depth="0.56">
+      ${spires([[-330, 170, 620, 0.08], [-20, 150, 470, 0.1], [1640, 160, 500, -0.1], [1940, 170, 640, -0.06]], 990, 'near')}
+      ${glints}
+    </g>
+  </svg>`;
+}
+
 /** Backdrops by chapter id. */
 export const BACKDROPS: Record<string, () => string> = {
   glade: gladeBackdrop,
@@ -1474,4 +1600,5 @@ export const BACKDROPS: Record<string, () => string> = {
   cay: cayBackdrop,
   cinder: cinderBackdrop,
   mine: mineBackdrop,
+  crystal: spiresBackdrop,
 };

@@ -8,6 +8,7 @@ import { LevelReport, validateChapters } from './levels/validate';
 import { ARROW_DEG, PAD_ARROW, miniMap } from './render/minimap';
 import { CONVEYOR_COLORS, cssColor } from './render/palette';
 import { esc } from './ui/html';
+import { previewColors } from './render/themes';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -27,7 +28,7 @@ function card(h: HandmadeLevel, r: LevelReport): string {
       </div>
       <h3>${esc(h.name)}</h3>
       <p class="idea">${esc(h.idea)}</p>
-      <div class="map-wrap">${miniMap(h.level)}</div>
+      <div class="map-wrap">${miniMap(h.level, previewColors(h.id))}</div>
       <p class="meta">${meta.map(esc).join(' · ')}</p>
       ${status}
     </article>`;

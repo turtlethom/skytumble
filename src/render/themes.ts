@@ -421,3 +421,8 @@ export const THEMES: Record<string, Theme> = { neutral: NEUTRAL, night: NIGHT, f
 export function themeForLevel(id: string): Theme {
   return CHAPTER_THEMES[id.split('-')[0]] ?? NEUTRAL;
 }
+
+/** A handmade level's four switch colors for its preview; undefined where its world uses the usual ones. */
+export function previewColors(id: string): string[] | undefined {
+  return themeForLevel(id).groups?.map((c) => `#${c.toString(16).padStart(6, '0')}`);
+}

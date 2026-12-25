@@ -46,6 +46,8 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('cinder', cinder),
   // World 10, Copperhill Mines: the powder crate, fuses, cracked walls, slingers, mines, charges and buried pieces (2026-12-20).
   parseChapter('mine', mine),
+  // World 11, Amethyst Spires: lasers, shadows, mirrors, prisms, crystal walls, light panes and the crystal block (2026-12-25).
+  parseChapter('crystal', crystal),
   // The rule prototypes from the ice lab playtest.
   parseChapter('lab', lab),
   // Launch-pad prototypes for the Windy Peaks lab playtest.
@@ -78,11 +80,9 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('minelab', minelab),
   // Light beams, receivers and mirrors, for world 11's lab playtest (phase 1).
   parseChapter('crystallab', crystallab),
-  // World 11, Amethyst Spires (2026-12-24): its batches, staged among the labs until its scenery is built and it joins the campaign.
-  parseChapter('crystal', crystal),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'crystal']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;

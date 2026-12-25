@@ -36,12 +36,27 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.Mine]: '#86d07a',
   [Tile.Charge]: '#86d07a',
   [Tile.Dispenser]: '#86d07a',
+  [Tile.Splitter]: '#86d07a',
+  [Tile.Tray]: '#86d07a',
+  [Tile.Gate]: '#86d07a',
+  [Tile.Wash]: '#86d07a',
+  [Tile.Ash]: '#86d07a',
+  [Tile.Emitter]: '#d9cfe2',
+  [Tile.Receiver]: '#d9cfe2',
+  [Tile.Mirror]: '#d9cfe2',
+  [Tile.Prism]: '#d9cfe2',
+  [Tile.CrystalWall]: '#86d07a',
+  [Tile.Pane]: '#fbe6f4',
+  [Tile.Gem]: '#86d07a',
 };
+/** Paint colors 1-7 (`Paint`): red, blue, yellow, purple, orange, green, mud. */
+const PAINTS = ['#ffffff', '#d8302a', '#2357d6', '#f4cf2e', '#8a3fc4', '#f28a1e', '#2f9e44', '#6e5a3e'];
 export const PAD_ARROW = '#2fa8e8';
 /** Arrow glyph rotation per DIRS entry (up, down, left, right), for a "→" drawn pointing right. */
 export const ARROW_DEG = [-90, 90, 180, 0];
 
-export function miniMap(level: Level): string {
+/** `colors` are the four switch colors as the level's world draws them (`previewColors` in themes.ts). */
+export function miniMap(level: Level, colors: string[] = GROUP_COLORS): string {
   const parts: string[] = [];
   for (let y = 0; y < level.height; y++) {
     for (let x = 0; x < level.width; x++) {
@@ -56,7 +71,7 @@ export function miniMap(level: Level): string {
         parts.push(`<rect x="${px + 0.5}" y="${py + 0.5}" width="${CELL - 1}" height="${CELL - 1}" rx="2" fill="${FILL[Tile.Floor]}"/>`);
         parts.push(
           `<rect x="${px + 2}" y="${py + 2}" width="${CELL - 4}" height="${CELL - 4}"` +
-            (up ? ` fill="${GROUP_COLORS[g % 4]}" stroke="#1d1a2b" stroke-width="1"/>` : ` fill="none" stroke="${GROUP_COLORS[g % 4]}" stroke-width="1.5"/>`),
+            (up ? ` fill="${colors[g % 4]}" stroke="#1d1a2b" stroke-width="1"/>` : ` fill="none" stroke="${colors[g % 4]}" stroke-width="1.5"/>`),
         );
         continue;
       }
@@ -69,14 +84,14 @@ export function miniMap(level: Level): string {
       if (isBridge(t)) {
         const on = bridgeOut(t, g, level.bridgesOn);
         parts.push(
-          `<rect x="${px + 1}" y="${py + 1}" width="${CELL - 2}" height="${CELL - 2}" rx="2" fill="${GROUP_COLORS[g % 4]}"` +
-            (on ? '/>' : ` fill-opacity="0.3" stroke="${GROUP_COLORS[g % 4]}" stroke-dasharray="2 2"/>`),
+          `<rect x="${px + 1}" y="${py + 1}" width="${CELL - 2}" height="${CELL - 2}" rx="2" fill="${colors[g % 4]}"` +
+            (on ? '/>' : ` fill-opacity="0.3" stroke="${colors[g % 4]}" stroke-dasharray="2 2"/>`),
         );
         continue;
       }
       if (t === Tile.Dark) {
         // Unseen in play: a dark tile drawn as an outline in its light's color.
-        parts.push(`<rect x="${px + 1}" y="${py + 1}" width="${CELL - 2}" height="${CELL - 2}" rx="2" fill="#2b2838" stroke="${GROUP_COLORS[g % 4]}" stroke-dasharray="2 1.5"/>`);
+        parts.push(`<rect x="${px + 1}" y="${py + 1}" width="${CELL - 2}" height="${CELL - 2}" rx="2" fill="#2b2838" stroke="${colors[g % 4]}" stroke-dasharray="2 1.5"/>`);
         continue;
       }
       if (t === Tile.Lava && !lavaRuns(g, level.bridgesOn, level.bridgesOn)) {
@@ -88,15 +103,15 @@ export function miniMap(level: Level): string {
       if (t === Tile.Goal) {
         parts.push(`<rect x="${px + 1.5}" y="${py + 1.5}" width="${CELL - 3}" height="${CELL - 3}" fill="none" stroke="#ffd36b" stroke-width="2"/>`);
       } else if (t === Tile.SoftSwitch) {
-        parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="${GROUP_COLORS[g % 4]}"/>`);
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="${colors[g % 4]}"/>`);
       } else if (t === Tile.HeavySwitch) {
         parts.push(
-          `<path d="M${cx - 4} ${cy - 4}L${cx + 4} ${cy + 4}M${cx + 4} ${cy - 4}L${cx - 4} ${cy + 4}" stroke="${GROUP_COLORS[g % 4]}" stroke-width="2.5"/>`,
+          `<path d="M${cx - 4} ${cy - 4}L${cx + 4} ${cy + 4}M${cx + 4} ${cy - 4}L${cx - 4} ${cy + 4}" stroke="${colors[g % 4]}" stroke-width="2.5"/>`,
         );
       } else if (t === Tile.HoldSwitch) {
-        parts.push(`<rect x="${cx - 4}" y="${cy - 4}" width="8" height="8" fill="${GROUP_COLORS[g % 4]}" stroke="#1d1a2b" stroke-width="1"/>`);
+        parts.push(`<rect x="${cx - 4}" y="${cy - 4}" width="8" height="8" fill="${colors[g % 4]}" stroke="#1d1a2b" stroke-width="1"/>`);
       } else if (t === Tile.Lamp) {
-        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.5" fill="#fff6c8" stroke="${GROUP_COLORS[g & 3]}" stroke-width="2"/>`);
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.5" fill="#fff6c8" stroke="${colors[g & 3]}" stroke-width="2"/>`);
       } else if (t === Tile.Fragile) {
         parts.push(`<path d="M${px + 5} ${py + 1}V${py + CELL - 1}M${px + 9} ${py + 1}V${py + CELL - 1}" stroke="#b98545" stroke-width="1"/>`);
       } else if (t === Tile.Pad) {
@@ -109,7 +124,7 @@ export function miniMap(level: Level): string {
         const d = t === Tile.Water ? g : g >> 2;
         parts.push(`<path d="M${cx - 2} ${cy - 3}L${cx + 2} ${cy}L${cx - 2} ${cy + 3}" stroke="#eafcff" stroke-width="1.4" fill="none" transform="rotate(${ARROW_DEG[d]} ${cx} ${cy})"/>`);
         if (t !== Tile.Water) {
-          const col = GROUP_COLORS[g & 3];
+          const col = colors[g & 3];
           const bar = `x="${cx - 1.5}" y="${py + 1}" width="3" height="${CELL - 2}" transform="rotate(${ARROW_DEG[d]} ${cx} ${cy})"`;
           parts.push(t === Tile.SluiceUp ? `<rect ${bar} fill="${col}"/>` : `<rect ${bar} fill="none" stroke="${col}" stroke-width="1"/>`);
         }
@@ -122,7 +137,7 @@ export function miniMap(level: Level): string {
       } else if (t === Tile.Lava || t === Tile.Vent) {
         // Streams point the way they flow; a source has its lava in a ring of its switch's color.
         const { dir, color } = lavaOf(g);
-        if (t === Tile.Vent) parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="${FILL[Tile.Lava]}" stroke="${color === null ? '#8a8478' : GROUP_COLORS[color]}" stroke-width="2"/>`);
+        if (t === Tile.Vent) parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="${FILL[Tile.Lava]}" stroke="${color === null ? '#8a8478' : colors[color]}" stroke-width="2"/>`);
         else if (dir !== 4) parts.push(`<path d="M${cx - 2} ${cy - 3}L${cx + 2} ${cy}L${cx - 2} ${cy + 3}" stroke="#ffe27a" stroke-width="1.4" fill="none" transform="rotate(${ARROW_DEG[dir]} ${cx} ${cy})"/>`);
       } else if (t === Tile.Fuse) {
         // A fuse switch: a dark plate with a flame on it.
@@ -145,15 +160,55 @@ export function miniMap(level: Level): string {
         // A piece buried under it (World 10, phase 3): a small mark in the corner, a switch's color or a fuse's flame.
         const under = level.cracks?.[g]?.under;
         if (under) {
-          const fill = under.tile === Tile.Fuse ? '#ffb347' : GROUP_COLORS[under.group % 4];
+          const fill = under.tile === Tile.Fuse ? '#ffb347' : colors[under.group % 4];
           const mark = under.tile === Tile.HoldSwitch
             ? `<rect x="${px + CELL - 6.5}" y="${py + 1.5}" width="5" height="5" fill="${fill}" stroke="#1d1a2b" stroke-width="0.8"/>`
             : `<circle cx="${px + CELL - 4}" cy="${py + 4}" r="2.6" fill="${fill}" stroke="#1d1a2b" stroke-width="0.8"/>`;
           parts.push(mark);
         }
+      } else if (t === Tile.Splitter) {
+        // A splitter: a cube each side of a cut, the new one (pale) on the side it pops out to.
+        parts.push(`<g transform="rotate(${ARROW_DEG[g & 3]} ${cx} ${cy})"><rect x="${cx - 5}" y="${cy - 2.5}" width="4.4" height="5" fill="#c98a45"/><rect x="${cx + 0.6}" y="${cy - 2.5}" width="4.4" height="5" fill="#fff1d6" stroke="#8a6436" stroke-width="0.8"/></g>`);
+      } else if (t === Tile.Tray) {
+        // A tray of paint: a round pool of its color.
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.6" fill="${PAINTS[g]}" stroke="#f6f1e6" stroke-width="1.3"/>`);
+      } else if (t === Tile.Wash) {
+        // Water that strips paint.
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.6" fill="#9fdcf5" stroke="#f6f1e6" stroke-width="1.3"/>`);
+      } else if (t === Tile.Gate) {
+        // A paint gate: a frame in its color.
+        parts.push(`<rect x="${px + 2.5}" y="${py + 2.5}" width="${CELL - 5}" height="${CELL - 5}" fill="${PAINTS[g]}" fill-opacity="0.35" stroke="${PAINTS[g]}" stroke-width="2"/>`);
+      } else if (t === Tile.Ash) {
+        // An ash switch: a heavy cross in ash grey.
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="5" fill="#4b4144"/><path d="M${cx - 2.6} ${cy - 2.6}L${cx + 2.6} ${cy + 2.6}M${cx + 2.6} ${cy - 2.6}L${cx - 2.6} ${cy + 2.6}" stroke="#d8d2cc" stroke-width="1.8"/>`);
+      } else if (t === Tile.Emitter) {
+        // A laser crystal: pink, with the beam leaving it its way; one a switch turns on has its color on the rim.
+        const color = (g >> 2) - 1;
+        parts.push(`<path d="M${cx} ${cy}H${px + CELL}" stroke="#ff1f9c" stroke-width="2" transform="rotate(${ARROW_DEG[g & 3]} ${cx} ${cy})"/><path d="M${cx} ${cy - 5}L${cx + 3.2} ${cy - 1.5}V${cy + 4.5}H${cx - 3.2}V${cy - 1.5}Z" fill="#e07cc8" stroke="${color < 0 ? '#8a3a9c' : colors[color]}" stroke-width="1.3"/>`);
+      } else if (t === Tile.Receiver) {
+        // A receiver: a crystal of its color.
+        parts.push(`<path d="M${cx} ${cy - 5}L${cx + 3.2} ${cy - 1.5}V${cy + 4.5}H${cx - 3.2}V${cy - 1.5}Z" fill="${colors[g % 4]}" stroke="#3d2459" stroke-width="1"/>`);
+      } else if (t === Tile.Mirror) {
+        // A mirror: a silver bar at its slant, backed in the color that turns it.
+        const color = (g >> 1) - 1;
+        const bar = g & 1 ? `M${cx - 4} ${cy - 4}L${cx + 4} ${cy + 4}` : `M${cx - 4} ${cy + 4}L${cx + 4} ${cy - 4}`;
+        parts.push(`<path d="${bar}" stroke="${color < 0 ? '#7a4aa0' : colors[color]}" stroke-width="4.5" stroke-linecap="round"/><path d="${bar}" stroke="#f2f7fc" stroke-width="1.8" stroke-linecap="round"/>`);
+      } else if (t === Tile.Prism) {
+        // A prism: a clear triangle pointing its way.
+        const color = (g >> 2) - 1;
+        parts.push(`<path d="M${cx + 5} ${cy}L${cx - 3.5} ${cy - 4.8}V${cy + 4.8}Z" fill="#fff2fb" stroke="${color < 0 ? '#c050b8' : colors[color]}" stroke-width="1.5" stroke-linejoin="round" transform="rotate(${ARROW_DEG[g & 3]} ${cx} ${cy})"/>`);
+      } else if (t === Tile.CrystalWall) {
+        // A crystal wall: a violet block with a pale facet.
+        parts.push(`<rect x="${px + 1.5}" y="${py + 1.5}" width="${CELL - 3}" height="${CELL - 3}" rx="1" fill="#7d55cc" stroke="#4a2a8a" stroke-width="1"/><path d="M${px + 3} ${cy + 1}L${cx} ${py + 3}L${cx + 1} ${cy}Z" fill="#cdb6ff"/>`);
+      } else if (t === Tile.Pane) {
+        // A light pane: a pink outline, there only while light passes.
+        parts.push(`<rect x="${px + 2}" y="${py + 2}" width="${CELL - 4}" height="${CELL - 4}" rx="1" fill="none" stroke="#e58ac8" stroke-width="1.4" stroke-dasharray="2.5 1.5"/>`);
+      } else if (t === Tile.Gem) {
+        // A crystal tile: a cut stone set in the floor.
+        parts.push(`<path d="M${cx} ${cy - 4.5}L${cx + 4.5} ${cy}L${cx} ${cy + 4.5}L${cx - 4.5} ${cy}Z" fill="#ffd9f0" stroke="#b04ab0" stroke-width="1.3"/>`);
       } else if (t === Tile.Conveyor) {
         parts.push(
-          `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${g >= 4 ? GROUP_COLORS[((g >> 2) - 1) % 4] : cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +
+          `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${g >= 4 ? colors[((g >> 2) - 1) % 4] : cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +
             ` transform="rotate(${ARROW_DEG[g & 3]} ${cx} ${cy})"/>`,
         );
       }

@@ -8,7 +8,7 @@
 import { sfx } from '../audio/sfx';
 import { Chapter, HandmadeLevel } from '../levels/format';
 import { miniMap } from '../render/minimap';
-import { CHAPTER_THEMES } from '../render/themes';
+import { CHAPTER_THEMES, previewColors } from '../render/themes';
 import { BACKDROPS } from './backdrops';
 import { esc } from './html';
 import { Progress } from './progress';
@@ -26,6 +26,7 @@ const ISLAND: Record<string, string> = {
   cay: 'lagoon',
   cinder: 'crater',
   mine: 'mine',
+  crystal: 'crystal',
 };
 
 /** A misted teaser island after the newest world, while the next one is being built. */
@@ -634,7 +635,7 @@ export class SkyMap {
     const record = best !== undefined ? `<span class="stars">${'★'.repeat(best)}</span><span class="sm-off">${'★'.repeat(3 - best)}</span>` : '';
     return `
       <button class="${cls}" data-level="${h.id}" title="${esc(`${h.id} · ${h.name}`)}">
-        <span class="sm-card-map">${miniMap(h.level)}</span>
+        <span class="sm-card-map">${miniMap(h.level, previewColors(h.id))}</span>
         <span class="sm-card-name"><b>${n + 1}</b> ${esc(h.name)}</span>
         <span class="sm-card-meta">${shut ? '🔒 Locked' : `Par ${h.par ?? '–'} ${record}`}</span>
       </button>`;
@@ -647,7 +648,7 @@ export class SkyMap {
     const lock = this.lockOf(c);
     const detail = lock ? `🔒 ${esc(lockText(lock))}` : !total ? 'Coming soon' : up ? `${done}/${total} solved · next: <code>${esc(up.id)}</code> ${esc(up.name)}` : `All ${total} solved`;
     return `
-      <div class="sm-preview">${up || c.levels[0] ? miniMap((up ?? c.levels[0]).level) : ''}</div>
+      <div class="sm-preview">${up || c.levels[0] ? miniMap((up ?? c.levels[0]).level, previewColors((up ?? c.levels[0]).id)) : ''}</div>
       <div class="sm-text">
         <p class="sm-kicker">${esc(kicker)}</p>
         <h3>${esc(title(c))}</h3>
@@ -675,7 +676,7 @@ export class SkyMap {
     const first = this.clearFirst(h);
     const meta = first ? `🔒 Clear <code>${esc(first.id)}</code> ${esc(first.name)} first` : `Par ${h.par ?? '–'} · Best ${record}`;
     return `
-      <div class="sm-preview">${miniMap(h.level)}</div>
+      <div class="sm-preview">${miniMap(h.level, previewColors(h.id))}</div>
       <div class="sm-text">
         <p class="sm-kicker">${kicker}</p>
         <h3><code>${esc(h.id)}</code> ${esc(h.name)}</h3>
@@ -686,7 +687,7 @@ export class SkyMap {
 }
 
 /** Worlds whose mechanics have no one-trick guard (no signature), labeled by hand. */
-const WORLD_LABEL: Record<string, string> = { paint: 'Split & paint', hollow: 'Lights & holds', cay: 'Stones & water', cinder: 'Lava & stones', mine: 'Crates & fuses' };
+const WORLD_LABEL: Record<string, string> = { paint: 'Split & paint', hollow: 'Lights & holds', cay: 'Stones & water', cinder: 'Lava & stones', mine: 'Crates & fuses', crystal: 'Light & shadow' };
 
 /** The mechanic line under a world's name on the strip. */
 export function signatureBadge(c: Chapter): string {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CAMPAIGN } from '../src/levels';
+import { CAMPAIGN, HANDMADE } from '../src/levels';
+import { miniMap } from '../src/render/minimap';
+import { previewColors } from '../src/render/themes';
 import { BACKDROPS, BACKDROP_PENDING } from '../src/ui/backdrops';
 import { flingTarget, gridStep, stripStep } from '../src/ui/map';
 
@@ -64,5 +66,17 @@ describe('every playable world has its painted backdrop', () => {
       expect(svg).toContain('<svg');
       expect(svg.match(/class="bd-layer" data-depth="[\d.]+"/g)?.length).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe('level previews', () => {
+  // World 11's crystals were black squares on the map until it joined the campaign (2026-12-25).
+  it('draw every tile a handmade level uses in a color', () => {
+    expect(HANDMADE.filter((h) => /undefined|NaN/.test(miniMap(h.level, previewColors(h.id)))).map((h) => h.id)).toEqual([]);
+  });
+
+  it("draw switches in their world's colors", () => {
+    expect(previewColors('crystal-01')?.[1]).toBe('#3fbf5f');
+    expect(previewColors('glade-01')).toBeUndefined();
   });
 });
