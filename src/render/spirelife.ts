@@ -54,6 +54,8 @@ export class WhalePod {
   private angle = 0;
   private ring = 0;
   private at = new THREE.Vector3();
+  /** The great whale breathes out in view. */
+  onBreath: () => void = () => {};
 
   constructor(haze: Haze, shared: Record<string, { value: number }>) {
     const body = whaleGeometry();
@@ -82,9 +84,11 @@ export class WhalePod {
 
   update(seconds: number, dt: number, camera: THREE.Camera, center: THREE.Vector3, scale: number): void {
     if (!this.ring) return;
+    const still = this.whales[0].breath.value === 1;
     this.swim(seconds);
     const p = this.at.set(Math.cos(this.angle) * this.ring, DEEP, Math.sin(this.angle) * this.ring).multiplyScalar(scale).add(center).project(camera);
     const seen = p.z < 1 && Math.abs(p.x) < 1.45 && Math.abs(p.y) < 1.5;
+    if (still && this.whales[0].breath.value < 1 && p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05) this.onBreath();
     this.angle = (this.angle + ((SPEED * (seen ? 1 : HURRY)) / this.ring) * dt) % (Math.PI * 2);
     this.whales.forEach((w, i) => {
       const r = this.ring + (i ? CALF_OUT : 0);

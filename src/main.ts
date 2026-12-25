@@ -21,7 +21,7 @@ import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
 import { loadProgress, resetProgress, saveProgress, starsFor, withAllStars } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
-import { bedPlaying, mapSounds, muffleWorld, pauseAmbience, prepareSounds, previewWorld, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId, type StopSound } from './audio/sfx';
+import { bedPlaying, cueAmbience, mapSounds, muffleWorld, pauseAmbience, prepareSounds, previewWorld, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId, type StopSound } from './audio/sfx';
 import { normalizePhrase, phraseHash } from './ui/phrase';
 import { WorldLock, clearFirst, worldLock } from './ui/unlock';
 import type { GenerateRequest, GenerateResponse } from './worker';
@@ -320,6 +320,7 @@ class Game {
       quietAmbience(asleep);
     };
     this.world.sound = (id, delay, rate) => this.sound(id, delay, rate);
+    this.world.cue = (id) => void (this.audible && cueAmbience(id));
     const params = new URLSearchParams(location.search);
     this.themeOverride = THEMES[params.get('theme') ?? params.get('sheet') ?? ''] ?? null;
     if (params.has('fps')) this.readout.toggle();
@@ -442,11 +443,11 @@ class Game {
     return this.sceneGain && front ? sfx(id, delay, rate, this.sceneGain) : () => {};
   }
 
-  /** A landing's sound: the world's roll on its floor, a glass clink on ice (and both with one end on each). */
-  private land(at: Block, view: Level | null | undefined): void {
+  /** A landing's sound: the world's roll on its floor (glassier while the block is `clear` crystal), a glass clink on ice (and both with one end on each). */
+  private land(at: Block, view: Level | null | undefined, clear?: boolean): void {
     const cells = blockCells(at);
     const onIce = view ? cells.filter(([x, y]) => tileAt(view, x, y) === Tile.Ice).length : 0;
-    if (onIce < cells.length) this.sound(at.o === 'S' ? 'stand' : 'roll');
+    if (onIce < cells.length) this.sound(clear ? (at.o === 'S' ? 'gemStand' : 'gemRoll') : at.o === 'S' ? 'stand' : 'roll');
     if (onIce) this.sound('iceStep');
   }
 
@@ -823,7 +824,7 @@ class Game {
       for (const motion of result.motions) {
         if (scene !== this.scene) return;
         await this.world.move(motion);
-        if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
+        if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0), from.gem);
       }
       if (scene !== this.scene) return;
       this.world.pressSwitches(result.pressed);
@@ -874,7 +875,7 @@ class Game {
           if (scene !== this.scene) return;
           await this.world.move(motion);
           if (scene !== this.scene) return;
-          if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
+          if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0), from.gem);
           await Promise.all((result.held ?? []).filter((h) => h.after === i + 1).map((h) => this.world.hold(motion.to, h)));
         }
         if (result.blast && result.blast.after >= result.motions.length) await this.nudgeBlast(result);
@@ -888,7 +889,7 @@ class Game {
         for (const motion of result.motions) {
           if (scene !== this.scene) return;
           await this.world.move(motion);
-          if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
+          if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0), from.gem);
         }
         if (scene !== this.scene) return;
         this.world.pressSwitches(result.pressed);
@@ -907,7 +908,7 @@ class Game {
     if (result.outcome !== 'fall' || result.motions.length) {
       // Onto ice it clinks like glass; on the ice wholly, the clink is the landing.
       const view = this.level && layerView(this.level, from.layer ?? 0);
-      this.land(result.rolled, view);
+      this.land(result.rolled, view, from.gem);
       // Lying down on an old plank: it creaks, and holds (standing, it breaks: the fall's sound).
       if (view && result.rolled.o !== 'S' && blockCells(result.rolled).some(([x, y]) => tileAt(view, x, y) === Tile.Fragile)) this.sound('plankCreak');
       // Onto a drawbridge (one that's out, or the block would fall): its chains take the weight.
@@ -934,7 +935,7 @@ class Game {
       await this.world.move(motion);
       if (scene !== this.scene) return;
       // A flight lands like a roll (slides and rides get their sounds with each world's set).
-      if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0));
+      if (motion.kind === 'fly') this.land(motion.to, this.level && layerView(this.level, from.layer ?? 0), from.gem);
       await holds(i + 1, motion.to);
     }
     if (scene !== this.scene) return;

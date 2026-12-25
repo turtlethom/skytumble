@@ -581,6 +581,8 @@ export class World {
   onSleep?: (asleep: boolean) => void;
   /** Sounds a mechanic makes as its animation starts (the game decides whether they're heard: scenes are silent). */
   sound: (id: SoundId, delay?: number, rate?: number) => StopSound = () => () => {};
+  /** Something in the scenery made its sound (the whale's breath); set by the game. */
+  cue: (sound: string) => void = () => {};
   /** The launch pad's air while the block flies. */
   private flightSound: StopSound = () => {};
   /**
@@ -5350,6 +5352,7 @@ export class World {
     // (which mirrors itself when the camera looks up at the ceiling) are built for that.
     this.scenery = this.hasCeiling && theme.sky !== 'stars' && theme.sky !== 'hollow' ? null : this.sceneryFor(theme.sky);
     if (this.scenery) this.scenery.group.visible = true;
+    if (this.scenery) this.scenery.cue = (id) => this.cue(id);
   }
 
   /** For each 90° camera position, the closest distance that keeps the whole island on screen. */

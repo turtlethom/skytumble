@@ -26,6 +26,8 @@ export interface SoundDef {
   recipe: (k: Kit) => void;
   /** A world sound's share of the picks (default 1): a dove at 2 against a bird at 3 is heard less often. */
   weight?: number;
+  /** A world sound played when something happens on screen (`cueAmbience`: the whale's breath), never picked at random. */
+  cue?: boolean;
   /**
    * A world's bed, the sound under everything that loops: its length in seconds. The recipe runs `seconds`
    * (the loop and a tail); the tail is folded back onto the start, so the echo carries over the loop point

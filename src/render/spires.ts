@@ -84,11 +84,13 @@ export class SpiresScenery implements Scenery {
   private mist: THREE.CanvasTexture[] = [];
   private geodes: Geode[] = [];
   private fox = new GeodeFox();
+  cue?: (sound: string) => void;
   private pod = new WhalePod((mat, swim) => this.hazed(mat, 34, 84, 0.95, 1, WHALE_SWIM, swim), this.uniforms);
   private center = new THREE.Vector3();
   private scale = 1;
 
   constructor() {
+    this.pod.onBreath = () => this.cue?.('whaleBreath');
     const tips = this.makeSpires();
     this.group.add(this.makeGlints(tips, 1.7));
     this.makeMist();

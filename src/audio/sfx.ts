@@ -6,7 +6,7 @@
 // the game first enters that world, and a world's sounds come first there, the defaults otherwise.
 
 import { CINDER_AMBIENCE, CINDER_BED, CINDER_BLOCK, CINDER_MECHANICS } from './cinder';
-import { CRYSTAL_MECHANICS } from './crystal';
+import { CRYSTAL_MECHANICS, SPIRES_AMBIENCE, SPIRES_BED, SPIRES_BLOCK } from './crystal';
 import { MINE_AMBIENCE, MINE_BED, MINE_BLOCK, MINE_MECHANICS } from './mine';
 import { CAY_AMBIENCE, CAY_BED, CAY_BLOCK, CAY_MECHANICS } from './cay';
 import { FROST_AMBIENCE, FROST_BED, FROST_BLOCK, ICE_SOUNDS } from './frost';
@@ -34,7 +34,7 @@ export type SoundId =
   | 'waterRide' | 'waterSettle' | 'stoneNudge' | 'stoneLodge' | 'stoneLost' | 'sluice'
   | 'burn' | 'lavaCut' | 'lavaPour' | 'lavaChurn' | 'stoneCool' | 'ashOn' | 'ashSpend'
   | 'crateRise' | 'crateKick' | 'fling' | 'crateLost' | 'fuse' | 'crateBlast' | 'mineBlast' | 'chargeDrop' | 'dispense' | 'unearth'
-  | 'beamOn' | 'beamOff' | 'crystalLit' | 'crystalDark' | 'crystalMelt' | 'paneOn' | 'paneOff' | 'beamBlocked' | 'gemOn' | 'gemOff' | 'beamSplit' | 'beltTurn';
+  | 'beamOn' | 'beamOff' | 'crystalLit' | 'crystalDark' | 'crystalMelt' | 'paneOn' | 'paneOff' | 'beamBlocked' | 'gemOn' | 'gemOff' | 'gemRoll' | 'gemStand' | 'beamSplit' | 'beltTurn';
 
 /**
  * Every world's sounds: the defaults, then each world's own, by chapter id. `ambience` are the world sounds
@@ -53,6 +53,7 @@ export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef
   cay: { sounds: CAY_BLOCK, ambience: CAY_AMBIENCE, bed: CAY_BED, gap: [8, 16] },
   cinder: { sounds: CINDER_BLOCK, ambience: CINDER_AMBIENCE, bed: CINDER_BED, gap: [9, 18] },
   mine: { sounds: MINE_BLOCK, ambience: MINE_AMBIENCE, bed: MINE_BED, gap: [6, 12] },
+  crystal: { sounds: SPIRES_BLOCK, ambience: SPIRES_AMBIENCE, bed: SPIRES_BED, gap: [8, 16] },
 };
 
 /** World sounds come one at a time, this many seconds apart (at random in between), unless a world sets its own. */
@@ -96,6 +97,8 @@ let preview: string | null | undefined;
 let paused = false;
 /** The world sound playing now, to cut when the game pauses. */
 let ambientPlaying: StopSound | null = null;
+/** The same for one the scenery cued. */
+let cuePlaying: StopSound | null = null;
 /** Leaving the level (a menu, the main menu) cuts its sounds this quickly: at once, short of a click. */
 const CUT_S = 0.03;
 
@@ -238,6 +241,8 @@ function scheduleAmbience(): void {
   if (preview !== undefined || paused || !world || quiet || document.hidden) {
     ambientPlaying?.(CUT_S);
     ambientPlaying = null;
+    cuePlaying?.(CUT_S);
+    cuePlaying = null;
   }
   if (preview !== undefined || paused || !world || quiet || document.hidden || !SOUND_SETS[world].ambience.length) return;
   const [lo, hi] = SOUND_SETS[world].gap ?? AMBIENT_GAP_S;
@@ -279,7 +284,7 @@ function updateBed(): void {
 
 /** One world sound, picked by weight and never the same twice running. */
 function playAmbient(): void {
-  const all = world ? SOUND_SETS[world].ambience : [];
+  const all = world ? SOUND_SETS[world].ambience.filter((d) => !d.cue) : [];
   const defs = all.length > 1 ? all.filter((d) => d.id !== lastAmbient) : all;
   let pick = Math.random() * defs.reduce((sum, d) => sum + (d.weight ?? 1), 0);
   const def = defs.find((d) => (pick -= d.weight ?? 1) < 0);
@@ -288,6 +293,12 @@ function playAmbient(): void {
     ambientPlaying = start(`${world}:${def.id}`, ambience, 0);
   }
   scheduleAmbience();
+}
+
+/** Something in the world's scenery made its sound (the whale's breath, as her dust goes up): heard like its other world sounds. */
+export function cueAmbience(id: string): void {
+  if (!world || paused || quiet || preview !== undefined || document.hidden || !ambience || volume.ambience === 0) return;
+  if (SOUND_SETS[world].ambience.some((d) => d.cue && d.id === id)) cuePlaying = start(`${world}:${id}`, ambience, 0);
 }
 
 /**

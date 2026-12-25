@@ -1,15 +1,49 @@
-// The crystal world's sounds (*Sound* in DESIGN.md), so far only its mechanics, which every world starts from: a beam
-// firing and going out, a receiver crystal waking and going dark, a crystal wall
-// evaporating, light panes filling and going out, and a beam stopped by the block. Glass and pure tones, never hiss.
+// The crystal world's sounds (*Sound* in DESIGN.md). Its mechanics, which every world starts from: a beam firing and
+// going out, a receiver crystal waking and going dark, a crystal wall evaporating, light panes filling and going out,
+// a beam stopped by the block, and the block turning clear and landing clear. Then Amethyst Spires' own: the block on
+// its stone, its gates, and the spires around the board. Glass and pure tones, never hiss.
+//
+// The idea of the set (2026-12-25, the user took Claude's picks): stone that rings. A solid knock first, a soft glow
+// of crystal under it. Rings sit on the notes of the beams' own chord (E and A), so landings and lasers agree.
 
-import { BELL, hum, room, tone, bar, vary, type Kit, type SoundDef } from './synth';
+import { DROP_PARTS, dropIn } from './shared';
+import { BELL, STONE, air, bar, far, filtered, gainTo, hum, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
 
 const MECH_GROUP = 'Mechanics (the crystal world\'s, every world\'s default)';
 
 /** A glassy hall: a longer, brighter room than a table's. */
 const hall = (k: Kit) => room(k, { seconds: 0.9, mix: 0.3, tone: 5200 });
 
+/**
+ * The block landing on ringing stone: a body falling in pitch, a short stone knock, and a crystal ring under them that
+ * swells in just behind the knock, so it glows instead of chiming. `ring` is its note, `glow` how loud, `hold` how long.
+ */
+function land(k: Kit, o: { body: number; knock: number; ring: number; weight: number; glow: number; hold: number; t?: number }, to: AudioNode): void {
+  const t = o.t ?? 0;
+  tone(k, { freq: vary(k.rand, o.body, 0.04), glideTo: o.body * 0.7, t, decay: 0.07 + o.weight * 0.05, gain: 0.55 * o.weight }, to);
+  bar(k, { freq: vary(k.rand, o.knock, 0.05), t, gain: 0.2 * o.weight, decay: 0.045, ratios: STONE }, to);
+  noise(k, { t, decay: 0.006, gain: 0.05 * o.weight, filter: 'lowpass', freq: 2000, q: 0.7 }, to);
+  const f = vary(k.rand, o.ring, 0.008);
+  for (const [m, g, d] of [[1, 1, 1], [1.005, 0.6, 0.9], [2.76, 0.16, 0.45]] as const) tone(k, { freq: f * m, t: t + 0.004, attack: 0.012, decay: o.hold * d, gain: o.glow * g }, to);
+}
+
+/** The hollow of an open geode: a small, warm room. */
+const geode = (k: Kit, level = 1) => room({ ...k, out: gainTo(k.ctx, k.out, level) }, { seconds: 0.5, mix: 0.28, tone: 3400 });
+
 export const CRYSTAL_MECHANICS: SoundDef[] = [
+  ...(['gemRoll', 'gemStand'] as const).map((id): SoundDef => ({
+    id,
+    name: id === 'gemRoll' ? 'The clear block landing lying' : 'The clear block landing standing',
+    group: MECH_GROUP,
+    seconds: 0.8,
+    variants: 6,
+    parts: [
+      id === 'gemRoll'
+        ? 'Lighter and glassier than the solid block (the user\'s pick, 2026-12-25), so your ears know which you are: a smaller body (165 Hz), a crisp knock, and a glass ring an octave up (880 Hz) that hangs on a third of a second.'
+        : 'As the lying landing, its ring a fourth lower (660 Hz) and a little longer.',
+    ],
+    recipe: (k) => land(k, id === 'gemRoll' ? { body: 165, knock: 760, ring: 880, weight: 0.6, glow: 0.075, hold: 0.32 } : { body: 185, knock: 820, ring: 660, weight: 0.52, glow: 0.085, hold: 0.4 }, geode(k)),
+  })),
   {
     id: 'beamOn',
     name: 'A light beam firing',
@@ -193,6 +227,216 @@ export const CRYSTAL_MECHANICS: SoundDef[] = [
       tone(k, { type: 'triangle', freq: 130 * f, glideTo: 70 * f, glideTime: 0.12, attack: 0.01, decay: 0.16, gain: 0.22 }, r);
       tone(k, { type: 'triangle', freq: 70 * f, glideTo: 140 * f, glideTime: 0.16, t: 0.13, attack: 0.03, decay: 0.22, gain: 0.22 }, r);
       bar(k, { freq: 290 * f, t: 0.23, gain: 0.22, decay: 0.12, ratios: [1, 2.76] }, r);
+    },
+  },
+];
+
+// ---- The block on ringing stone, the gates ------------------------------------------------------------------------
+
+const BLOCK_GROUP = 'Amethyst Spires: the block';
+
+export const SPIRES_BLOCK: SoundDef[] = [
+  {
+    id: 'roll',
+    name: 'Roll, landing lying (on ringing stone)',
+    group: BLOCK_GROUP,
+    seconds: 0.6,
+    variants: 6,
+    parts: [
+      'A firm stone knock (the user\'s pick, 2026-12-25): a body near 125 Hz falling in pitch, and stone\'s short uneven ring near 600 Hz.',
+      'Under it a warm crystal ring at 440 Hz, two tones a hair apart, swelling in just behind the knock and gone in a fifth of a second: a glow, not a chime.',
+    ],
+    recipe: (k) => land(k, { body: 125, knock: 600, ring: 440, weight: 0.9, glow: 0.07, hold: 0.22 }, geode(k)),
+  },
+  {
+    id: 'stand',
+    name: 'Roll, landing standing (on ringing stone)',
+    group: BLOCK_GROUP,
+    seconds: 0.6,
+    variants: 6,
+    parts: ['As the lying landing, a smaller, higher knock (155 Hz), its crystal ring a little deeper (330 Hz) and longer.'],
+    recipe: (k) => land(k, { body: 155, knock: 700, ring: 330, weight: 0.72, glow: 0.085, hold: 0.28 }, geode(k)),
+  },
+  {
+    id: 'arrive',
+    name: 'Dropping into a level (on ringing stone)',
+    group: BLOCK_GROUP,
+    seconds: 1.1,
+    variants: 3,
+    parts: [...DROP_PARTS, 'On ringing stone: the standing landing at each bounce, its glow longest on the first.'],
+    recipe: (k) => {
+      const r = geode(k, 0.84);
+      dropIn(k, r, (t, w) => land(k, { body: 145, knock: 680, ring: 330, t, weight: 0.85 * w, glow: 0.09 * w, hold: 0.4 * w }, r));
+    },
+  },
+  {
+    id: 'bump',
+    name: 'Bump (a glassy clunk)',
+    group: BLOCK_GROUP,
+    seconds: 0.5,
+    variants: 3,
+    parts: ['A short, low knock on crystal, its ring damped at once, like a hand laid on a glass (330 Hz, 70 ms, muffled above 1.8 kHz), over a low body; then the block settling back on the stone.'],
+    recipe: (k) => {
+      const r = geode(k, 1.1);
+      const dull = filtered(k, 'lowpass', 1800, r);
+      tone(k, { freq: 150, glideTo: 95, decay: 0.09, gain: 0.42 }, r);
+      bar(k, { freq: vary(k.rand, 330, 0.03), gain: 0.26, decay: 0.07, ratios: BELL }, dull);
+      land(k, { body: 115, knock: 480, ring: 330, t: 0.12, weight: 0.45, glow: 0, hold: 0.05 }, filtered(k, 'lowpass', 1300, r));
+    },
+  },
+  ...(['wallUp', 'wallDown'] as const).map((id): SoundDef => ({
+    id,
+    name: id === 'wallUp' ? 'A gate rising' : 'A gate sinking',
+    group: BLOCK_GROUP,
+    seconds: 1,
+    variants: 3,
+    parts: [
+      id === 'wallUp'
+        ? 'Heavy stone moving, smooth (the user\'s pick, 2026-12-25): two low tones beating (78 and 83 Hz) climbing a little, no grinding; a deep stone thunk as it seats, and one soft crystal note over it (660 Hz).'
+        : 'Sinking: the rumble falling, a duller thunk, and the crystal note a fifth lower (440 Hz), softer.',
+    ],
+    recipe: (k) => {
+      const up = id === 'wallUp';
+      const r = geode(k, 0.76);
+      for (const f of [78, 83]) hum(k, { seconds: 0.24, type: 'triangle', freq: up ? [f, f * 1.35] : [f * 1.35, f], gain: (s) => 0.2 * Math.sin((Math.PI * s) / 0.24), tone: 700 }, r);
+      tone(k, { freq: up ? 120 : 100, glideTo: 62, t: 0.17, decay: 0.14, gain: up ? 0.5 : 0.42 }, r);
+      bar(k, { freq: vary(k.rand, up ? 420 : 340, 0.04), t: 0.17, gain: up ? 0.2 : 0.15, decay: 0.06, ratios: STONE }, up ? r : filtered(k, 'lowpass', 1200, r));
+      const f = vary(k.rand, up ? 660 : 440, 0.008);
+      for (const [m, g] of [[1, 1], [1.005, 0.6], [2.76, 0.14]] as const) tone(k, { freq: f * m, t: 0.18, attack: 0.015, decay: 0.5 / m ** 0.5, gain: (up ? 0.075 : 0.06) * g }, r);
+    },
+  })),
+];
+
+// ---- The spires around the board ----------------------------------------------------------------------------------
+
+const WORLD_GROUP = 'Amethyst Spires: world sounds';
+
+/** A low glass singing: a wet finger round its rim. It swells, wavers a little and fades; soft overtones, none high. */
+function sing(k: Kit, o: { t: number; seconds: number; freq: number; gain: number }, to: AudioNode): void {
+  const swell = (s: number) => Math.max(0, Math.sin((Math.PI * s) / o.seconds)) ** 1.6;
+  const waver = 4 + k.rand() * 1.2;
+  for (const [m, g] of [[1, 1], [1.003, 0.5], [2, 0.3], [3, 0.08]] as const)
+    hum(k, { t: o.t, seconds: o.seconds, type: 'sine', freq: [o.freq * m, o.freq * m], gain: (s) => o.gain * g * swell(s) * (0.88 + 0.12 * Math.sin(2 * Math.PI * waver * s)), tone: 1800 }, to);
+}
+
+/** Amethyst Spires' bed: crystals singing far off, one low note at a time, with quiet between (the user's pick, 2026-12-25). */
+export const SPIRES_BED: SoundDef = {
+  id: 'singing',
+  name: 'Crystals singing far off (the bed)',
+  group: WORLD_GROUP,
+  seconds: 23.5,
+  loop: 20,
+  parts: [
+    'Six low glassy notes, one at a time (220, 330, 277, 247, 370 and 165 Hz: a calm scale with no wrong neighbors), like a wet finger round the rim of a far glass: each swells and fades over two to three seconds, wavering four or five times a second.',
+    'Soft overtones only (the octave and a trace of the twelfth), nothing above 1.8 kHz: no held high tone.',
+    'About a second of near quiet between them, while the last one dies away in a long, open echo.',
+  ],
+  recipe: (k) => {
+    const out = room({ ...k, out: gainTo(k.ctx, k.out, 0.26) }, { seconds: 2.4, mix: 0.5, tone: 2200 });
+    [220, 330, 277.2, 246.9, 370, 165].forEach((freq, i) => {
+      const seconds = 2.2 + k.rand() * 0.7;
+      sing(k, { t: 0.2 + i * 3.3 + k.rand() * 0.3, seconds, freq, gain: freq < 200 ? 0.1 : 0.075 }, out);
+    });
+  },
+};
+
+/** A whale's voice: a tone sliding along `notes`, with a slow waver and two soft overtones (a laptop plays those). */
+function call(k: Kit, o: { t: number; seconds: number; notes: number[]; gain: number }, to: AudioNode): void {
+  const u = (s: number) => Math.min(1, s / o.seconds);
+  const pitch = (s: number) => {
+    const x = u(s) * (o.notes.length - 1);
+    const j = Math.min(Math.floor(x), o.notes.length - 2);
+    const ease = (1 - Math.cos(Math.PI * (x - j))) / 2;
+    return (o.notes[j] + (o.notes[j + 1] - o.notes[j]) * ease) * (1 + 0.012 * u(s) * Math.sin(2 * Math.PI * 4.5 * s));
+  };
+  const swell = (s: number) => Math.min(1, u(s) / 0.15) * Math.min(1, (1 - u(s)) / 0.35);
+  for (const [m, g] of [[1, 1], [2, 0.38], [3, 0.12]] as const)
+    hum(k, { t: o.t, seconds: o.seconds, type: 'sine', freq: (s) => pitch(s) * m, gain: (s) => o.gain * g * swell(s), tone: 1600 }, to);
+}
+
+const calf = (k: Kit, t: number, gain: number, to: AudioNode) => {
+  const f = vary(k.rand, 1, 0.05);
+  call(k, { t, seconds: 0.85, notes: [390 * f, 590 * f, 480 * f], gain }, to);
+};
+
+export const SPIRES_AMBIENCE: SoundDef[] = [
+  {
+    id: 'whaleSong',
+    name: 'The whale singing',
+    group: WORLD_GROUP,
+    seconds: 5,
+    variants: 4,
+    weight: 3,
+    parts: [
+      'The great whale far below (the user\'s pick, 2026-12-25): one long call sliding up and slowly down again (about 190 to 290 to 150 Hz) over two and a half seconds, wavering a little more toward its end, with soft overtones, mostly echo.',
+      'About half the time her calf answers just after, shorter and higher.',
+    ],
+    recipe: (k) => {
+      const out = far(k, { tone: 1500, mix: 0.6, seconds: 1.8 });
+      const f = vary(k.rand, 1, 0.07);
+      call(k, { t: 0.05, seconds: 2.5, notes: [190 * f, 290 * f, 255 * f, 150 * f], gain: 0.095 }, out);
+      if (k.rand() < 0.5) calf(k, 2.75, 0.045, out);
+    },
+  },
+  {
+    id: 'calfCall',
+    name: 'The calf calling',
+    group: WORLD_GROUP,
+    seconds: 3,
+    variants: 3,
+    weight: 1.5,
+    parts: ['The calf on its own: a short rising call (390 to 590 and back to 480 Hz), now and then a second one after it.'],
+    recipe: (k) => {
+      const out = far(k, { tone: 1700, mix: 0.6, seconds: 1.5 });
+      calf(k, 0.05, 0.06, out);
+      if (k.rand() < 0.4) calf(k, 1.15, 0.042, out);
+    },
+  },
+  {
+    id: 'whaleBreath',
+    name: 'The whale breathing out',
+    group: WORLD_GROUP,
+    seconds: 3.6,
+    variants: 3,
+    cue: true,
+    parts: [
+      'Played as she breathes out her glittering dust on screen, never at random: one deep, soft puff of smooth air (under 900 Hz, no grain), swelling fast and falling away over a second.',
+      'Then five or six faint glints as the dust drifts, tiny glass notes (1.3 to 2.2 kHz) thinning out.',
+    ],
+    recipe: (k) => {
+      const out = far(k, { tone: 3000, mix: 0.5, seconds: 1.4 });
+      air(k, { seconds: 1.3, filter: 'lowpass', q: 0.7, freq: [340, 900, 520, 260], gain: (s) => 1.05 * Math.min(1, s / 0.12) * Math.exp(-s / 0.32) * Math.min(1, (1.3 - s) / 0.2) }, out);
+      const notes = [1318.5, 1480, 1760, 1975.5, 2217.5];
+      for (let i = 0, t = 0.45; i < 6; i++, t += 0.2 + k.rand() * 0.25) bar(k, { freq: notes[Math.floor(k.rand() * notes.length)], t, gain: 0.034 * (1 - i * 0.12), decay: 0.4, ratios: [1, 2.76] }, out);
+    },
+  },
+  {
+    id: 'foxYawn',
+    name: 'The fox yawning in its geode',
+    group: WORLD_GROUP,
+    seconds: 2,
+    variants: 3,
+    weight: 0.7,
+    parts: ['The rarest: a tiny sleepy yawn, a small voice sliding up and down (560 to 800 to 430 Hz) over half a second, and sometimes one little chirp as it settles. Soft, in the hollow of the geode.'],
+    recipe: (k) => {
+      const out = far(k, { tone: 2200, mix: 0.4, seconds: 0.7 });
+      const f = vary(k.rand, 1, 0.05);
+      call(k, { t: 0.05, seconds: 0.55, notes: [560 * f, 800 * f, 430 * f], gain: 0.052 }, out);
+      if (k.rand() < 0.6) call(k, { t: 0.8, seconds: 0.13, notes: [700 * f, 900 * f], gain: 0.038 }, out);
+    },
+  },
+  {
+    id: 'spireChime',
+    name: 'A spire chiming, and another answering',
+    group: WORLD_GROUP,
+    seconds: 4.5,
+    variants: 4,
+    weight: 2,
+    parts: ['One great crystal ringing (a glass bar at 554, 660 or 740 Hz, ringing over a second), and a beat later another further off answering a fourth below, softer and duller.'],
+    recipe: (k) => {
+      const f = [554.4, 659.3, 740][Math.floor(k.rand() * 3)];
+      bar(k, { freq: f, t: 0.02, gain: 0.1, decay: 1.5, ratios: [1, 2.76, 5.4], gains: [1, 0.25, 0.06] }, far(k, { tone: 3000, mix: 0.5, seconds: 1.6 }));
+      bar(k, { freq: f * 0.75, t: 1.1 + k.rand() * 0.4, gain: 0.062, decay: 1.5, ratios: [1, 2.76], gains: [1, 0.2] }, far(k, { tone: 1400, mix: 0.8, seconds: 1.8 }));
     },
   },
 ];

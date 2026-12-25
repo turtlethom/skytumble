@@ -76,6 +76,8 @@ describe('sounds', () => {
           if (['sampleRate', 'length', 'duration'].includes(key)) return 44100;
           if (key in timeArgs) return (...a: number[]) => {
             for (const i of timeArgs[key]) if (a[i] !== undefined && !(Number.isFinite(a[i]) && a[i] >= 0)) bad.push(`${current} ${key}(${a.join(', ')})`);
+            // A curve with a hole in it throws too (a root of a hair below zero silenced Amethyst Spires' bed, 2026-12-25).
+            if (key === 'setValueCurveAtTime' && !(a as unknown as [Float32Array])[0].every(Number.isFinite)) bad.push(`${current} ${key} with a broken curve`);
           };
           if (key === 'connect') return (to: unknown) => to;
           if (key === 'getChannelData') return () => new Float32Array(16);

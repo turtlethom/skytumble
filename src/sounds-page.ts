@@ -106,7 +106,10 @@ const db = (v: number) => (v > 0 ? `${(20 * Math.log10(v)).toFixed(1)} dB` : 'si
 async function main(): Promise<void> {
   const root = document.querySelector('#groups')!;
   const rendered: Rendered[] = [];
+  // `/sounds.html?world=crystal` renders one world's sounds alone, `?world=default` the shared set and mechanics.
+  const only = new URLSearchParams(location.search).get('world');
   for (const [set, { sounds, ambience, bed }] of Object.entries(SOUND_SETS)) {
+    if (only && set !== only) continue;
     for (const def of [...sounds, ...(bed ? [bed] : []), ...ambience]) rendered.push({ set, def, clips: await renderAll(def), peak: 0, card: document.createElement('section') });
   }
   root.innerHTML = '';
