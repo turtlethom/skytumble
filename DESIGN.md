@@ -239,6 +239,7 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 - `07` Too Soon (15×8, 42 moves, 244 states, 134 dead ends): the wall falls when both buttons are on, whichever is second, and the laser it was holding back shuts the gate. Near button first, then through the gate, then the far one. The other order leaves you shut in with the near button. Five special tiles, down from the first build's twelve. The blue bridges don't change par (`walls` says so); they are what makes the wrong order a dead end.
 - `08` Second Nature (15×10, 36 moves, 114 states, no dead ends): one button, one beam crossed twice. Clear in it on row 2, the split lights the west crystal and the east wall goes down; the ring then brings you back into the beam on row 6, where your shadow drops the gate to the goal's island. The gate costs 10 moves, so the shadow is found, not stumbled on. The first build had the two tricks the other way round and its floor lopsided (sent back).
 - `09` Three's Company (17×10, 48 moves, 1282 states, no dead ends; pitched and first built as Guilt by Association, a name the user didn't like): three melts from three columns, one per set of walls. Column 7 clears the upper way, 5 the lower one, and 8 the pair in front of the third laser, whose light lowers the two gates of the lower way (worth 8 moves). The second build had that laser *shut* the gates, so its walls and crystal only mattered after a mistake and the user couldn't see why they were there.
+- `10` Both Ways (17×10, 49 moves, 472 states, 43 dead ends): one path of light toward its laser, walked twice. Clear at its far end, the split lights the blue crystal and drops the wall north; the island there has the second button, whose bridges are the way home and the way to the goal. Then solid, whose shadow halfway along drops the gate south. Two mirrors carry the beam round to that gate's crystal, set straight north of the halfway spot, so standing there clear lights it with a side beam and the gate stays up. The panes don't change par; they make the path one way (it goes dark behind you), so setting out solid too soon, or stopping solid at the far end, is a dead end.
 - *Lessons:* a press gives the same board whenever you make it, so doing something early only costs you if it can be done from the wrong **side**. A gate behind a one-wide gap never matters (only a standing block could get in anyway) unless something else can roll in there.
 - **Room** (the user, "we have plenty of space, let's use it"): boards go wide, not deep (10 rows at most, up to 23 columns), islands apart, few special tiles and none packed together, gates on the far side of a road so a raised one never hides it.
 - The starting block covers the two tiles behind it, not one: `lint` and a test now check both (`behindStart`).
@@ -1641,6 +1642,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-25, Both Ways committed.** "both ways is definitely one of my favorite levels." What it has: one path used twice, a different answer each time, and the wrong answer shows its own reason (your side beam keeps the crystal lit).
 
 **2026-12-24, Second Nature and Three's Company committed.** "commit it, then start on both ways".
 
