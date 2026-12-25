@@ -398,6 +398,7 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
   // Frost Isle's walls are granite in the snow, and they have to be judged there.
   frostlab: FROST,
   beltlab: FROST,
+  newfrost: FROST,
   // The Archive's levels keep their world's look.
   oldfrost: FROST,
   // Windy Peaks' ironstone walls, judged on its slate.

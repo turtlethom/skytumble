@@ -1,0 +1,29 @@
+title: Frost Isle, reworked
+
+=== newfrost-13
+par: 36
+name: Cold Stop
+idea: One orange wall, and you need it three ways. Standing, it stops your first slide right beside the way up to the first switch. Press that to lower it, and you can cross to the far island. Press the second switch there to raise it again, and it stops the slide home beside the ledge with the goal.
+switches: 0 0
+....##...........
+....##o..........
+....###..........
+.....##.......o..
+.##~~~~H~~~~~~###
+S##.....##G...###
+..............##.
+
+=== newfrost-17
+par: 34
+name: Branch Line
+idea: The belts are railway points: each throws you up one track or down the other. The purple one at the end throws you off the line until its switch is pressed, and that switch is up the north track. Set the orange points to go up, press purple, then set orange back so the points send you down to the last platform. Turn round there to line up for the final belt, and purple throws you into the goal.
+switches: 1 0 0
+light: bv0 bv1
+.....o##o......
+......###......
+......##.......
+......#........
+######`......G.
+##S...#######`.
+##o....###.....
+.......###.....

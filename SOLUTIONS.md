@@ -3981,6 +3981,31 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 36-38  → → →✔
 ```
 
+## `newfrost-13` Cold Stop
+
+```
+ 1- 5  → ↑ → → ↑
+ 6-10  ↑ ← ↑ → ↓
+11-15  ↓ → ↑ ← ↑
+16-20  →● ↓ ↓ → →
+21-25  → → ↓ ← ↑
+26-30  → ↓ ← ↑● ↓
+31-35  → ↑ ← ← ↓
+36-36  →✔
+```
+
+## `newfrost-17` Branch Line
+
+```
+ 1- 5  ← ↑ → ↓● ←
+ 6-10  ← ↑ → → →
+11-15  → ↑ → ↑ ←●
+16-20  → ↓ ← ↑ →●
+21-25  ↓ ← ↓ ↓ →
+26-30  → ↓ ← ← ↑
+31-34  → → → →✔
+```
+
 ## `oldfrost-06` Heavy Footing
 
 ```
