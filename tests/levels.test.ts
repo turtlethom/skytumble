@@ -3,7 +3,7 @@ import { formatLevel } from '../src/game/ascii';
 import { generate } from '../src/game/generator';
 import { solve } from '../src/game/solver';
 import { TIERS } from '../src/game/types';
-import { CHAPTERS } from '../src/levels';
+import { ARCHIVE, CHAPTERS, findLevel } from '../src/levels';
 import { validateChapters } from '../src/levels/validate';
 
 describe('handmade levels', () => {
@@ -23,7 +23,12 @@ describe('level names', () => {
 
   it('never repeat, apart from the older repeats', () => {
     const seen = new Map<string, number>();
-    for (const c of CHAPTERS) for (const l of c.levels) seen.set(l.name, (seen.get(l.name) ?? 0) + 1);
+    for (const c of CHAPTERS)
+      for (const l of c.levels) {
+        // An archived level keeps its name; the level it came from has it too until its rework goes in.
+        if (ARCHIVE.includes(c) && findLevel(l.id.replace(/^old/, '').replace(/[a-z]$/, ''))?.name === l.name) continue;
+        seen.set(l.name, (seen.get(l.name) ?? 0) + 1);
+      }
     const repeated = [...seen].filter(([, n]) => n > 1).map(([name]) => name).sort();
     expect(repeated).toEqual(OLDER_REPEATS);
   });

@@ -27,6 +27,7 @@ import crystallab from './crystallab.txt?raw';
 import turnlab from './turnlab.txt?raw';
 import portallab from './portallab.txt?raw';
 import beltlab from './beltlab.txt?raw';
+import oldfrost from './oldfrost.txt?raw';
 import mine from './mine.txt?raw';
 import cinder from './cinder.txt?raw';
 import crystal from './crystal.txt?raw';
@@ -87,16 +88,25 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('portallab', portallab),
   // Belts a switch turns round, for Frost Isle.
   parseChapter('beltlab', beltlab),
+  // The Archive: levels a redesign replaces, word for word, each numbered as it was in its world (`oldfrost-13` was `frost-13`).
+  parseChapter('oldfrost', oldfrost),
 ];
 
 const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab', 'beltlab']);
 
+const ARCHIVE_IDS = new Set(['oldfrost']);
+
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;
 /** The story: the chapters on the sky map. */
-export const CAMPAIGN: Chapter[] = CHAPTERS.filter((c) => c !== TUTORIAL && !LAB_IDS.has(c.id));
+export const CAMPAIGN: Chapter[] = CHAPTERS.filter((c) => c !== TUTORIAL && !LAB_IDS.has(c.id) && !ARCHIVE_IDS.has(c.id));
 /** Mechanic prototypes, on a screen of their own. */
 export const LABS: Chapter[] = CHAPTERS.filter((c) => LAB_IDS.has(c.id));
+/** Levels as they were before a redesign, on a dev-mode screen of their own (the user, 2026-12-24). */
+export const ARCHIVE: Chapter[] = CHAPTERS.filter((c) => ARCHIVE_IDS.has(c.id));
+
+/** The world a chapter belongs to: an archive chapter's is the one its levels came from, any other its own. */
+export const worldOf = (chapter: string) => (ARCHIVE_IDS.has(chapter) ? chapter.replace(/^old/, '') : chapter);
 
 /** Every handmade level, across chapters. */
 export const HANDMADE: HandmadeLevel[] = CHAPTERS.flatMap((c) => c.levels);
@@ -107,10 +117,10 @@ export function lessonUnlocked(id: string, done: (id: string) => boolean): boole
   return i <= 0 || done(TUTORIAL.levels[i - 1].id);
 }
 
-/** The chapters a level's "next level" walks through: the Tutorial, the campaign, or the labs. */
+/** The chapters a level's "next level" walks through: the Tutorial, the campaign, the labs, or the Archive. */
 export function trackOf(id: string): Chapter[] {
   if (TUTORIAL.levels.some((l) => l.id === id)) return [TUTORIAL];
-  return CAMPAIGN.some((c) => c.levels.some((l) => l.id === id)) ? CAMPAIGN : LABS;
+  return [CAMPAIGN, ARCHIVE].find((t) => t.some((c) => c.levels.some((l) => l.id === id))) ?? LABS;
 }
 
 /** The level after this one on its track; null at the end. */

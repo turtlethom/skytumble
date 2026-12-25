@@ -18,9 +18,9 @@ describe('the / prompt', () => {
   });
 
   it('knows worlds by id and by title', () => {
-    expect(parseCommand('frost', false)).toEqual({ kind: 'world', chapter: 'frost', labs: false });
-    expect(parseCommand('coral cay', false)).toEqual({ kind: 'world', chapter: 'cay', labs: false });
-    expect(parseCommand('hollow deep', false)).toEqual({ kind: 'world', chapter: 'hollow', labs: false });
+    expect(parseCommand('frost', false)).toEqual({ kind: 'world', chapter: 'frost', on: 'map' });
+    expect(parseCommand('coral cay', false)).toEqual({ kind: 'world', chapter: 'cay', on: 'map' });
+    expect(parseCommand('hollow deep', false)).toEqual({ kind: 'world', chapter: 'hollow', on: 'map' });
   });
 
   it('knows screens and level actions', () => {
@@ -36,7 +36,13 @@ describe('the / prompt', () => {
     expect(parseCommand('tidelab', false).kind).toBe('phrase');
     expect(parseCommand('labs', true)).toEqual({ kind: 'screen', screen: 'labs' });
     expect(parseCommand('tidelab-03', true)).toEqual({ kind: 'level', id: 'tidelab-03' });
-    expect(parseCommand('tidelab', true)).toEqual({ kind: 'world', chapter: 'tidelab', labs: true });
+    expect(parseCommand('tidelab', true)).toEqual({ kind: 'world', chapter: 'tidelab', on: 'labs' });
+    expect(parseCommand('archive', false).kind).toBe('phrase');
+    expect(parseCommand('oldfrost-13', false).kind).toBe('phrase');
+    expect(parseCommand('archive', true)).toEqual({ kind: 'screen', screen: 'archive' });
+    expect(parseCommand('oldfrost-13', true)).toEqual({ kind: 'level', id: 'oldfrost-13' });
+    expect(parseCommand('oldfrost', true)).toEqual({ kind: 'world', chapter: 'oldfrost', on: 'archive' });
+    expect(promptHelp(false)).not.toContain('archive');
     expect(promptHelp(false)).not.toContain('labs');
     expect(promptHelp(true)).toContain('labs');
   });

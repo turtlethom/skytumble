@@ -2,7 +2,7 @@
 // link to play it. Playtest notes quote the ids shown here.
 import './levels-page.css';
 import { DIRS } from './game/types';
-import { CHAPTERS } from './levels';
+import { ARCHIVE, CHAPTERS as ALL } from './levels';
 import { HandmadeLevel } from './levels/format';
 import { LevelReport, validateChapters } from './levels/validate';
 import { ARROW_DEG, PAD_ARROW, miniMap } from './render/minimap';
@@ -56,6 +56,8 @@ function legend(): string {
   ].join('');
 }
 
+// The Archive is dev mode's: `?dev` lists it here too.
+const CHAPTERS = new URLSearchParams(location.search).has('dev') ? ALL : ALL.filter((c) => !ARCHIVE.includes(c));
 const reports = validateChapters(CHAPTERS);
 const bad = [...reports.values()].filter((r) => r.errors.length).length;
 $('summary').textContent =

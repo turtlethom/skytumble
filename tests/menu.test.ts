@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initialState, step } from '../src/game/rules';
 import { solve } from '../src/game/solver';
-import { CAMPAIGN, CHAPTERS, LABS, TUTORIAL, nextOnTrack, prevOnTrack, trackOf } from '../src/levels';
+import { ARCHIVE, CAMPAIGN, CHAPTERS, LABS, TUTORIAL, nextOnTrack, prevOnTrack, trackOf, worldOf } from '../src/levels';
 import { MENU_LEVEL } from '../src/levels/menuScene';
 import { loadProgress, resetProgress, saveProgress } from '../src/ui/progress';
 
@@ -26,10 +26,19 @@ describe('the main menu scene', () => {
 
 describe('level tracks', () => {
   it('put every chapter on exactly one', () => {
-    expect([TUTORIAL, ...CAMPAIGN, ...LABS].map((c) => c.id).sort()).toEqual(CHAPTERS.map((c) => c.id).sort());
+    expect([TUTORIAL, ...CAMPAIGN, ...LABS, ...ARCHIVE].map((c) => c.id).sort()).toEqual(CHAPTERS.map((c) => c.id).sort());
     expect(trackOf('tutorial-01')).toEqual([TUTORIAL]);
     expect(trackOf('wind-03')).toBe(CAMPAIGN);
     expect(trackOf('gravlab-02')).toBe(LABS);
+    expect(trackOf('oldfrost-13')).toBe(ARCHIVE);
+  });
+
+  it('give every archived level the world and the number it came from', () => {
+    for (const c of ARCHIVE) {
+      const world = CAMPAIGN.find((w) => w.id === worldOf(c.id));
+      expect(world, c.id).toBeDefined();
+      for (const l of c.levels) expect(world!.levels.map((w) => w.id)).toContain(l.id.replace(/^old/, '').replace(/[a-z]$/, ''));
+    }
   });
 
   it('walk through chapters but stop at the end of the track', () => {

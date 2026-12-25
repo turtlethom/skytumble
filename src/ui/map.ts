@@ -378,7 +378,7 @@ export class SkyMap {
       ? '<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> level · <kbd>Enter</kbd> play · <kbd>Esc</kbd> all worlds'
       : this.overview === 'strip'
         ? '<kbd>←</kbd><kbd>→</kbd> world · <kbd>1</kbd>–<kbd>9</kbd> jump · <kbd>Enter</kbd> open'
-        : '<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> lab · <kbd>Enter</kbd> open';
+        : '<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> choose · <kbd>Enter</kbd> open';
   }
 
   /** Pick a world (or a lab card): on the strip it slides there. */

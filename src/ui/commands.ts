@@ -2,15 +2,15 @@
 // world, a screen or a level action to get there, and a phrase toggles dev mode. Phrases are kept only
 // as hashes (src/ui/phrase.ts); anything else gets a list of what the prompt knows.
 import { Chapter } from '../levels/format';
-import { CAMPAIGN, LABS, chapterOf, findLevel } from '../levels';
+import { ARCHIVE, CAMPAIGN, LABS, chapterOf, findLevel } from '../levels';
 import { normalizePhrase } from './phrase';
 
-export type Screen = 'map' | 'labs' | 'settings' | 'howto' | 'menu' | 'tutorial';
+export type Screen = 'map' | 'labs' | 'archive' | 'settings' | 'howto' | 'menu' | 'tutorial';
 export type LevelAction = 'restart' | 'next' | 'previous';
 
 export type Command =
   | { kind: 'level'; id: string }
-  | { kind: 'world'; chapter: string; labs: boolean }
+  | { kind: 'world'; chapter: string; on: 'map' | 'labs' | 'archive' }
   | { kind: 'screen'; screen: Screen }
   | { kind: 'action'; action: LevelAction }
   | { kind: 'dev' }
@@ -34,6 +34,7 @@ const SCREENS: Record<string, Screen> = {
   'sky map': 'map',
   campaign: 'map',
   labs: 'labs',
+  archive: 'archive',
   settings: 'settings',
   'how to play': 'howto',
   howto: 'howto',
@@ -56,22 +57,22 @@ function worldNames(c: Chapter): string[] {
   return [c.id, title, title.replace(/^the /, '')];
 }
 
-/** Read what was typed. Labs (their levels, worlds and screen) answer only in dev mode. */
+/** Read what was typed. The Labs and the Archive (their levels, worlds and screens) answer only in dev mode. */
 export function parseCommand(typed: string, dev: boolean): Command {
   const text = normalizePhrase(typed);
   const level = findLevel(text);
-  if (level && (dev || !LABS.includes(chapterOf(level.id)!))) return { kind: 'level', id: level.id };
-  for (const [chapters, labs] of [[CAMPAIGN, false], [dev ? LABS : [], true]] as const) {
+  if (level && (dev || ![...LABS, ...ARCHIVE].includes(chapterOf(level.id)!))) return { kind: 'level', id: level.id };
+  for (const [chapters, on] of [[CAMPAIGN, 'map'], [dev ? LABS : [], 'labs'], [dev ? ARCHIVE : [], 'archive']] as const) {
     const c = chapters.find((ch) => worldNames(ch).includes(text));
-    if (c) return { kind: 'world', chapter: c.id, labs };
+    if (c) return { kind: 'world', chapter: c.id, on };
   }
   const screen = SCREENS[text];
-  if (screen && (screen !== 'labs' || dev)) return { kind: 'screen', screen };
+  if (screen && ((screen !== 'labs' && screen !== 'archive') || dev)) return { kind: 'screen', screen };
   if (ACTIONS[text]) return { kind: 'action', action: ACTIONS[text] };
   return { kind: 'phrase', text };
 }
 
 /** What the prompt says when it doesn't know a word. Phrases are never listed. */
 export function promptHelp(dev: boolean): string {
-  return `Try a level id (cay-10), a world (frost), map, ${dev ? 'labs, ' : ''}tutorial, how to play, settings, menu, restart, next or previous.`;
+  return `Try a level id (cay-10), a world (frost), map, ${dev ? 'labs, archive, ' : ''}tutorial, how to play, settings, menu, restart, next or previous.`;
 }

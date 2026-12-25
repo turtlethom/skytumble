@@ -1,0 +1,83 @@
+title: Frost Isle, as it was
+
+=== oldfrost-06
+par: 17
+name: Heavy Footing
+idea: The heavy switch only counts if you stand on it. The belt beside it can deliver you upright.
+###...................
+#S#~#~~~~##~##~~......
+###~~~~.~~~.~~~~......
+...~~~~.>>x.###000##G#
+...~~~~...........####
+
+=== oldfrost-07
+par: 18
+name: Relay
+idea: Two boosters: ride the chute down, then let the belts lift you back out.
+###..................
+#S###~~~##...........
+###....~~~#..........
+.......vv~#..~.......
+.......~~~##^^~#.....
+.......##~...~~~####.
+...............~##G#.
+
+=== oldfrost-13
+par: 25
+name: Double Duty
+idea: Orange works both ways. Stand on its switch to lower the wall in your way and cross it, then lie on the switch again: that wall comes back up as a brake, and the orange walls ahead go down. Slide up onto purple to open the last gap, and slide back down into the brake.
+switches: 1 0
+..~~~~.~~~~~#G.
+..~#####.##~...
+..~.~hh~o##~...
+..~#.~~I~~~~...
+..~#~H#~#h#~...
+..~##~#o~.#~...
+..~#~.#~###~...
+S#~~~~~~~~~~...
+
+=== oldfrost-16
+par: 29
+name: Freight
+idea: Lie across the belts and they drop you down the chute. Work east to stand on the heavy switch, which brings the bridge home out, then let two slides carry you down to it.
+###..................
+#S#~.................
+####~#~#~#~#.........
+.....vv##~#~.........
+.....~~#~#.x.#~......
+.....~~######~~......
+.....~~#~~#~##~~#....
+.....##~.....#~~~....
+.............~##000#G
+
+=== oldfrost-17
+par: 28
+name: Signal Box
+idea: Orange first, from the start: it raises a brake beside you. A long slide east lands on purple, which opens the middle column. Slide back onto orange to trade the walls again, then climb the column and slide home along the top.
+switches: 1 0
+..~~~~~~~~~~~~#G
+..~#~###.~.~#~..
+..~#~~I#~~~~o~..
+..~H~hIi#~~~#~..
+..~~#~o~I##~~~..
+..~#.~~~#~~~.~..
+..~###~.~###.~..
+S#~~~~~~~~~~~~..
+................
+
+=== oldfrost-18
+par: 29
+name: Ice Cave
+idea: A cave of low stone over ice, and every slide runs until stone or the purple wall stops it. Slide down the east side onto the purple switch to drop the wall in the middle, then work your way west and back through the gap it leaves.
+switches: 1
+KKKKKKKKKKKKKKKKK
+S#~~~~~~~~~~~#.~K
+KKKKKK.K~KK~~#K~K
+KK~#~~~~~~~~~~~~K
+KK#~~~#~~IK~#~.~K
+KK#~~~~~K~##~~.~K
+K~.~.~K#.~K~~~K~K
+K~KK.KKK~KK~o~K~K
+K~.KK~~KK~~~K~K~K
+K~~~~K~~~~~~~~~#G
+KKKKKKKKKKKKKKKKK

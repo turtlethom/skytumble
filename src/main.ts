@@ -4,7 +4,7 @@ import { blockCells, holed, initialState, isBridge, layerView, rollPaint, step, 
 import { Solution, StateKey, reachStats, solve } from './game/solver';
 import { Played, darkRewind, lightingAt } from './game/lights';
 import { Block, DIRS, DIR_DELTA, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
-import { CAMPAIGN, LABS, TUTORIAL, chapterOf, findLevel, lessonUnlocked, nextOnTrack, prevOnTrack, trackOf } from './levels';
+import { ARCHIVE, CAMPAIGN, LABS, TUTORIAL, chapterOf, findLevel, lessonUnlocked, nextOnTrack, prevOnTrack, trackOf, worldOf } from './levels';
 import { isLesson, lessonDone, lessonPrompt } from './levels/lessons';
 import { Chapter, HandmadeLevel } from './levels/format';
 import { MECHANICS, Mechanic, introducedIn, mechanicsIn } from './levels/mechanics';
@@ -115,6 +115,7 @@ class Game {
   private progress = loadProgress();
   private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, 'strip', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map', (c) => this.lockOf(c), (h) => this.clearFirstOf(h.id), previewWorld);
   private labs = new SkyMap($('labs'), LABS, () => null, 'cards', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Labs');
+  private archive = new SkyMap($('archive'), ARCHIVE, () => null, 'cards', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Archive');
   private mapPanel: Panel = {
     show: () => {
       mapSounds(true);
@@ -127,18 +128,8 @@ class Game {
     key: (e) => this.map.key(e),
     escape: () => this.map.escape(),
   };
-  private labsPanel: Panel = {
-    show: () => {
-      mapSounds(true);
-      this.labs.show(this.progress, this.playingId(), this.backLabel(), this.takeAtWorlds());
-    },
-    hide: () => {
-      this.labs.hide();
-      mapSounds(false);
-    },
-    key: (e) => this.labs.key(e),
-    escape: () => this.labs.escape(),
-  };
+  private labsPanel = this.cardsPanel(this.labs);
+  private archivePanel = this.cardsPanel(this.archive);
   private mainMenu = new Menu(
     $('main-menu'),
     (action) => this.mainMenuAction(action),
@@ -460,9 +451,9 @@ class Game {
     this.level = level;
     this.audible = true;
     this.sceneGain = 0;
-    // A campaign world's own sounds; the Tutorial, the Labs and generated levels use the defaults.
-    const chapter = this.mode.kind === 'hand' ? chapterOf(this.mode.id) : undefined;
-    setSoundWorld(chapter && CAMPAIGN.includes(chapter) ? chapter.id : null);
+    // A campaign world's own sounds, its archived levels' too; the Tutorial, the Labs and generated levels use the defaults.
+    const chapter = this.mode.kind === 'hand' ? worldOf(chapterOf(this.mode.id)?.id ?? '') : '';
+    setSoundWorld(CAMPAIGN.some((c) => c.id === chapter) ? chapter : null);
     this.par = par;
     this.state = initialState(level);
     this.history = [];
@@ -587,7 +578,7 @@ class Game {
       const next = nextOnTrack(this.mode.id);
       if (next) this.load({ kind: 'hand', id: next.id });
       // The end of the track: the Tutorial leads on to the campaign's map.
-      else this.open(trackOf(this.mode.id) === LABS ? this.labsPanel : this.mapPanel);
+      else this.open(this.panelFor(this.upFrom().action));
     } else {
       this.load({ kind: 'gen', tier: this.mode.tier, seed: randomSeed() });
     }
@@ -1234,7 +1225,7 @@ class Game {
     if (id && nextOnTrack(id) && isLesson(id)) return 'Next lesson';
     if (!id || nextOnTrack(id)) return 'Next level';
     const track = trackOf(id);
-    return track === LABS ? 'Back to the Labs' : track === CAMPAIGN ? 'Sky map' : 'Start the Campaign';
+    return track === LABS ? 'Back to the Labs' : track === ARCHIVE ? 'Back to the Archive' : track === CAMPAIGN ? 'Sky map' : 'Start the Campaign';
   }
 
   private renderChrome(): void {
@@ -1245,7 +1236,7 @@ class Game {
     document.querySelectorAll('.next-label').forEach((el) => (el.textContent = this.nextLabel()));
     $('btn-new').hidden = $('fell-next').hidden = this.lessonLocksNext();
     $('btn-prev').hidden = this.mode.kind !== 'hand' || !prevOnTrack(this.mode.id);
-    $('btn-map').textContent = lesson ? 'Levels' : this.upFrom().action === 'labs' ? 'Labs' : 'Map';
+    $('btn-map').textContent = lesson ? 'Levels' : this.upFrom().action === 'map' ? 'Map' : this.upFrom().label;
     $('moves').textContent = String(this.moves);
     document.body.classList.toggle('has-splits', !!this.level?.tiles.includes(Tile.Splitter));
     $('par').textContent = this.level && this.status !== 'loading' ? String(this.par) : '–';
@@ -1312,8 +1303,8 @@ class Game {
     // Dev mode skips the world locks: an open map or How To Play redraws without them.
     if (this.topPanel === this.mapPanel || this.topPanel === this.howToPanel) this.topPanel.show();
     if (this.mode.kind !== 'menu') this.renderChrome();
-    // The Labs are rule prototypes: on the main menu only in dev mode (their links still work).
-    $('main-menu').querySelector<HTMLButtonElement>('[data-action=labs]')!.hidden = !on;
+    // The Labs are rule prototypes and the Archive old levels: on the main menu only in dev mode (their links still work).
+    for (const a of ['labs', 'archive']) $('main-menu').querySelector<HTMLButtonElement>(`[data-action=${a}]`)!.hidden = !on;
     if (announce) {
       history.replaceState(null, '', this.query());
       this.toast(on ? 'Dev mode on' : 'Dev mode off');
@@ -1395,7 +1386,7 @@ class Game {
     );
     saveProgress(this.progress);
     // The world locks read the stars: an open map or How To Play redraws with them, as dev mode does.
-    if (this.topPanel === this.mapPanel || this.topPanel === this.labsPanel || this.topPanel === this.howToPanel) this.topPanel.show();
+    if (this.topPanel === this.mapPanel || this.topPanel === this.labsPanel || this.topPanel === this.archivePanel || this.topPanel === this.howToPanel) this.topPanel.show();
     if (this.mode.kind !== 'menu') this.renderChrome();
     this.toast('Every level at three stars');
   }
@@ -1413,15 +1404,16 @@ class Game {
     const show = (panel: Panel) => (this.topPanel === panel ? panel.show() : this.open(panel));
     if (cmd.kind === 'level') this.load({ kind: 'hand', id: cmd.id });
     else if (cmd.kind === 'world') {
-      show(cmd.labs ? this.labsPanel : this.mapPanel);
-      (cmd.labs ? this.labs : this.map).openChapter(cmd.chapter);
+      show(this.panelFor(cmd.on));
+      const screens = { map: this.map, labs: this.labs, archive: this.archive };
+      screens[cmd.on].openChapter(cmd.chapter);
     } else if (cmd.kind === 'action') {
       if (cmd.action === 'restart') this.restart();
       else if (cmd.action === 'next') this.nextLevel();
       else this.previousLevel();
     } else if (cmd.kind === 'screen') {
       if (cmd.screen === 'map') show(this.mapPanel);
-      else if (cmd.screen === 'labs') show(this.labsPanel);
+      else if (cmd.screen === 'labs' || cmd.screen === 'archive') show(this.panelFor(cmd.screen));
       else if (cmd.screen === 'settings') this.topPanel !== this.settings && this.openSettings();
       else if (cmd.screen === 'tutorial') this.topPanel !== this.lessons && this.openLessons();
       else if (cmd.screen === 'menu') this.load({ kind: 'menu' });
@@ -1534,12 +1526,33 @@ class Game {
     else if (this.topPanel !== this.mainMenu) this.back();
   }
 
-  /** Where a level's Esc menu and Map button lead: the Tutorial's lessons, the Labs, or the sky map's worlds. */
-  private upFrom(): { action: 'levels' | 'labs' | 'map'; label: string } {
+  /** Where a level's Esc menu and Map button lead: the Tutorial's lessons, the Labs, the Archive, or the sky map's worlds. */
+  private upFrom(): { action: 'levels' | 'labs' | 'archive' | 'map'; label: string } {
     const id = this.playingId();
     if (this.lessonId()) return { action: 'levels', label: 'Levels' };
     if (id && trackOf(id) === LABS) return { action: 'labs', label: 'Labs' };
+    if (id && trackOf(id) === ARCHIVE) return { action: 'archive', label: 'Archive' };
     return { action: 'map', label: 'Worlds' };
+  }
+
+  private panelFor(up: 'levels' | 'labs' | 'archive' | 'map'): Panel {
+    return up === 'labs' ? this.labsPanel : up === 'archive' ? this.archivePanel : this.mapPanel;
+  }
+
+  /** A screen of plain chapter cards: the Labs, the Archive. */
+  private cardsPanel(cards: SkyMap): Panel {
+    return {
+      show: () => {
+        mapSounds(true);
+        cards.show(this.progress, this.playingId(), this.backLabel(), this.takeAtWorlds());
+      },
+      hide: () => {
+        cards.hide();
+        mapSounds(false);
+      },
+      key: (e) => cards.key(e),
+      escape: () => cards.escape(),
+    };
   }
 
   private takeAtWorlds(): boolean {
@@ -1553,7 +1566,7 @@ class Game {
     const up = this.upFrom().action;
     if (up === 'levels') return this.openLessons();
     this.atWorlds = atWorlds;
-    this.open(up === 'labs' ? this.labsPanel : this.mapPanel);
+    this.open(this.panelFor(up));
   }
 
   /** B: back one screen wherever Esc is (the user, 2026-12-19); in the Esc menu, up to the worlds or the Labs. */
@@ -1769,7 +1782,7 @@ class Game {
     if (action === 'campaign') this.open(this.mapPanel);
     else if (action === 'tutorial') this.openLessons();
     else if (action === 'howto') this.open(this.howToPanel);
-    else if (action === 'labs') this.open(this.labsPanel);
+    else if (action === 'labs' || action === 'archive') this.open(this.panelFor(action));
     else if (action === 'settings') this.openSettings();
   }
 
