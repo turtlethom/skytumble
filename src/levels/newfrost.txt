@@ -42,6 +42,22 @@ switches: 0 0
 S##.....##G...###
 ..............##.
 
+=== newfrost-16
+par: 35
+name: Night Freight
+idea: One color runs the freight line and the bridge to the goal. The bridge is out from the start, but you can't step onto it the right way until the line carries you there. Press the near switch to send the line out, which pulls the bridge in, ride to the far yard and press again: the bridge comes back, and the line brings you home to it.
+switches: 0 0
+light: b<0 b<0 b<0 b<0 b<0 b<0 b<0 b<0
+............~o#
+S~~~~#```#`~~..
+..o#~~`~```~#..
+..###..a.......
+.......a.......
+.......a.......
+....#~##.......
+..G##~#........
+...#~~#........
+
 === newfrost-17
 par: 34
 name: Branch Line
