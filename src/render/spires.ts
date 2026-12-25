@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { Facets, Paint } from './facets';
 import { Scenery, cloudTexture, seeded } from './scenery';
+import { GeodeFox, WHALE_SWIM, WhalePod } from './spirelife';
 
 /**
  * Amethyst Spires' surroundings (world 11): clusters of tall crystal, violet at the foot and pink at the tip, some
@@ -44,6 +46,9 @@ const GEODE_DISTS = [18, 21, 24, 27, 30, 34, 38, 43, 48, 54, 60];
 const GEODE_TOPS = [-8, -12, -16, -20, -24, -28];
 /** What a geode sweeps as it bobs and turns, chips and all, in its own sizes. */
 const GEODE_REACH = 1.55;
+/** The first turn's own geodes: whichever floats has the fox asleep in it. */
+const DENS = [0, 4];
+const DEN_WAY = -Math.PI / 2;
 const MIST_LEVELS = [-64, -52];
 
 const glsl = (hex: string) => `vec3(${[1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4)).join(', ')})`;
@@ -65,11 +70,19 @@ interface Geode {
   phase: number;
 }
 
+/** The whales and the fox up close on a strip of floor, for `?sheet=crystal&whale`. */
+export function makeSpireLifeCloseUp(): { group: THREE.Group; update(seconds: number, canvasHeight: number): void } {
+  const scene = new SpiresScenery();
+  return scene.closeUp();
+}
+
 export class SpiresScenery implements Scenery {
   readonly group = new THREE.Group();
   private uniforms = { uTime: { value: 0 }, uHeight: { value: 1 }, uAspect: { value: 1 }, uScale: { value: 1 } };
   private mist: THREE.CanvasTexture[] = [];
   private geodes: Geode[] = [];
+  private fox = new GeodeFox();
+  private pod = new WhalePod((mat, swim) => this.hazed(mat, 34, 84, 0.95, 1, WHALE_SWIM, swim), this.uniforms);
   private center = new THREE.Vector3();
   private scale = 1;
 
@@ -78,6 +91,7 @@ export class SpiresScenery implements Scenery {
     this.group.add(this.makeGlints(tips, 1.7));
     this.makeMist();
     this.makeGeodes();
+    this.group.add(this.pod.group);
   }
 
   place(center: THREE.Vector3, viewSize: number): void {
@@ -86,6 +100,7 @@ export class SpiresScenery implements Scenery {
     this.uniforms.uScale.value = this.scale;
     this.group.position.copy(this.center);
     this.group.scale.setScalar(this.scale);
+    this.pod.start();
   }
 
   /** Settle each geode where it floats whole on screen from one turn, and clear of the board and the others from all four. */
@@ -99,26 +114,59 @@ export class SpiresScenery implements Scenery {
       g.group.position.set(spot.x, spot.y, spot.z);
       g.group.scale.setScalar(spot.size);
     });
+    const den = DENS.find((i) => spots[i]);
+    if (den === undefined) this.fox.group.removeFromParent();
+    else this.geodes[den].group.add(this.fox.group);
+    // The whales keep clear of the board itself; the headroom over it is only air.
+    const floor = board.filter((c) => c.y <= 0);
+    const outlines = views.map((cam) => outlineOf(cam, floor));
+    this.pod.settle(views, outlines, this.center, this.scale);
   }
 
-  update(seconds: number, _dt: number, canvasHeight: number, camera: THREE.Camera): void {
+  update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void {
     this.uniforms.uTime.value = seconds;
     if (camera instanceof THREE.PerspectiveCamera) this.uniforms.uAspect.value = camera.aspect;
     this.uniforms.uHeight.value = canvasHeight;
     this.mist.forEach((tex, i) => tex.offset.set(seconds * (i ? 0.004 : -0.0025), seconds * 0.0012));
+    this.fox.update(seconds);
+    this.pod.update(seconds, dt, camera, this.center, this.scale);
     for (const g of this.geodes) {
       if (!g.group.visible) continue;
       g.group.position.y = g.y + Math.sin(seconds * 0.45 + g.phase) * 0.35;
-      g.group.rotation.set(Math.sin(seconds * 0.3 + g.phase) * 0.05, seconds * 0.05 + g.phase, 0);
+      // The den only sways, its hollow toward the opening view, so the fox shows.
+      const den = this.fox.group.parent === g.group;
+      g.group.rotation.set(Math.sin(seconds * 0.3 + g.phase) * 0.05, den ? DEN_WAY + Math.sin(seconds * 0.12) * 0.4 : seconds * 0.05 + g.phase, 0);
     }
   }
 
-  /** A material that sinks into the sky with depth (`from` clear, `to` gone; group units) and toward the top of the screen, and shows only this much (`behind`) in the middle, where the board is. */
-  private hazed<T extends THREE.Material>(mat: T, from: number, to: number, most: number, behind = 1): T {
+  /** The first whale, the calf and a den, side by side near the board. */
+  closeUp(): { group: THREE.Group; update(seconds: number, canvasHeight: number): void } {
+    const group = new THREE.Group();
+    const den = this.geodes[0].group;
+    den.add(this.fox.group);
+    den.visible = true;
+    den.position.set(-3, 1.9, 0.2);
+    den.scale.setScalar(2.1);
+    den.rotation.y = DEN_WAY;
+    group.add(den, this.pod.pose(0.42));
+    return {
+      group,
+      update: (seconds, canvasHeight) => {
+        this.uniforms.uTime.value = seconds;
+        this.uniforms.uHeight.value = canvasHeight;
+        this.fox.update(seconds);
+        this.pod.swim(seconds);
+      },
+    };
+  }
+
+  /** A material that sinks into the sky with depth (`from` clear, `to` gone; group units) and toward the top of the screen, and shows only this much (`behind`) in the middle, where the board is. `bend` moves its points first, with its `own` uniforms. */
+  private hazed<T extends THREE.Material>(mat: T, from: number, to: number, most: number, behind = 1, bend = '', own = {}): T {
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
+      Object.assign(shader.uniforms, this.uniforms, own);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uScale;\nvarying float vDeep;')
+        .replace('#include <common>', '#include <common>\nuniform float uScale;\nuniform float uSwim;\nvarying float vDeep;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${bend}`)
         .replace(
           '#include <project_vertex>',
           `#include <project_vertex>
@@ -139,7 +187,7 @@ export class SpiresScenery implements Scenery {
       );
     };
     // Each depth range is its own shader.
-    mat.customProgramCacheKey = () => `spires ${from} ${to} ${most} ${behind}`;
+    mat.customProgramCacheKey = () => `spires ${from} ${to} ${most} ${behind} ${bend.length}`;
     return mat;
   }
 
@@ -156,6 +204,8 @@ export class SpiresScenery implements Scenery {
       const a = i * Math.PI * (3 - Math.sqrt(5)) + rnd() * 0.3;
       const r = 8 + (FIELD_RADIUS - 8) * reach;
       const at = new THREE.Vector3(Math.cos(a) * r, THREE.MathUtils.lerp(TOP_NEAR, TOP_FAR, reach) - rnd() * 14, Math.sin(a) * r);
+      // Kept under the whales' way round (spirelife.ts).
+      if (r > 28 && r < 80) at.y = Math.min(at.y, -43);
       const size = 0.95 + rnd() * 0.55 + reach * 0.6;
       m.compose(at, q.setFromAxisAngle(up, rnd() * 6.28), new THREE.Vector3(size, size * (0.9 + rnd() * 0.3), size));
       meshes[i % SHAPES].setMatrixAt(Math.floor(i / SHAPES), m);
@@ -188,7 +238,7 @@ export class SpiresScenery implements Scenery {
     const mat = this.hazed(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xb060c0, emissiveIntensity: 0.12 }), 200, 201, 0.88);
     for (let i = 0; i < GEODES; i++) {
       const group = new THREE.Group();
-      const { geometry, tips } = geodeGeometry(i);
+      const { geometry, tips } = geodeGeometry(i, DENS.includes(i));
       group.add(new THREE.Mesh(geometry, mat), this.makeGlints(tips, 1.1));
       group.visible = false;
       this.group.add(group);
@@ -235,67 +285,6 @@ export class SpiresScenery implements Scenery {
   }
 }
 
-type Paint = (x: number, y: number, z: number) => THREE.Color;
-
-/** Triangles with one flat color each, gathered into one mesh. */
-class Facets {
-  private position: number[] = [];
-  private color: number[] = [];
-
-  tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, paint: Paint, lift = 1): void {
-    for (const p of [a, b, c]) {
-      this.position.push(p.x, p.y, p.z);
-      const k = paint(p.x, p.y, p.z);
-      this.color.push(k.r * lift, k.g * lift, k.b * lift);
-    }
-  }
-
-  quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, paint: Paint, lift = 1): void {
-    this.tri(a, b, c, paint, lift);
-    this.tri(a, c, d, paint, lift);
-  }
-
-  /** A six-sided crystal from `foot` along `way`, its point cut a little off center, as quartz grows. */
-  shaft(foot: THREE.Vector3, way: THREE.Vector3, length: number, radius: number, paint: Paint, rnd: () => number): THREE.Vector3 {
-    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
-    const at = (r: number, y: number, a: number) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).applyQuaternion(turn).add(foot);
-    const spin = rnd() * 6.28;
-    const point = radius * (1.7 + rnd() * 0.8);
-    const tip = at(radius * 0.3, length, rnd() * 6.28);
-    const cuts = Array.from({ length: 6 }, () => length - point - rnd() * radius * 0.7);
-    for (let i = 0; i < 6; i++) {
-      const [a, b] = [spin + (i / 6) * Math.PI * 2, spin + ((i + 1) / 6) * Math.PI * 2];
-      const [p, s] = [at(radius, 0, a), at(radius, 0, b)];
-      const [t, u] = [at(radius * 0.86, cuts[i], a), at(radius * 0.86, cuts[(i + 1) % 6], b)];
-      const lift = 0.86 + rnd() * 0.26;
-      this.quad(p, t, u, s, paint, lift);
-      this.tri(t, tip, u, paint, lift * 1.1);
-    }
-    return tip;
-  }
-
-  /** A rough boulder. */
-  rock(center: THREE.Vector3, sx: number, sy: number, rnd: () => number, paint: Paint): void {
-    const g = new THREE.IcosahedronGeometry(1, 1);
-    const at = g.getAttribute('position');
-    const seed = rnd() * 9;
-    const corner = (i: number) => {
-      const p = new THREE.Vector3().fromBufferAttribute(at, i);
-      const lump = 0.82 + 0.3 * Math.abs(Math.sin(p.x * 9.7 + p.y * 6.1 + p.z * 17.3 + seed));
-      return new THREE.Vector3(p.x * sx, p.y * sy, p.z * sx).multiplyScalar(lump).add(center);
-    };
-    for (let i = 0; i < at.count; i += 3) this.tri(corner(i), corner(i + 1), corner(i + 2), paint, 0.88 + rnd() * 0.24);
-  }
-
-  geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
-    g.computeVertexNormals();
-    return g;
-  }
-}
-
 const mixed = new THREE.Color();
 const stone: Paint = (x, y, z) => mixed.lerpColors(STONE_DARK, STONE, 0.5 + 0.5 * Math.sin(x * 1.3 + y * 0.9 + z * 1.7));
 
@@ -328,7 +317,7 @@ function clusterGeometry(shape: number): THREE.BufferGeometry {
 }
 
 /** A geode one unit in radius, cracked open upward and to one side: rough stone, a pale banded rim, and crystals lining the hollow. */
-function geodeGeometry(shape: number): { geometry: THREE.BufferGeometry; tips: THREE.Vector3[] } {
+function geodeGeometry(shape: number, den: boolean): { geometry: THREE.BufferGeometry; tips: THREE.Vector3[] } {
   const rnd = seeded(211 + shape * 11);
   const f = new Facets();
   const AROUND = 16;
@@ -363,7 +352,9 @@ function geodeGeometry(shape: number): { geometry: THREE.BufferGeometry; tips: T
     const a = i * 2.399963 + rnd() * 0.4;
     const foot = new THREE.Vector3(Math.cos(a) * Math.sin(down), Math.cos(down) * 0.9, Math.sin(a) * Math.sin(down)).multiplyScalar(0.76);
     const way = new THREE.Vector3(-foot.x * 0.8, 0.5 - foot.y, -foot.z * 0.8).normalize();
-    const tip = f.shaft(foot, way, 0.34 + rnd() * 0.34, 0.09 + rnd() * 0.06, lining, rnd);
+    // A fox's den keeps its middle clear, with a ring of short crystals round it.
+    if (den && Math.sin(down) < 0.72) continue;
+    const tip = f.shaft(foot, way, (0.34 + rnd() * 0.34) * (den ? 0.55 : 1), 0.09 + rnd() * 0.06, lining, rnd);
     if (i % 5 === 0) tips.push(tip);
   }
   // Chips that broke off, hanging where they split away.
@@ -387,28 +378,35 @@ export interface GeodeSpot {
 }
 
 /**
+ * The board's outline on screen: every line through two of its corners with the rest all on one side, as
+ * [x, y, offset] pointing outward. A box past any one of them is clear of the board.
+ */
+export type Outline = [number, number, number][];
+
+export function outlineOf(cam: THREE.PerspectiveCamera, board: THREE.Vector3[]): Outline {
+  const at = board.map((c) => c.clone().project(cam));
+  const sides: Outline = [];
+  for (const a of at) {
+    for (const b of at) {
+      const [nx, ny] = [b.y - a.y, a.x - b.x];
+      const l = Math.hypot(nx, ny);
+      if (l < 1e-6) continue;
+      const off = (nx * a.x + ny * a.y) / l;
+      if (at.every((c) => (nx * c.x + ny * c.y) / l <= off + 1e-6)) sides.push([nx / l, ny / l, off]);
+    }
+  }
+  return sides;
+}
+
+export const clearOf = (outline: Outline, b: Box) => outline.some(([nx, ny, off]) => nx * (nx > 0 ? b.x0 : b.x1) + ny * (ny > 0 ? b.y0 : b.y1) > off + 0.02);
+
+/**
  * Where the geodes float, in the scene's own units: going round the turns, each takes the spot that shows it biggest
  * and whole from its turn, and from the other turns it's whole and clear too, or off screen. Null: no room.
  */
 export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vector3[], center: THREE.Vector3, scale: number, count: number, hud: Box[]): (GeodeSpot | null)[] {
   const p = new THREE.Vector3();
-  // The board's outline on screen from each turn: every line through two of its corners with the rest all on one side,
-  // as [x, y, offset] pointing outward. A box past any one of them is clear of the board.
-  const outlines = views.map((cam) => {
-    const at = board.map((c) => p.copy(c).project(cam).clone());
-    const sides: [number, number, number][] = [];
-    for (const a of at) {
-      for (const b of at) {
-        const [nx, ny] = [b.y - a.y, a.x - b.x];
-        const l = Math.hypot(nx, ny);
-        if (l < 1e-6) continue;
-        const off = (nx * a.x + ny * a.y) / l;
-        if (at.every((c) => (nx * c.x + ny * c.y) / l <= off + 1e-6)) sides.push([nx / l, ny / l, off]);
-      }
-    }
-    return sides;
-  });
-  const clearOf = (v: number, b: Box) => outlines[v].some(([nx, ny, off]) => nx * (nx > 0 ? b.x0 : b.x1) + ny * (ny > 0 ? b.y0 : b.y1) > off + 0.02);
+  const outlines = views.map((cam) => outlineOf(cam, board));
   const shown: Box[][] = views.map(() => []);
   const taken: GeodeSpot[] = [];
   const meets = (a: Box, b: Box, pad: number) => a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.y0 < b.y1 + pad && a.y1 > b.y0 - pad;
@@ -425,7 +423,7 @@ export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vect
     const b = { x0: cx - rx, x1: cx + rx, y0: cy - ry, y1: cy + ry };
     if (b.x0 > 1 || b.x1 < -1 || b.y0 > 1 || b.y1 < -1) return null;
     if (b.x0 < -0.98 || b.x1 > 0.98 || b.y0 < -0.96 || b.y1 > 0.97) return false;
-    if (!clearOf(v, b) || hud.some((h) => meets(b, h, 0.01)) || shown[v].some((o) => meets(b, o, 0.05))) return false;
+    if (!clearOf(outlines[v], b) || hud.some((h) => meets(b, h, 0.01)) || shown[v].some((o) => meets(b, o, 0.05))) return false;
     return b;
   };
 

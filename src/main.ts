@@ -328,6 +328,10 @@ class Game {
     if (params.has('slides')) this.prefs.slidePreview = true;
     // For approving a theme's readability without relying on color.
     if (params.has('gray')) document.documentElement.style.filter = 'grayscale(1)';
+    if (params.has('whale') && params.has('sheet')) {
+      void this.start(toySampleFloor(), 0).then(() => this.world.showWhales());
+      return;
+    }
     if (params.has('summit') && params.has('sheet')) {
       void this.start(toySampleFloor(), 0).then(() => this.world.showReindeer());
       return;

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error The project has no Node types; Vitest hands stylesheets over empty, so read it from disk.
 import { readFileSync } from 'node:fs';
 import { CHAPTERS } from '../src/levels';
-import { SKY, settleGeodes } from '../src/render/spires';
+import { whaleRing } from '../src/render/spirelife';
+import { SKY, outlineOf, settleGeodes } from '../src/render/spires';
 import { Level, Tile } from '../src/game/types';
 
 const [CAM_MIN, FIT_X, FIT_Y] = [18, 0.86, 0.72];
@@ -53,6 +54,14 @@ describe('Amethyst Spires\' surroundings', () => {
       const spots = settleGeodes(views, board, center, scale, 8, HUD);
       // Turn 0's are the first and fifth.
       expect(spots[0] ?? spots[4], l.id).toBeTruthy();
+    }
+  });
+
+  it('give the whales a way round every board, clear of it from every turn', () => {
+    for (const l of levels) {
+      const { views, board, center, scale } = framed(l.level, 1600 / 900);
+      const ring = whaleRing(views, views.map((v) => outlineOf(v, board.filter((c) => c.y <= 0))), center, scale);
+      expect(ring, l.id).not.toBeNull();
     }
   });
 });

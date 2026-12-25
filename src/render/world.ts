@@ -19,7 +19,7 @@ import { HollowScenery } from './hollow';
 import { LagoonScenery } from './lagoon';
 import { CraterScenery } from './crater';
 import { WorkingsScenery } from './workings';
-import { SpiresScenery } from './spires';
+import { SpiresScenery, makeSpireLifeCloseUp } from './spires';
 import { StudioCat } from './cat';
 import { NEUTRAL, Theme, WallStone } from './themes';
 import { ToyboxScenery } from './toybox';
@@ -1006,6 +1006,15 @@ export class World {
     this.layerGroups[0].add(sample.group);
     this.sampleUpdate = (s) => sample.update(s);
     if (this.scenery instanceof FrostScenery) this.scenery.ridge.group.visible = false;
+  }
+
+  /** Amethyst Spires' whale, calf and fox up close (`?sheet=crystal&whale`), without the spires. */
+  showWhales(): void {
+    const { group, update } = makeSpireLifeCloseUp();
+    group.position.copy(this.center);
+    this.layerGroups[0].add(group);
+    this.sampleUpdate = (s) => update(s, this.renderer.domElement.height);
+    if (this.scenery) this.scenery.group.visible = false;
   }
 
   /** Splatter Studio's cat up close (`?sheet=splatter&cat`), beside the block, for approving it. */
