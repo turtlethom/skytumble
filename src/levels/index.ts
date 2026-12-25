@@ -26,6 +26,7 @@ import minelab from './minelab.txt?raw';
 import crystallab from './crystallab.txt?raw';
 import turnlab from './turnlab.txt?raw';
 import portallab from './portallab.txt?raw';
+import beltlab from './beltlab.txt?raw';
 import mine from './mine.txt?raw';
 import cinder from './cinder.txt?raw';
 import crystal from './crystal.txt?raw';
@@ -84,9 +85,11 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('crystallab', crystallab),
   parseChapter('turnlab', turnlab),
   parseChapter('portallab', portallab),
+  // Belts a switch turns round, for Frost Isle.
+  parseChapter('beltlab', beltlab),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab', 'beltlab']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;

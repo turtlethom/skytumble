@@ -434,6 +434,19 @@ function chargeErrors(level: Level): string[] {
   return errors;
 }
 
+/** Tiles that may share a level with belts a switch turns while their lab settles. */
+const SWITCH_BELT_LEVEL = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Ice, Tile.Conveyor]);
+
+/** Belts a switch turns (Belt Lab, 2026-12-25): each color has its switch, soft or heavy, with Frost Isle's pieces and the normal block on one floor. */
+function switchBeltErrors(level: Level): string[] {
+  const errors: string[] = [];
+  if (level.ceiling || level.startShape || level.startPaint || level.stones?.length || level.tiles.some((t) => !SWITCH_BELT_LEVEL.has(t))) errors.push('belts a switch turns only mix with the basics, walls, ice and plain belts, on one floor with the normal block, until their other interactions are settled');
+  for (const c of new Set(level.tiles.flatMap((t, i) => (t === Tile.Conveyor && level.groups[i] >= 4 ? [crystalColor(t, level.groups[i])] : [])))) {
+    if (!level.tiles.some((t, i) => (t === Tile.SoftSwitch || t === Tile.HeavySwitch) && level.groups[i] === c)) errors.push(`belts of color ${c} have no switch to turn them`);
+  }
+  return errors;
+}
+
 /**
  * The crystal world's checks (World 11, lab phase 1): one floor, the normal block, its settled partners (walls,
  * bridges, planks, ice and pads); one receiver per color, and no switch in a receiver's color; and light that
@@ -444,7 +457,7 @@ const BEAM_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Til
 
 export function beamErrors(level: Level): string[] {
   const turning = level.tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4);
-  if (!level.tiles.some(isCrystal) && !level.ceiling?.tiles.some(isCrystal)) return turning ? ['belts that light turns, with no crystals'] : [];
+  if (!level.tiles.some(isCrystal) && !level.ceiling?.tiles.some(isCrystal)) return turning ? switchBeltErrors(level) : [];
   const errors: string[] = [];
   if (level.ceiling) errors.push('light stays on one floor');
   if (level.startShape) errors.push('light only meets the normal block');

@@ -33,6 +33,7 @@ import { backstops, heldFloor, noBackstopPar, wallColors, wantMet, waterUses } f
 import { crateShots, mineUses } from './mine';
 import { lightUses } from './light';
 import { plateUses } from './plates';
+import { beltUses } from './belts';
 import { portalUses } from './portals';
 import { diagnose } from './explore';
 import { build, paintOpts, parseBlock, touched } from './lib';
@@ -101,7 +102,7 @@ function score(rows: string[], floor = -Infinity): number {
     r.pressed.forEach((c) => pressed.add(`${c.x},${c.y}`));
     const w = waterUses(level, st, r);
     const m = mineUses(level, st, r);
-    const l = [...lightUses(level, st, r), ...plateUses(level, st, r), ...portalUses(r)];
+    const l = [...lightUses(level, st, r), ...plateUses(level, st, r), ...portalUses(r), ...beltUses(level, st, r)];
     seq.push(...w, ...m, ...l);
     for (const u of l) if (!uses.includes(u)) uses.push(u);
     for (const u of w) if (!uses.includes(u)) uses.push(u);

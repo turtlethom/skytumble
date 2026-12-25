@@ -221,7 +221,7 @@ describe('How To Play unlocks', () => {
   it('can open every entry from the campaign', () => {
     const reachable = new Set(CAMPAIGN.flatMap((c) => c.levels.flatMap((l) => mechanicsIn(l.level))));
     // Stones are in Tide Lab only, until world 8 brings them to the campaign.
-    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried', 'beams', 'mirrors', 'prisms', 'panes', 'gem', 'lightBelts', 'turntable', 'portal'];
+    const labOnly: MechanicId[] = ['stones', 'water', 'sluices', 'arches', 'lava', 'lavaStones', 'lavaCut', 'lavaBack', 'lavaLaunch', 'ash', 'bomb', 'slinger', 'recoil', 'mines', 'dispenser', 'charge', 'buried', 'beams', 'mirrors', 'prisms', 'panes', 'gem', 'lightBelts', 'turntable', 'portal', 'switchBelts'];
     for (const m of MECHANICS.filter((e) => !e.basic && !labOnly.includes(e.id))) expect(reachable).toContain(m.id);
     expect(mechanicsIn(findLevel('tidelab-01')!.level)).toContain('stones');
     expect(mechanicsIn(findLevel('tidelab-06')!.level)).toContain('water');
@@ -383,6 +383,15 @@ describe('How To Play unlocks', () => {
     const b = run(entry('lightBelts'));
     expect(b.map((r) => r.motions.filter((m) => m.kind === 'push').map((m) => m.dir))).toEqual([['down'], [], ['up'], [], []]);
     expect(b[4].outcome).toBe('win');
+  });
+
+  it('show a press turning a belt round, and the turned belt carrying the block on', () => {
+    const e = entry('switchBelts');
+    const b = run(e);
+    expect(b.flatMap((r) => r.motions.filter((m) => m.kind === 'push').map((m) => m.dir))).toContain('right');
+    expect(b.some((r) => r.pressed.length)).toBe(true);
+    expect(b[b.length - 1].outcome).toBe('win');
+    expect(mechanicsIn(e.level)).toEqual(['belts', 'switchBelts']);
   });
 
   it('show the ash switch coating a standing block, then three moves on lava counting it down', () => {

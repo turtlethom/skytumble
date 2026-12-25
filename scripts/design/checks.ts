@@ -2,6 +2,7 @@
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
 import { plateLint, plateUses } from './plates';
+import { beltLint, beltUses } from './belts';
 import { portalLint, portalUses } from './portals';
 import { crystalLint, flipLight, lightUses } from './light';
 import { crateShots, mineLint, mineUses, mineWork, shotsText } from './mine';
@@ -798,6 +799,7 @@ export function lint(d: Draft): string[] {
   out.push(...crystalLint(l, COLOR));
   out.push(...plateLint(l));
   out.push(...portalLint(l));
+  out.push(...beltLint(l));
   return out;
 }
 
@@ -1007,7 +1009,7 @@ export function usesInOrder(level: Level, steps: Move[]): string[] {
   let st = initialState(level);
   for (const m of steps) {
     const r = play(level, st, m);
-    seq.push(...waterUses(level, st, r), ...mineUses(level, st, r), ...lightUses(level, st, r), ...plateUses(level, st, r), ...portalUses(r));
+    seq.push(...waterUses(level, st, r), ...mineUses(level, st, r), ...lightUses(level, st, r), ...plateUses(level, st, r), ...portalUses(r), ...beltUses(level, st, r));
     st = r.state;
   }
   return seq;
@@ -1059,6 +1061,7 @@ function lightWork(level: Level, steps: Move[]): string[] {
     lightUses(level, st, r).forEach((u) => uses.add(u));
     plateUses(level, st, r).forEach((u) => uses.add(u));
     portalUses(r).forEach((u) => uses.add(u));
+    beltUses(level, st, r).forEach((u) => uses.add(u));
     st = r.state;
   }
   return [...uses];

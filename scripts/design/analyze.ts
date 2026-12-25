@@ -16,6 +16,7 @@ import { COLOR, archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUse
 import { buriedAt, crateShots, kicks, mineUses, oneBombPar, pieceChar, shotsText } from './mine';
 import { lightState, lightUses } from './light';
 import { plateLint, plateText, plateUses } from './plates';
+import { beltLint, beltUses } from './belts';
 import { portalLint, portalUses } from './portals';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
@@ -75,6 +76,7 @@ for (const arg of process.argv.slice(2)) {
       lightUses(level, st, r).forEach((u) => splitUses.add(u));
       plateUses(level, st, r).forEach((u) => splitUses.add(u));
       portalUses(r).forEach((u) => splitUses.add(u));
+      beltUses(level, st, r).forEach((u) => splitUses.add(u));
       // Water: rides, a ride ending on a switch or a pad, a flight into a current, a rest half on water.
       if (r.motions.some((m) => m.kind === 'ride')) splitUses.add('ride');
       const lastRide = r.motions.map((m) => m.kind).lastIndexOf('ride');
@@ -156,7 +158,7 @@ for (const arg of process.argv.slice(2)) {
     const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*BgF\\]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
     const lights = lightReport(level, sol.steps);
     if (lights) console.log(`lights: ${lightText(lights)}`);
-    for (const l of [...plateLint(level), ...portalLint(level)]) console.log(l);
+    for (const l of [...plateLint(level), ...portalLint(level), ...beltLint(level)]) console.log(l);
     // A cracked wall no blast opens is only a wall: say so (it may be meant, as a decoy).
     const unblasted = (level.cracks ?? []).filter((_, i) => !(((st.opened ?? 0) >> i) & 1));
     if (unblasted.length) console.log(`never blasted (a plain wall on this route): ${unblasted.map((c) => `Z@${c.x},${c.y}${c.under ? ` over ${pieceChar(level, c.x, c.y, 'Z')}` : ''}`).join(' ')}`);

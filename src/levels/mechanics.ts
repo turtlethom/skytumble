@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts' | 'turntable' | 'portal';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts' | 'turntable' | 'portal' | 'switchBelts';
 
 export interface Mechanic {
   id: MechanicId;
@@ -533,6 +533,15 @@ export const MECHANICS: Mechanic[] = [
     level: lightLevel(parseLevel(['...`##G', '.......', '.......', 'S##`...', '.......'], []), 'o0 o0'),
     moves: moves('RRRR'),
   },
+  {
+    id: 'switchBelts',
+    name: 'Belts turned by switches',
+    text: 'A belt with colored rails belongs to the switch of that color. Every press turns all of its belts round to run the other way. The same press can move walls and bridges of that color too. A belt pushes you the way its arrows pointed as you started your move, and one that turns under you waits for your next move.',
+    basic: false,
+    // The belts run back toward the start. The press on the way turns them, and they carry the block on toward the goal.
+    level: lightLevel(parseLevel(['S#o#``#G'], [0]), 'b<0 b<0'),
+    moves: moves('RRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -617,7 +626,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Prism)) found.add('prisms');
   if (tiles.includes(Tile.Pane)) found.add('panes');
   if (tiles.includes(Tile.Gem)) found.add('gem');
-  if (tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4)) found.add('lightBelts');
+  if (tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4)) found.add(tiles.includes(Tile.Receiver) ? 'lightBelts' : 'switchBelts');
   if (level.plates?.length) found.add('turntable');
   if (tiles.includes(Tile.Portal)) found.add('portal');
   return [...found];
