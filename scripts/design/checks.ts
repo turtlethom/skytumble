@@ -958,7 +958,7 @@ export function openTemplate(rows: string[]): string[] {
 
 /**
  * How often the solution presses a switch and presses it again within two moves: a press undone straight
- * away, which only repositions the block and reads as arbitrary (frost-18's first version had one).
+ * away, which only repositions the block and reads as arbitrary (Ice Cave's first version had one).
  */
 export function quickRepresses(level: Level, moves: Dir[]): number {
   let state = initialState(level);

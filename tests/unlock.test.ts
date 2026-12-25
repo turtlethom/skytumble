@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CAMPAIGN, TUTORIAL } from '../src/levels';
 import { MECHANICS, introducedIn } from '../src/levels/mechanics';
 import { loadProgress } from '../src/ui/progress';
+import { applyReworks } from '../src/ui/reworks';
 import { clearFirst, lockText, starsNeeded, worldLock } from '../src/ui/unlock';
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
@@ -64,6 +65,47 @@ describe('levels within a world', () => {
     expect(clearFirst(save({ 'glade-01': 3, 'glade-05': 2 }), 'glade-06')).toBeNull();
     // Only campaign levels wait.
     expect(clearFirst(save(), 'tidelab-02')).toBeNull();
+  });
+});
+
+describe('a save from before Frost Isle\'s reworks', () => {
+  const old = (stars: Record<string, number>) => ({ ...save(stars), reworks: [] as string[] });
+
+  it('loses only the reworked levels\' scores, and Carousel keeps its own', () => {
+    const p = applyReworks(old({ ...levels('glade', 20, 3), ...levels('frost', 20, 2), 'frost-19': 3, 'wind-01': 3 }));
+    for (const n of ['06', '07', '16', '17', '18', '19']) expect(p.best[`level:frost-${n}`]).toBeUndefined();
+    expect(p.best['level:frost-13']).toBe(3);
+    for (const n of ['01', '05', '08', '12', '14', '15', '20']) expect(p.best[`level:frost-${n}`]).toBe(2);
+    expect(p.best['level:glade-20']).toBe(3);
+    expect(p.best['level:wind-01']).toBe(3);
+  });
+
+  it('keeps every world and level open that was, and opens nothing else', () => {
+    // Just enough stars for Windy Peaks, some of them from reworked levels.
+    const p = old({ ...levels('glade', 12, 3), ...levels('frost', 12, 3) });
+    expect(worldLock(p, world('wind'))).toBeNull();
+    const q = applyReworks(p);
+    expect(worldLock({ ...q, open: [] }, world('wind'))).not.toBeNull();
+    expect(worldLock(q, world('wind'))).toBeNull();
+    expect(worldLock(q, world('star'))).toMatchObject({ kind: 'stars' });
+    expect(clearFirst(q, 'frost-08')).toBeNull();
+    expect(clearFirst(q, 'frost-13')).toBeNull();
+    expect(clearFirst(q, 'frost-14')).not.toBeNull();
+  });
+
+  it('keeps scores won on the same puzzles in the labs', () => {
+    const p = applyReworks(old({ 'newfrost-13': 3, 'newfrost-17': 2 }));
+    expect(p.best['level:frost-19']).toBe(3);
+    expect(p.best['level:frost-17']).toBe(2);
+    expect(p.best['level:newfrost-13']).toBeUndefined();
+  });
+
+  it('happens once, and never to a new save', () => {
+    const p = applyReworks(old(levels('frost', 7, 3)));
+    p.best['level:frost-06'] = 3;
+    expect(applyReworks(p)).toBe(p);
+    const fresh = loadProgress();
+    expect(applyReworks(fresh)).toBe(fresh);
   });
 });
 

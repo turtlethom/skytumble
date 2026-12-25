@@ -19,6 +19,7 @@ import { FrameReadout } from './ui/fps';
 import { esc } from './ui/html';
 import { SkyMap, firstUnsolved, signatureBadge } from './ui/map';
 import { Menu } from './ui/menu';
+import { applyReworks } from './ui/reworks';
 import { loadProgress, resetProgress, saveProgress, starsFor, withAllStars } from './ui/progress';
 import { loadSettings, saveSettings } from './ui/settings';
 import { bedPlaying, cueAmbience, mapSounds, muffleWorld, pauseAmbience, prepareSounds, previewWorld, quietAmbience, setSoundWorld, setVolumes, sfx, soundsReady, type SoundId, type StopSound } from './audio/sfx';
@@ -112,7 +113,7 @@ function cellsMet(r: ReturnType<typeof step>): [number, number][] {
 class Game {
   private world = new World($('stage'));
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-  private progress = loadProgress();
+  private progress = applyReworks(loadProgress());
   private map = new SkyMap($('map'), CAMPAIGN, signatureBadge, 'strip', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Sky map', (c) => this.lockOf(c), (h) => this.clearFirstOf(h.id), previewWorld);
   private labs = new SkyMap($('labs'), LABS, () => null, 'cards', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Labs');
   private archive = new SkyMap($('archive'), ARCHIVE, () => null, 'cards', (id) => this.load({ kind: 'hand', id }), () => this.back(), 'Archive');

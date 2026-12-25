@@ -1,7 +1,8 @@
 // Worlds open on stars (the user's design, 2026-11-29; DESIGN.md *World locks*): First Glade once every
 // Tutorial lesson is done; each world after it once the stars earned across all earlier worlds reach
 // 60% of their levels at three stars, rounded up (Frost Isle 36, Windy Peaks 72, ...). Within an open world,
-// each level opens once the one before it is cleared (2026-11-29). Dev mode skips it all.
+// each level opens once the one before it is cleared (2026-11-29). Dev mode skips it all. What a rework's cleared
+// scores would shut again stays open (`Progress.open`, reworks.ts).
 import { CAMPAIGN, TUTORIAL } from '../levels';
 import { HandmadeLevel } from '../levels/format';
 import { Progress } from './progress';
@@ -27,6 +28,7 @@ export const tutorialDone = (p: Progress) => TUTORIAL.levels.every((h) => p.best
 /** What keeps the campaign world at this index shut, or null if it's open. */
 export function worldLock(p: Progress, index: number): WorldLock | null {
   if (!tutorialDone(p)) return { kind: 'tutorial' };
+  if (p.open?.includes(CAMPAIGN[index].id)) return null;
   const need = starsNeeded(index);
   const have = starsBefore(p, index);
   return have >= need ? null : { kind: 'stars', need, have };
@@ -43,7 +45,7 @@ export function lockText(lock: WorldLock): string {
  */
 export function clearFirst(p: Progress, id: string): HandmadeLevel | null {
   const world = CAMPAIGN.find((c) => c.levels.some((h) => h.id === id));
-  if (!world) return null;
+  if (!world || p.open?.includes(id)) return null;
   const cleared = (k: number) => p.best[`level:${world.levels[k].id}`] !== undefined;
   let k = world.levels.findIndex((h) => h.id === id) - 1;
   if (k < 0 || cleared(k)) return null;

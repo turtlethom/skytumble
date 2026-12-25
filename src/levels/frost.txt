@@ -61,26 +61,33 @@ idea: The switch raises the bridge home, and posts across the rink: the way back
 ..#####.........
 
 === frost-06
-par: 17
-name: Heavy Footing
-idea: The heavy switch only counts if you stand on it. The belt beside it can deliver you upright.
-###...................
-#S#~#~~~~##~##~~......
-###~~~~.~~~.~~~~......
-...~~~~.>>x.###000##G#
-...~~~~...........####
+par: 19
+name: Ski Lift
+idea: The lift only runs down, and the goal is on the ledge above it. Ride down to the orange switch at the bottom, which turns the whole lift round, then ride it up to the ledge.
+switches: 0
+light: bv0 bv0 bv0 bv0
+.........###.
+.....###~###G
+.....###~#...
+S....`.......
+##~~~`.......
+#~~#~`.......
+.....`.......
+.....##o.....
 
 === frost-07
-par: 18
-name: Relay
-idea: Two boosters: ride the chute down, then let the belts lift you back out.
-###..................
-#S###~~~##...........
-###....~~~#..........
-.......vv~#..~.......
-.......~~~##^^~#.....
-.......##~...~~~####.
-...............~##G#.
+par: 24
+name: Kicked Out
+idea: The belts deliver you standing onto the heavy switch, and your weight there turns them against you. Standing, they only shove you back a tile. Climb to the ledge behind them and come down across them lying, and they kick you out onto the ice.
+switches: 0
+light: b>0 b>0 b>0 b>0
+S##..........
+.####~.###...
+....~~~``x...
+....##~``#...
+..~##........
+..~~.........
+..#####G.....
 
 === frost-08
 par: 22
@@ -152,18 +159,21 @@ idea: The heavy switch sits in a notch in the ice, and only a block dropping in 
 ...~~~~~~~f#00G
 
 === frost-13
-par: 25
-name: Double Duty
-idea: Orange works both ways. Stand on its switch to lower the wall in your way and cross it, then lie on the switch again: that wall comes back up as a brake, and the orange walls ahead go down. Slide up onto purple to open the last gap, and slide back down into the brake.
-switches: 1 0
-..~~~~.~~~~~#G.
-..~#####.##~...
-..~.~hh~o##~...
-..~#.~~I~~~~...
-..~#~H#~#h#~...
-..~##~#o~.#~...
-..~#~.#~###~...
-S#~~~~~~~~~~...
+par: 29
+name: Carousel
+idea: A ring of belts around a rink. Ride the top belt and drop onto the orange switch, which brings out the bridge below the ring. The rink has no way onto the east belt, so ride the bottom belt west, slide up the west side and go all the way round again to come down onto the bridge.
+switches: 0
+S##
+###>>>>>>>>>>>>v
+...^~~~#.~.....v
+...^#....~.....v
+...^~....o.....v
+...^~....~.~##.v
+...^~....#~#~~.v
+...^<<<<<<<<<<<<
+...............0
+...............0
+...............G
 
 === frost-14
 par: 28
@@ -193,67 +203,63 @@ S######..........
 ..........~##G...
 
 === frost-16
-par: 29
-name: Freight
-idea: Lie across the belts and they drop you down the chute. Work east to stand on the heavy switch, which brings the bridge home out, then let two slides carry you down to it.
-###..................
-#S#~.................
-####~#~#~#~#.........
-.....vv##~#~.........
-.....~~#~#.x.#~......
-.....~~######~~......
-.....~~#~~#~##~~#....
-.....##~.....#~~~....
-.............~##000#G
+par: 35
+name: Night Freight
+idea: One color runs the freight line and the bridge to the goal. The bridge is out from the start, but you can't step onto it the right way until the line carries you there. Press the near switch to send the line out, which pulls the bridge in, ride to the far yard and press again: the bridge comes back, and the line brings you home to it.
+switches: 0 0
+light: b<0 b<0 b<0 b<0 b<0 b<0 b<0 b<0
+............~o#
+S~~~~#```#`~~..
+..o#~~`~```~#..
+..###..a.......
+.......a.......
+.......a.......
+....#~##.......
+..G##~#........
+...#~~#........
 
 === frost-17
-par: 28
-name: Signal Box
-idea: Orange first, from the start: it raises a brake beside you. A long slide east lands on purple, which opens the middle column. Slide back onto orange to trade the walls again, then climb the column and slide home along the top.
-switches: 1 0
-..~~~~~~~~~~~~#G
-..~#~###.~.~#~..
-..~#~~I#~~~~o~..
-..~H~hIi#~~~#~..
-..~~#~o~I##~~~..
-..~#.~~~#~~~.~..
-..~###~.~###.~..
-S#~~~~~~~~~~~~..
-................
+par: 34
+name: Branch Line
+guard: off
+idea: The belts are railway points: each throws you up one track or down the other. The purple one at the end throws you off the line until its switch is pressed, and that switch is up the north track. Set the orange points to go up, press purple, then set orange back so the points send you down to the last platform. Turn round there to line up for the final belt, and purple throws you into the goal.
+switches: 1 0 0
+light: bv0 bv1
+.....o##o......
+......###......
+......##.......
+......#........
+######`......G.
+##S...#######`.
+##o....###.....
+.......###.....
 
 === frost-18
-par: 29
-name: Ice Cave
-idea: A cave of low stone over ice, and every slide runs until stone or the purple wall stops it. Slide down the east side onto the purple switch to drop the wall in the middle, then work your way west and back through the gap it leaves.
+par: 34
+name: Blue Cavern
+idea: Three chambers of ice, one purple switch, and purple belts in every chamber. Slide along the front lane until the purple wall stops you, and the belt in the middle chamber throws you down to the switch. Pressing it drops the wall and turns every belt round, so the way out isn't the way in: now that belt throws you up, and the one past the doorway shoves you back unless you cross it lying down.
 switches: 1
+light: b^1 bv1 b>1 b>1
 KKKKKKKKKKKKKKKKK
-S#~~~~~~~~~~~#.~K
-KKKKKK.K~KK~~#K~K
-KK~#~~~~~~~~~~~~K
-KK#~~~#~~IK~#~.~K
-KK#~~~~~K~##~~.~K
-K~.~.~K#.~K~~~K~K
-K~KK.KKK~KK~o~K~K
-K~.KK~~KK~~~K~K~K
-K~~~~K~~~~~~~~~#G
-KKKKKKKKKKKKKKKKK
+K~~~~KKK~~KK`#~~K
+S~#~~KK~`#~K#~~~K
+K`#~~Ko#~~~K~~~~G
+K~~~~#~~~~~I`~K~K
+K~~~~K~~K~~......
+KKKKKKKKKKK......
 
 === frost-19
-par: 29
-name: Carousel
-idea: A ring of belts around a rink. Ride the top belt and drop onto the orange switch, which brings out the bridge below the ring. The rink has no way onto the east belt, so ride the bottom belt west, slide up the west side and go all the way round again to come down onto the bridge.
-switches: 0
-S##
-###>>>>>>>>>>>>v
-...^~~~#.~.....v
-...^#....~.....v
-...^~....o.....v
-...^~....~.~##.v
-...^~....#~#~~.v
-...^<<<<<<<<<<<<
-...............0
-...............0
-...............G
+par: 36
+name: Cold Stop
+idea: One orange wall, and you need it three ways. Standing, it stops your first slide right beside the way up to the first switch. Press that to lower it, and you can cross to the far island. Press the second switch there to raise it again, and it stops the slide home beside the ledge with the goal.
+switches: 0 0
+....##...........
+....##o..........
+....###..........
+.....##.......o..
+.##~~~~H~~~~~~###
+S##.....##G...###
+..............##.
 
 === frost-20
 par: 38

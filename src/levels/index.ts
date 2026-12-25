@@ -27,7 +27,6 @@ import crystallab from './crystallab.txt?raw';
 import turnlab from './turnlab.txt?raw';
 import portallab from './portallab.txt?raw';
 import beltlab from './beltlab.txt?raw';
-import newfrost from './newfrost.txt?raw';
 import oldfrost from './oldfrost.txt?raw';
 import mine from './mine.txt?raw';
 import cinder from './cinder.txt?raw';
@@ -89,13 +88,11 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('portallab', portallab),
   // Belts a switch turns round, for Frost Isle.
   parseChapter('beltlab', beltlab),
-  // Frost Isle's reworks, each under the number it will take, until the user approves them (2026-12-25).
-  parseChapter('newfrost', newfrost),
   // The Archive: levels a redesign replaces, word for word, each numbered as it was in its world (`oldfrost-13` was `frost-13`).
   parseChapter('oldfrost', oldfrost),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab', 'beltlab', 'newfrost']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab', 'beltlab']);
 
 const ARCHIVE_IDS = new Set(['oldfrost']);
 

@@ -16,7 +16,14 @@ export interface Progress {
   seen: string[];
   /** The last handmade level loaded: the world picker opens on its world. */
   last?: string;
+  /** Level reworks this save has been carried over (`reworks.ts`). */
+  reworks: string[];
+  /** Worlds and levels that were open before a rework cleared scores, and stay open. */
+  open?: string[];
 }
+
+/** Every rework so far. A new save starts on the new levels, so none apply to it. */
+export const ALL_REWORKS = ['frost-2026-12'] as const;
 
 const KEY = 'skytumble.progress';
 
@@ -28,6 +35,7 @@ function empty(): Progress {
     bestStreak: 0,
     best: {},
     seen: [],
+    reworks: [...ALL_REWORKS],
   };
 }
 
@@ -36,7 +44,7 @@ export function loadProgress(): Progress {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty();
     const parsed = JSON.parse(raw) as Progress;
-    return parsed.version === 1 ? { ...empty(), ...parsed } : empty();
+    return parsed.version === 1 ? { ...empty(), ...parsed, reworks: parsed.reworks ?? [] } : empty();
   } catch {
     return empty();
   }

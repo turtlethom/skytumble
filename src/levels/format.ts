@@ -13,7 +13,7 @@ import { Level, PAINT_NAMES, Paint } from '../game/types';
  *   par: 9                        recorded when designed; validation flags drift
  *   switches: 0 1                 optional: switch target groups in reading order
  *   bridges-on: 1                 optional: bridge groups that start extended
- *   guard: off                    optional: a teaching level skips the signature's one-trick guard
+ *   guard: off                    optional: skips the signature's one-trick guard (a teaching level, or Frost Isle's Branch Line, all belts)
  *   shape: cube                   optional: start as a cube or a tall block (default: the normal block)
  *   paint: red blue               optional: the block's paint at the start, bottom then top (one word: all over)
  *   ash: 3                        optional: moves on lava an ash switch's press gives (1-7; default 3)

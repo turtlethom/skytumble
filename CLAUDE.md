@@ -164,7 +164,7 @@ Glass tubes: `=` east-west, `|` north-south, ice for the cube (it rolls in an op
 lands each way; traces print `TOPPLE` with what it bridged, or `wasted`. In `analyze`, a raised wall the solution never bumps still shows `*`: it can be doing its
 job, so don't strip it the way you would an unused tile. `sim` prints bumps and knocks, and doesn't
 stop at them. Chapters are registered in play order in
-`src/levels/index.ts` (which also splits them into the Tutorial, the campaign, the labs and the Archive: before reworking a level, copy it word for word into its world's `old<world>.txt`, DESIGN.md *The Archive as built*), and a new chapter needs its island colors in `ISLAND` in `src/ui/map.ts` (classes in `style.css`) and its painted
+`src/levels/index.ts` (which also splits them into the Tutorial, the campaign, the labs and the Archive: before reworking a level, copy it word for word into its world's `old<world>.txt`, DESIGN.md *The Archive as built*; when the rework goes live, add it to `REWORKS` in `src/ui/reworks.ts`, which clears old scores on those slots once and keeps what was open open), and a new chapter needs its island colors in `ISLAND` in `src/ui/map.ts` (classes in `style.css`) and its painted
 backdrop in `src/ui/backdrops.ts` (`npm test` fails without one). A chapter with `signature: ice` enforces the one-trick guard: the optimal
 solution must use ice in at least two distinct ways (`src/levels/validate.ts`).
 
@@ -191,7 +191,7 @@ The process that produced the Frost chapter:
    `WALLS`; for planks, `PLANKS=8` rewards each plank whose swap to floor lowers par, or the search
    keeps planks only where they don't matter). Free-form searches with walls in the palette mostly find walls that never have to move;
    fix the idea's walls by hand instead. After stripping, `regrow` adds back the decoys that keep par
-   and every moving wall: that took frost-13 from 174 to 464 states.
+   and every moving wall: that took Double Duty (`oldfrost-13`) from 174 to 464 states.
    Remove the `*` tiles and re-analyze: a high state count that collapses when
    stripped was maze clutter, not a puzzle. Then reframe by hand, keeping decoys only if they add
    real choices (states go up, par stays).
@@ -224,7 +224,7 @@ The process that produced the Frost chapter:
 10. **Play it for real** (below), then hand it to the user with specific questions.
 
 Difficulty within a chapter should climb in both par and explored states; the finale should clearly
-exceed the levels before it (frost-08: 22 moves / 387 states vs frost-07's 18 / 66).
+exceed the levels before it (frost-08: 22 moves / 387 states vs the 18 / 66 of the level before it then, `oldfrost-07`).
 
 ## Verifying visually (headless Chrome)
 
@@ -267,7 +267,7 @@ src/render/    Three.js world (tiles, animations, push cue), palette.ts (belt co
 src/ui/        progress (localStorage), map (the world picker and Labs screen in two steps: a scrolling strip of worlds
                with a crest journey bar, or the Labs' plain cards, then a world's grid of level cards),
                backdrops (each world's painted picker backdrop, layered SVG silhouettes),
-               menu (a keyboard-driven button list: main menu, Esc menu, Settings), unlock (world locks on stars),
+               menu (a keyboard-driven button list: main menu, Esc menu, Settings), unlock (world locks on stars), reworks (old saves carried over a level rework),
                commands, phrase and dev (the `/` prompt, hashed phrases, dev mode's corner)
 src/audio/     sound (*Sound* in DESIGN.md): synth.ts (the building blocks: tones, struck bars, filtered noise, a room, rendering a
                recipe into a clip with OfflineAudioContext), shared.ts (the shared set), glade.ts (First Glade's block and world sounds, and the mechanics: every world's default), frost.ts (Frost Isle's: the ice and belts, also every world's default, the block on snow, its world sounds), peaks.ts (Windy Peaks': launch pads, every world's default, slate, the wind), starfall.ts (Starfall's: flips, ring locks and the peek, every world's default, the meadow, radar and satellites), toybox.ts (Toybox's: shapes and tubes, every world's default, plastic on the pegboard, toy buttons, brick walls, the train), splatter.ts (Splatter Studio's: splitting, joining, Tab, paint and the stencil gates, every world's default, the block on canvas, the purring cat and its meow), hollow.ts (The Hollow Deep's: the lights, timed lights running down, held switches and the rewind in the dark, every world's default, the block on stone echoing into the void, its iron tube, the void's drone), cay.ts (Coral Cay's: riding the water, the stones and the sluices, every world's default, the teak block on sand, timber piers, bamboo tubes, the lapping lagoon), cinder.ts (Cinderfall's: burning, lava sources, stones in lava and the ash coat, every world's default, the block on basalt, basalt columns, a stone lost into the crater, the molten churn), mine.ts (Copperhill Mines': the crate kicked, flung, lost and rising, fuses, blasts, mines, charges, the dispense button and buried pieces, every world's default, the block on slate, timber shoring, a stone lost down the shaft, water dripping over a far pump), crystal.ts (Amethyst Spires': a beam firing and going out, a receiver waking and going dark, a crystal wall melting, the block turning crystal and landing clear, every world's default; the block on ringing stone, its gates, singing crystals, the whale, calf and fox), portal.ts (the portals': the block and a stone going through, every world's default), sfx.ts (playing them in the game: clips rendered at idle, the volumes); sounds-page.ts is the sound sheet
