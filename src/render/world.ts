@@ -28,7 +28,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
-import { CrystalView, makeCrystalWall, makeEmitter, makeGemTile, makeMirror, makePane, makePrism, makeReceiver } from './crystal';
+import { BEAM_Y, CrystalView, makeCrystalWall, makeEmitter, makeGemTile, makeMirror, makePane, makePrism, makeReceiver } from './crystal';
 import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeChargeLid, makeHatch, makeMineLid, makeSlinger } from './mine';
 
 const COLORS = {
@@ -4582,9 +4582,12 @@ export class World {
     const [top0, bottom0] = [height, 0];
     const [top1, bottom1] = [GOAL_FILL_TOP, -GOAL_DEPTH];
     const marker = this.goalMarker;
+    let under = false;
+    this.crystal?.sink(false);
     await this.tween(650, (t) => {
       const e = easeIn(t);
       const top = top0 + (top1 - top0) * e;
+      if (!under && top < BEAM_Y) (under = true), this.crystal?.sink(true);
       const bottom = bottom0 + (bottom1 - bottom0) * e;
       this.block.position.y = (top + bottom) / 2;
       this.block.scale.y = (top - bottom) / 1.96;

@@ -488,7 +488,7 @@ export class CrystalView {
   constructor(
     private level: Level,
     private tween: Tween,
-    private sound: (id: SoundId, delay?: number) => StopSound,
+    private heard: (id: SoundId, delay?: number) => StopSound,
   ) {
     this.board = level;
     this.group.add(this.live.group, this.dying.group);
@@ -531,6 +531,26 @@ export class CrystalView {
   /** How fast the light is travelling now, in tiles a millisecond. */
   private speed = FIRE_SPEED;
 
+  /** The block is sinking into the goal: the light still changes, but without a sound, under the win's own. */
+  private quiet = false;
+
+  private sound(id: SoundId, delay?: number): StopSound {
+    return this.quiet ? () => {} : this.heard(id, delay);
+  }
+
+  /**
+   * The block going into the goal (the user, 2026-12-25: "the beams aren't just stuck crossing each other"). As it
+   * starts to sink, a crystal block stops splitting the light; once its top is `under` the beam, the beam runs on
+   * over the goal as if nothing stood there. Only a picture: the game is won, so nothing melts and no gate moves.
+   */
+  sink(under: boolean): void {
+    const was = this.last;
+    if (!was || this.waiting) return;
+    this.quiet = true;
+    this.sync({ ...was, gem: undefined, block: under ? { ...was.block, o: 'X' } : was.block });
+    this.last = was;
+  }
+
   /** The cell where the block stands stopping a beam, or null. */
   private blocked: string | null = null;
 
@@ -558,6 +578,7 @@ export class CrystalView {
     this.turnPieces(state, animate);
     if (this.waiting) return;
     if (!animate) {
+      this.quiet = false;
       for (const stop of this.pending) stop();
       this.pending = [];
     }
@@ -615,7 +636,7 @@ export class CrystalView {
       }
     }
     this.soundBlocked(state, light.runs, animate);
-    this.meltWalls(animate, light.runs);
+    if (!this.quiet) this.meltWalls(animate, light.runs);
     this.lightPanes(animate, light.panes, light.runs);
   }
 
