@@ -164,7 +164,16 @@ export enum Tile {
    * onto it turns its plate a quarter turn, with everything on it. It may stand on the plate or off it.
    */
   Crank = 47,
+  /**
+   * A portal ring (Portal Lab, 2026-12-25; group = its pair, 0 or 1): a block coming to rest standing on one comes out
+   * standing on the other of its pair, and a stone nudged onto one comes out there too. With anything standing on the
+   * other ring the way is shut, and this one is floor.
+   */
+  Portal = 48,
 }
+
+/** The most pairs of portal rings a level may have: each has its own color and symbol. */
+export const MAX_PORTALS = 2;
 
 /** A turntable: a 3×3 plate round this middle tile, always turning one way as seen from above. */
 export interface Plate {

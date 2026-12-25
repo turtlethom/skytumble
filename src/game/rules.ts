@@ -9,8 +9,8 @@ export type Outcome = 'ok' | 'fall' | 'win' | 'bump';
  * a launch-pad flight (ends with one ordinary roll, so the orientation changes like a roll's).
  */
 export interface Motion {
-  /** A flip keeps the block's cells and pose and moves it to the other layer (`to` = `from`). */
-  kind: 'slide' | 'push' | 'fly' | 'flip' | 'ride';
+  /** A flip keeps the block's cells and pose and moves it to the other layer (`to` = `from`); a warp is a trip through a portal, to the other ring. */
+  kind: 'slide' | 'push' | 'fly' | 'flip' | 'ride' | 'warp';
   dir: Dir;
   from: Block;
   to: Block;
@@ -78,7 +78,11 @@ export interface StepResult {
     ride?: { x: number; y: number }[];
     /** It stopped on the water (against something, or on an eddy) and lodged there as floor. */
     lodged?: boolean;
+    /** The portal ring it was nudged onto, coming out at `to`, the other of its pair. */
+    through?: { x: number; y: number };
   };
+  /** The block came to stand on a portal ring whose other ring has something standing on it (here), so it didn't go through. */
+  corked?: { x: number; y: number };
   /** Stones that fell when a bridge under them went in, and are gone. */
   sank?: { x: number; y: number }[];
   /** The block touched lava at these cells and burned, which is a fall. */
@@ -877,6 +881,13 @@ function flipFires(level: Level, b: Block): boolean {
   return blockCells(b).every(([x, y]) => isRing(tileAt(level, x, y)));
 }
 
+/** The other ring of the pair the portal ring here belongs to (Portal Lab); null on any other tile. */
+export function otherRing(level: Level, x: number, y: number): { x: number; y: number } | null {
+  if (tileAt(level, x, y) !== Tile.Portal) return null;
+  const at = level.tiles.findIndex((t, i) => t === Tile.Portal && level.groups[i] === groupAt(level, x, y) && i !== y * level.width + x);
+  return at < 0 ? null : { x: at % level.width, y: Math.floor(at / level.width) };
+}
+
 /** A flip ring, open or locked. */
 export function isRing(tile: Tile): boolean {
   return tile === Tile.Flip || tile === Tile.FlipLocked;
@@ -1630,6 +1641,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
   // belt push per move, and each pad or flip tile fires at most once, so every move ends.
   let pushed = false;
   let locked: { x: number; y: number }[] = [];
+  let corked: { x: number; y: number } | undefined;
   const fired = new Set<number>();
   // Where a flip landed this move: rings there may not flip the block straight back, but pads there
   // fire like on any landing (allowed 2026-11-19).
@@ -1671,6 +1683,22 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
       }
       moveTo('push', push, shift(block, push));
       if (still()) slideOn(push);
+      continue;
+    }
+    // A portal (Portal Lab): standing on a ring, it goes through to the other, which won't send it back this move. (Only a
+    // lying block slides on ice, so nothing ever slides into one; a flight landing upright on a ring goes through.)
+    // With something standing there the way is shut, and the ring is floor.
+    const exit = block.o === 'S' ? otherRing(view, block.x, block.y) : null;
+    if (exit) {
+      const [here] = cellKeys();
+      if (fired.has(here) || landed.has(here)) break;
+      if (standsUp(view, exit.x, exit.y, state)) {
+        corked = exit;
+        break;
+      }
+      fired.add(here);
+      moveTo('warp', motions[motions.length - 1]?.dir ?? dir, { ...block, ...exit });
+      cellKeys().forEach((c) => landed.add(c));
       continue;
     }
     const launch = padLaunch(view, block);
@@ -1922,6 +1950,7 @@ function land(level: Level, state: State, dir: Dir, rolled: Block, start: [Paint
     ...(gemmed.length ? { gemmed } : {}),
     ...(held.length ? { held } : {}),
     ...(locked.length ? { locked } : {}),
+    ...(corked ? { corked } : {}),
     ...(split ? { split } : {}),
     ...(splitRide?.length ? { splitRide } : {}),
     ...(idleRide ? { idleRide } : {}),
@@ -1957,7 +1986,10 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
   const others = (state.stones ?? []).filter((i) => i !== at.y * w + at.x);
   // A stone nudged into a current or a lava stream rides it (Tide Lab, Lava Lab): see `rideStone`.
   const without: State = { ...state, stones: others };
-  const went = rideStone(view, without, b, { x: tx, y: ty });
+  // Onto a portal ring it goes through and rests on the other, unless something stands there (the block too).
+  const exit = otherRing(view, tx, ty);
+  const out = exit && !standsUp(view, exit.x, exit.y, without) && !(b.x === exit.x && b.y === exit.y) ? exit : null;
+  const went: CarriedStone = out ? { path: [out], lost: false, lodged: false } : rideStone(view, without, b, { x: tx, y: ty });
   const { lost } = went;
   const end = went.path[went.path.length - 1];
   const endCell = end.y * w + end.x;
@@ -1998,7 +2030,7 @@ function nudge(level: Level, view: Level, state: State, dir: Dir, at: { x: numbe
     motions: [],
     toggled: state.bridges ^ bridges,
     pressed,
-    nudged: { from: { x: at.x, y: at.y }, to: end, lost, ...(ride.length ? { ride } : {}), ...(went.lodged ? { lodged: true } : {}) },
+    nudged: { from: { x: at.x, y: at.y }, to: end, lost, ...(ride.length ? { ride } : {}), ...(went.lodged ? { lodged: true } : {}), ...(out ? { through: { x: tx, y: ty } } : {}) },
     ...(sank.length ? { sank } : {}),
     ...(pours.length ? { pours } : {}),
   };

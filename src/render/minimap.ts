@@ -49,6 +49,7 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.Pane]: '#fbe6f4',
   [Tile.Gem]: '#86d07a',
   [Tile.Crank]: '#86d07a',
+  [Tile.Portal]: '#86d07a',
 };
 /** Paint colors 1-7 (`Paint`): red, blue, yellow, purple, orange, green, mud. */
 const PAINTS = ['#ffffff', '#d8302a', '#2357d6', '#f4cf2e', '#8a3fc4', '#f28a1e', '#2f9e44', '#6e5a3e'];
@@ -210,6 +211,9 @@ export function miniMap(level: Level, colors: string[] = GROUP_COLORS): string {
       } else if (t === Tile.Crank) {
         // A turn button: a brass disc with an arrow going round.
         parts.push(`<circle cx="${cx}" cy="${cy}" r="4.2" fill="#d9a441" stroke="#7a5516" stroke-width="1"/><path d="M${cx - 2} ${cy}A2 2 0 1 1 ${cx} ${cy + 2}" stroke="#4a3208" stroke-width="1.2" fill="none"/>`);
+      } else if (t === Tile.Portal) {
+        // A portal: pair 0 blue with a diamond, pair 1 pink with bars.
+        parts.push(`<rect x="${cx - 5}" y="${cy - 5}" width="10" height="10" fill="#0d0a1e" stroke="${g ? '#ff3d8f' : '#3aa0ff'}" stroke-width="1.8"/>` + (g ? `<path d="M${cx - 1.2} ${cy - 1.8}V${cy + 1.8}M${cx + 1.2} ${cy - 1.8}V${cy + 1.8}" stroke="#ffa3c8" stroke-width="1"/>` : `<path d="M${cx} ${cy - 2}L${cx + 2} ${cy}L${cx} ${cy + 2}L${cx - 2} ${cy}Z" fill="#8fd0ff"/>`));
       } else if (t === Tile.Conveyor) {
         parts.push(
           `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${g >= 4 ? colors[((g >> 2) - 1) % 4] : cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +

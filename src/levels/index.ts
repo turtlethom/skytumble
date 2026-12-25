@@ -25,6 +25,7 @@ import lavalab from './lavalab.txt?raw';
 import minelab from './minelab.txt?raw';
 import crystallab from './crystallab.txt?raw';
 import turnlab from './turnlab.txt?raw';
+import portallab from './portallab.txt?raw';
 import mine from './mine.txt?raw';
 import cinder from './cinder.txt?raw';
 import crystal from './crystal.txt?raw';
@@ -82,9 +83,10 @@ export const CHAPTERS: Chapter[] = [
   // Light beams, receivers and mirrors, for world 11's lab playtest (phase 1).
   parseChapter('crystallab', crystallab),
   parseChapter('turnlab', turnlab),
+  parseChapter('portallab', portallab),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;

@@ -16,6 +16,7 @@ import { COLOR, archPars, ashFloor, backstops, heldFloor, noBackstopPar, lavaUse
 import { buriedAt, crateShots, kicks, mineUses, oneBombPar, pieceChar, shotsText } from './mine';
 import { lightState, lightUses } from './light';
 import { plateLint, plateText, plateUses } from './plates';
+import { portalLint, portalUses } from './portals';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -73,6 +74,7 @@ for (const arg of process.argv.slice(2)) {
       mineUses(level, st, r).forEach((u) => splitUses.add(u));
       lightUses(level, st, r).forEach((u) => splitUses.add(u));
       plateUses(level, st, r).forEach((u) => splitUses.add(u));
+      portalUses(r).forEach((u) => splitUses.add(u));
       // Water: rides, a ride ending on a switch or a pad, a flight into a current, a rest half on water.
       if (r.motions.some((m) => m.kind === 'ride')) splitUses.add('ride');
       const lastRide = r.motions.map((m) => m.kind).lastIndexOf('ride');
@@ -98,7 +100,7 @@ for (const arg of process.argv.slice(2)) {
       const b = r.state.block;
       const up = level.ceiling && r.state.layer ? '↑' : '';
       const shape = b.n === 1 ? 'cube ' : b.n === 3 ? 'tall ' : '';
-      trace.push(`${dir[0].toUpperCase()}:${shape}${b.o}(${b.x},${b.y})${up}${paintText(r.state)}${m ? ` [${m}]` : ''}${(r.held ?? []).map((h) => ` ${h.belt ? 'HELD' : r.motions[h.after - 1]?.kind === 'fly' ? (r.outcome === 'fall' ? 'CRASH' : 'SHORT') : 'BRAKE'}(${h.x},${h.y})`).join('')}${r.locked ? ` LOCKED(${r.locked.map((c) => `${c.x},${c.y}`).join(' ')})` : ''}${r.pressed.length ? ' PRESS' : ''}${stoneText(r) ? ` ${stoneText(r)}` : ''}${r.turned ? ` ${plateText(level, r)}` : ''}${r.painted ? ' PAINT' : ''}${r.washed ? ' WASH' : ''}${r.split ? ` SPLIT→(${r.split.x},${r.split.y})` : ''}${r.joined ? ` JOIN(${r.joined.x},${r.joined.y})` : ''}${r.knocked ? ` TOPPLE(${r.bumped!.x},${r.bumped!.y})${r.bridged ? ` bridges(${r.bridged.x},${r.bridged.y})` : ' wasted'}` : ''}`);
+      trace.push(`${dir[0].toUpperCase()}:${shape}${b.o}(${b.x},${b.y})${up}${paintText(r.state)}${m ? ` [${m}]` : ''}${(r.held ?? []).map((h) => ` ${h.belt ? 'HELD' : r.motions[h.after - 1]?.kind === 'fly' ? (r.outcome === 'fall' ? 'CRASH' : 'SHORT') : 'BRAKE'}(${h.x},${h.y})`).join('')}${r.locked ? ` LOCKED(${r.locked.map((c) => `${c.x},${c.y}`).join(' ')})` : ''}${r.pressed.length ? ' PRESS' : ''}${stoneText(r) ? ` ${stoneText(r)}` : ''}${r.turned ? ` ${plateText(level, r)}` : ''}${r.corked ? ` CORKED(${r.corked.x},${r.corked.y})` : ''}${r.painted ? ' PAINT' : ''}${r.washed ? ' WASH' : ''}${r.split ? ` SPLIT→(${r.split.x},${r.split.y})` : ''}${r.joined ? ` JOIN(${r.joined.x},${r.joined.y})` : ''}${r.knocked ? ` TOPPLE(${r.bumped!.x},${r.bumped!.y})${r.bridged ? ` bridges(${r.bridged.x},${r.bridged.y})` : ' wasted'}` : ''}`);
       // The Chasm: a held switch held after the roll, and the block on a dark tile, lit or not.
       const lit = lightingAt(level, start, played).lit;
       const view = layerView(level, r.state.layer ?? 0);
@@ -154,7 +156,7 @@ for (const arg of process.argv.slice(2)) {
     const unused = rows.flatMap((r, y) => [...r].flatMap((c, x) => (/[oxXOcnt=|<>^vUDLR+MPQWmpqw\[\]AVruys{*BgF\\]/.test(c) && !seen.has(`${x},${y}`) ? [`${c}@${x},${y}`] : [])));
     const lights = lightReport(level, sol.steps);
     if (lights) console.log(`lights: ${lightText(lights)}`);
-    for (const l of plateLint(level)) console.log(l);
+    for (const l of [...plateLint(level), ...portalLint(level)]) console.log(l);
     // A cracked wall no blast opens is only a wall: say so (it may be meant, as a decoy).
     const unblasted = (level.cracks ?? []).filter((_, i) => !(((st.opened ?? 0) >> i) & 1));
     if (unblasted.length) console.log(`never blasted (a plain wall on this route): ${unblasted.map((c) => `Z@${c.x},${c.y}${c.under ? ` over ${pieceChar(level, c.x, c.y, 'Z')}` : ''}`).join(' ')}`);

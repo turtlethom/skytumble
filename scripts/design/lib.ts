@@ -31,7 +31,7 @@ export function touched(level: Level, moves: Move[]): Set<string> {
     // Bumping a wall or a hedge is using it, though the block never rests there.
     if (r.bumped) seen.add(`${r.bumped.x},${textRow(level, layer, r.bumped.y)}`);
     // A nudged stone uses the tile it left and the one it slid onto (a switch it presses there).
-    if (r.nudged) for (const c of [r.nudged.from, r.nudged.to]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
+    if (r.nudged) for (const c of [r.nudged.from, r.nudged.to, ...(r.nudged.through ? [r.nudged.through] : [])]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     // The bomb uses the tiles it's kicked over, a fuse the block lets go, and a blast the walls and stones it breaks.
     for (const c of r.fused ?? []) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     for (const m of [r.bombNudged]) if (m) for (const c of [m.from, m.to]) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
@@ -44,7 +44,7 @@ export function touched(level: Level, moves: Move[]): Set<string> {
     for (const p of r.pours ?? []) for (const s of p.stones) for (const c of s.path) seen.add(`${c.x},${textRow(level, layer, c.y)}`);
     for (const m of [...r.motions, ...(r.splitRide ?? []), ...(r.idleRide ?? [])]) {
       // Flights pass over everything: only take-off and landing touch tiles. A flip changes layer.
-      if (m.kind === 'fly' || m.kind === 'flip') {
+      if (m.kind === 'fly' || m.kind === 'flip' || m.kind === 'warp') {
         mark(m.from);
         if (m.kind === 'flip') layer = 1 - layer;
         mark(m.to);
@@ -153,9 +153,9 @@ export function paintText(s: { block: Block; paint?: [Paint, Paint]; other?: unk
 /** Short text for a step's motions: `push-left→(9,4) fly-left→(3,4)`. */
 
 /** A move's stone events for traces: `NUDGE(3,1→3,2)`, `NUDGE(3,1→LOST)`, `SANK(5,2)`. */
-export function stoneText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling' | 'dispensed'>> & { nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean; ride?: unknown[]; lodged?: boolean }; sank?: { x: number; y: number }[]; burned?: { x: number; y: number }[]; pours?: Pour[] }): string {
+export function stoneText(r: Partial<Pick<StepResult, 'fused' | 'bombNudged' | 'bombSank' | 'blast' | 'bombDrop' | 'fling' | 'dispensed'>> & { nudged?: { from: { x: number; y: number }; to: { x: number; y: number }; lost: boolean; ride?: unknown[]; lodged?: boolean; through?: { x: number; y: number } }; sank?: { x: number; y: number }[]; burned?: { x: number; y: number }[]; pours?: Pour[] }): string {
   const n = r.nudged
-    ? `NUDGE(${r.nudged.from.x},${r.nudged.from.y}→${r.nudged.lost ? 'LOST' : `${r.nudged.to.x},${r.nudged.to.y}`}${r.nudged.ride ? ' rode' : ''}${r.nudged.lodged ? ' LODGED' : ''})`
+    ? `NUDGE(${r.nudged.from.x},${r.nudged.from.y}→${r.nudged.lost ? 'LOST' : `${r.nudged.to.x},${r.nudged.to.y}`}${r.nudged.ride ? ' rode' : ''}${r.nudged.lodged ? ' LODGED' : ''}${r.nudged.through ? ` THROUGH ${r.nudged.through.x},${r.nudged.through.y}` : ''})`
     : '';
   // Lava coming back under stones on its bed: where each was carried.
   const pours = (r.pours ?? [])

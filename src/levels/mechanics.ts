@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts' | 'turntable';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts' | 'turntable' | 'portal';
 
 export interface Mechanic {
   id: MechanicId;
@@ -524,6 +524,15 @@ export const MECHANICS: Mechanic[] = [
     level: lightLevel(parseLevel(['.....G.', '.....#.', '.....#.', '.......', 'S###`##', '.......'], []), 't5,4-'),
     moves: moves('RRRUUU'),
   },
+  {
+    id: 'portal',
+    name: 'Portals',
+    text: 'Two square portals with the same color and symbol are a pair. Stand on either and you sink into it and rise out of the other. Lie across one and it is only floor. The one you come out of won\'t send you back until you roll off and stand on it again. A stone pushed onto a portal goes through too, and rests on the other one. While it sits there the pair goes grey and shut, and both are floor until you push it off.',
+    basic: false,
+    // Through the near portal, out of the far one, and on to the goal.
+    level: lightLevel(parseLevel(['...`##G', '.......', '.......', 'S##`...', '.......'], []), 'o0 o0'),
+    moves: moves('RRRR'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -610,6 +619,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Gem)) found.add('gem');
   if (tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4)) found.add('lightBelts');
   if (level.plates?.length) found.add('turntable');
+  if (tiles.includes(Tile.Portal)) found.add('portal');
   return [...found];
 }
 

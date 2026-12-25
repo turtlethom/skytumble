@@ -241,7 +241,7 @@ function mixesWalls(level: Level): boolean {
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
 // Held switches since cay-11 (2026-11-29): a stone resting on one holds it, as the block does.
-const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring, Tile.Lava, Tile.Vent, Tile.Ash, Tile.Crank]);
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring, Tile.Lava, Tile.Vent, Tile.Ash, Tile.Crank, Tile.Portal]);
 /** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
 // Shapes joined 2026-11-29 (batch 3): a cube and a standing tall block ride like the standing block; a
 // lying tall block rides only wholly on flowing water. Stones still meet only the normal block.
@@ -553,10 +553,27 @@ export function plateErrors(level: Level): string[] {
   return errors;
 }
 
+/** Tiles that may share a level with portal rings while their lab settles. */
+const PORTAL_LEVEL = new Set([Tile.Empty, Tile.Floor, Tile.Ice, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Pad, Tile.Portal]);
+
+/** Portal rings (Portal Lab): in pairs, on one floor, with the normal block, the basics, ice, walls, pads and stones. */
+export function portalErrors(level: Level): string[] {
+  const rings = level.tiles.flatMap((t, i) => (t === Tile.Portal ? [level.groups[i]] : []));
+  if (!rings.length) return [];
+  const errors: string[] = [];
+  for (const pair of new Set(rings)) {
+    const n = rings.filter((g) => g === pair).length;
+    if (n !== 2) errors.push(`portal pair ${pair} has ${n} ring${n === 1 ? '' : 's'}: a pair is exactly two`);
+  }
+  if (level.ceiling || level.startShape || level.startPaint) errors.push('portals stay on one floor with the normal block until their other interactions are settled');
+  if (level.tiles.some((t) => !PORTAL_LEVEL.has(t))) errors.push('portals only mix with the basics, ice, walls, pads, held switches and stones until their other interactions are settled');
+  return errors;
+}
+
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
   // Buried pieces (World 10, phase 3) count as the switches and fuses they are: what colors move, what fires.
   const open = unburied(h.level);
-  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open), ...beamErrors(h.level), ...plateErrors(h.level)];
+  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open), ...beamErrors(h.level), ...plateErrors(h.level), ...portalErrors(h.level)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');

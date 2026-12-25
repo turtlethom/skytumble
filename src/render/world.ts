@@ -29,6 +29,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
 import { BEAM_Y, CrystalView, makeCrystalWall, makeEmitter, makeGemTile, makeMirror, makePane, makePrism, makeReceiver } from './crystal';
+import { Portals } from './portal';
 import { makeBorder, makeCrankButton, makeUnderside, PLATE_STEEL } from './turntable';
 import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeChargeLid, makeHatch, makeMineLid, makeSlinger } from './mine';
 
@@ -186,6 +187,9 @@ const SLIDE_FADE_TAIL_S = 0.12;
 const PLATE_TURN_MS = 420;
 const PLATE_LIFT = 0.22;
 const PLATE_JAM_MS = 280;
+/** A trip through a portal, into one and out of the other at once: the block's, and a stone's, which is half as tall. */
+const WARP_MS = 240;
+const WARP_STONE_MS = 170;
 /** Conveyor chevrons travel one tile length per this many ms. */
 const BELT_MS = 1100;
 /** A belt light turns, spinning its arrows round. */
@@ -539,6 +543,8 @@ export class World {
   private platesNow = 0;
   /** Turn buttons, by the same key as `switches`. */
   private cranks = new Map<number, THREE.Object3D>();
+  /** The portals (Portal Lab), made afresh for each level. */
+  private portals = new Portals();
   /** Bumped by every sync, so a turn an undo cut short stops where it is. */
   private plateEpoch = 0;
   /** Bumped by every `setLevel`, so an old level's intro doesn't batch the new one's rising tiles. */
@@ -837,6 +843,9 @@ export class World {
     this.applyTheme(theme);
     this.switches.clear();
     this.cranks.clear();
+    this.portals.dispose();
+    this.portals = new Portals();
+    this.frames[0].add(this.portals.group);
     this.plates = [];
     this.platesNow = 0;
     this.ashSwitches.clear();
@@ -932,6 +941,7 @@ export class World {
       });
     }
     this.buildPlates(level);
+    if (this.portals.any) this.portals.prepare([this.block, new THREE.Mesh(this.stoneGeom, this.stoneMat)], this.frames[0].localToWorld(new THREE.Vector3()).y);
     this.landingMarks.clear();
     this.marksFor = { level, color: theme.landingMark };
     this.showLandings(state);
@@ -1980,6 +1990,11 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Portal) {
+      g.add(earth(jitter, this.theme), this.portals.add(x, y, group));
+      return g;
+    }
+
     if (tile === Tile.Dispenser) {
       // A dispense button: a square iron plate with a crate rising on it.
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), makeDispenseButton());
@@ -2320,6 +2335,9 @@ export class World {
     this.block.visible = true;
     this.showPair(state);
     this.plateEpoch++;
+    // A trip an undo or a restart cut short.
+    this.portals.park();
+    this.portals.dim();
     // A turn an undo cut short left its stones on the plate.
     if (this.plates.length) for (const m of this.stoneMeshes) this.frames[0].add(m);
     this.placePlates(state.plates ?? 0);
@@ -2852,6 +2870,7 @@ export class World {
     this.stoneEpoch++;
     const cells = state.stones ?? [];
     const width = this.level?.width ?? 1;
+    this.portals.shut((x, y) => cells.includes(y * width + x));
     while (this.stoneMeshes.length < cells.length) {
       const m = new THREE.Mesh(this.stoneGeom, this.stoneMat);
       m.castShadow = true;
@@ -3022,7 +3041,7 @@ export class World {
       const e = Math.min(Math.max((t - NUDGE_TOUCH) / (1 - NUDGE_TOUCH), 0), 1);
       const k = 1 - (1 - e) ** 3;
       // Up out of a held switch it leaves as it starts; down into one it reaches as it stops.
-      const y = STONE_Y + (this.stoneY(n.from) - STONE_Y) * (1 - Math.min(e / 0.25, 1)) + (this.stoneY(n.to) - STONE_Y) * Math.max((e - 0.75) / 0.25, 0);
+      const y = STONE_Y + (this.stoneY(n.from) - STONE_Y) * (1 - Math.min(e / 0.25, 1)) + (this.stoneY(n.through ?? n.to) - STONE_Y) * Math.max((e - 0.75) / 0.25, 0);
       m.position.set(n.from.x + dx * k, y, n.from.y + dy * k);
     };
     await this.tween(NUDGE_MS, (t) => {
@@ -3032,6 +3051,13 @@ export class World {
     frame.attach(this.block);
     frame.remove(pivot);
     this.placeBlock(from);
+    // Onto a portal ring: through it, and out of the other.
+    if (m && n.through && epoch === this.stoneEpoch) {
+      this.sound('portalStone');
+      await this.throughPortal(m, STONE_HEIGHT, WARP_STONE_MS, n.through, n.to, () => epoch === this.stoneEpoch);
+      if (epoch === this.stoneEpoch) m.position.set(n.to.x, this.stoneY(n.to), n.to.y);
+    }
+    if (epoch === this.stoneEpoch) this.portals.shut((x, y) => !!this.stoneMesh({ x, y }));
     // Into a current or lava: it rides tile by tile, then lodges flush in it or goes over the edge. Pushed
     // into still lava, or stopped where it went in, it sinks there without riding.
     const path = n.ride ?? (n.lodged ? [n.to] : []);
@@ -3766,6 +3792,7 @@ export class World {
     this.rushGates(blockCells(m.to));
     if (m.kind === 'fly') return this.fly(m);
     if (m.kind === 'flip') return this.flip(m);
+    if (m.kind === 'warp') return this.warp(m);
     if (m.kind === 'push') {
       this.flareBelts(m.from, m.dir);
       this.sound('beltPush');
@@ -3857,6 +3884,30 @@ export class World {
    * A launch-pad flight: the pad flashes, the block arcs through the air and makes its one
    * roll's worth of tumble on the way, landing exactly as a roll would leave it.
    */
+  /** Through a portal: the block sinks into the one it stands on and rises out of the other as it goes. */
+  private async warp(m: Motion): Promise<void> {
+    const epoch = this.plateEpoch;
+    this.sound('portal');
+    await this.throughPortal(this.block, 1.96, WARP_MS, m.from, m.to, () => epoch === this.plateEpoch);
+    if (epoch === this.plateEpoch) this.placeBlock(m.to);
+  }
+
+  /** Show something this tall going through a portal; it's hidden for its two copies, one in each portal, until it's out. */
+  private async throughPortal(o: THREE.Mesh, height: number, ms: number, from: { x: number; y: number }, to: { x: number; y: number }, live: () => boolean): Promise<void> {
+    o.visible = false;
+    this.portals.light(from, to);
+    this.portals.ripple(from);
+    let out = false;
+    await this.tween(ms, (t) => {
+      if (!live()) return;
+      this.portals.carry(o, height, from, to, t);
+      if (!out && t > 0.8) (out = true), this.portals.ripple(to);
+    });
+    if (!live()) return;
+    this.portals.park();
+    o.visible = true;
+  }
+
   private async fly(m: Motion): Promise<void> {
     const pads = blockCells(m.from)
       .map(([x, y]) => this.padArrows.get(this.layer * 1e8 + y * 10000 + x))
@@ -5140,6 +5191,7 @@ export class World {
       STREAM.fast.map!.offset.x = -((now / STREAM_FAST_MS) % 1);
     }
     updateLava(now);
+    this.portals.update(dt);
     for (const sw of this.swirls) sw.rotation.z = (now / EDDY_MS) * Math.PI * 2;
     this.updateFoam(now);
     for (const g of this.gusts) {
