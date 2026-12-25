@@ -10,7 +10,7 @@ import type { Chapter } from './format';
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
   | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
-  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts';
+  | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts' | 'turntable';
 
 export interface Mechanic {
   id: MechanicId;
@@ -515,6 +515,15 @@ export const MECHANICS: Mechanic[] = [
     level: lightLevel(parseLevel(['`S.`', '.`#.', '.`#.', '.`G.', '.#..'], []), 'e> r0 bv0 bv0 bv0'),
     moves: moves('DDURD'),
   },
+  {
+    id: 'turntable',
+    name: 'Turntables',
+    text: 'A steel plate, three tiles by three, that turns. Each press of its button swings it a quarter turn, always the way the arrows on its border run, and everything on it goes round too: walls, belts, stones, gaps, the button and your block. Lie on it as it turns and you end up lying the other way. A button can also stand off the plate, to turn it from a distance. Lie half on and half off as you press, and the plate jams: it stays where it is, and that press is wasted.',
+    basic: false,
+    // Lying across its button, the block goes round with the plate and lies the other way, and rolls off up to the goal.
+    level: lightLevel(parseLevel(['.....G.', '.....#.', '.....#.', '.......', 'S###`##', '.......'], []), 't5,4-'),
+    moves: moves('RRRUUU'),
+  },
 ];
 
 /** The mechanics a player meets in this level, among those that have to be unlocked. */
@@ -600,6 +609,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
   if (tiles.includes(Tile.Pane)) found.add('panes');
   if (tiles.includes(Tile.Gem)) found.add('gem');
   if (tiles.some((t, i) => t === Tile.Conveyor && level.groups[i] >= 4)) found.add('lightBelts');
+  if (level.plates?.length) found.add('turntable');
   return [...found];
 }
 

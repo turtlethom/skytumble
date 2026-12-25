@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ashMoves, blockCells, crossOf, holed, paned, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, wallUp } from '../game/rules';
+import { ashMoves, blockCells, crossOf, holed, paned, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, onPlate, turnCell, turnDir, turnsOf, wallUp } from '../game/rules';
 import { beltWay, hasPanes } from '../game/beams';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
@@ -29,6 +29,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SoundId, StopSound } from '../audio/sfx';
 import { HOLE_TIP_S } from '../audio/shared';
 import { BEAM_Y, CrystalView, makeCrystalWall, makeEmitter, makeGemTile, makeMirror, makePane, makePrism, makeReceiver } from './crystal';
+import { makeBorder, makeCrankButton, makeUnderside, PLATE_STEEL } from './turntable';
 import { MineView, makeCrackedWall, makeDispenseButton, makeFusePlate, makeChargeLid, makeHatch, makeMineLid, makeSlinger } from './mine';
 
 const COLORS = {
@@ -181,6 +182,10 @@ const SLIDE_MS_PER_TILE = 75;
 /** A slide's glass tone starts fading this far through the slide (it eases out, so most of the way is covered) and ends this long after it stops. */
 const SLIDE_FADE_FROM = 0.45;
 const SLIDE_FADE_TAIL_S = 0.12;
+/** A turntable's quarter turn, how high it lifts on the way, and the shudder of a jammed one. */
+const PLATE_TURN_MS = 420;
+const PLATE_LIFT = 0.22;
+const PLATE_JAM_MS = 280;
 /** Conveyor chevrons travel one tile length per this many ms. */
 const BELT_MS = 1100;
 /** A belt light turns, spinning its arrows round. */
@@ -526,6 +531,16 @@ export class World {
   private twinAsh = 0;
   /** The board's parts that never move, merged once the island is up (`batchStill`), and what they hide. */
   private stillBatch: { merged: THREE.Mesh[]; hidden: THREE.Mesh[] } | null = null;
+  /**
+   * The turntables (Turntable Lab): each one's turning pivot, and what stands on it by its cell on the level as written,
+   * so everything found by cell can be filed again under the cell it has turned to (`placePlates`).
+   */
+  private plates: { pivot: THREE.Group; views: { x: number; y: number; tile?: TileView; sw?: THREE.Object3D; button?: THREE.Object3D; wall?: WallView; chevrons: { view: World['chevrons'][number]; dir: Dir }[] }[] }[] = [];
+  private platesNow = 0;
+  /** Turn buttons, by the same key as `switches`. */
+  private cranks = new Map<number, THREE.Object3D>();
+  /** Bumped by every sync, so a turn an undo cut short stops where it is. */
+  private plateEpoch = 0;
   /** Bumped by every `setLevel`, so an old level's intro doesn't batch the new one's rising tiles. */
   private builds = 0;
   /** A coat, a crust and a puff kept for good, so their shaders stay compiled (`warmLava`). */
@@ -821,6 +836,9 @@ export class World {
     this.hasCeiling = !!level.ceiling;
     this.applyTheme(theme);
     this.switches.clear();
+    this.cranks.clear();
+    this.plates = [];
+    this.platesNow = 0;
     this.ashSwitches.clear();
     this.holdSwitches.clear();
     this.gemTiles.clear();
@@ -913,6 +931,7 @@ export class World {
         if (ring) ring.mark = mark;
       });
     }
+    this.buildPlates(level);
     this.landingMarks.clear();
     this.marksFor = { level, color: theme.landingMark };
     this.showLandings(state);
@@ -946,6 +965,7 @@ export class World {
         zs.push(Math.floor(i / level.width));
       });
     }
+    for (const p of level.plates ?? []) xs.push(p.x - 1, p.x + 1), zs.push(p.y - 1, p.y + 1);
     const [minX, maxX, minZ, maxZ] = [Math.min(...xs) - 0.5, Math.max(...xs) + 0.5, Math.min(...zs) - 0.5, Math.max(...zs) + 0.5];
     this.center.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
     this.viewSize = Math.max(maxX - minX, maxZ - minZ, 6);
@@ -1953,6 +1973,13 @@ export class World {
       return g;
     }
 
+    if (tile === Tile.Crank) {
+      const button = makeCrankButton(this.level!.plates![group].way);
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), button);
+      this.cranks.set(y * 10000 + x, button);
+      return g;
+    }
+
     if (tile === Tile.Dispenser) {
       // A dispense button: a square iron plate with a crate rising on it.
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), makeDispenseButton());
@@ -2292,6 +2319,10 @@ export class World {
     this.placeBlock(state.block);
     this.block.visible = true;
     this.showPair(state);
+    this.plateEpoch++;
+    // A turn an undo cut short left its stones on the plate.
+    if (this.plates.length) for (const m of this.stoneMeshes) this.frames[0].add(m);
+    this.placePlates(state.plates ?? 0);
     this.showStones(state);
     this.mine?.sync(state);
     this.setWater(state);
@@ -4136,13 +4167,118 @@ export class World {
   }
 
   pressSwitches(cells: { x: number; y: number }[]): void {
-    const view = this.level && layerView(this.level, this.layer);
+    const view = this.level && layerView(this.level.plates ? holed(this.level, { plates: this.platesNow }) : this.level, this.layer);
     const heavy = cells.some(({ x, y }) => view && [Tile.HeavySwitch, Tile.ExtraHeavy].includes(levelTileAt(view, x, y)));
     if (cells.some(({ x, y }) => this.switches.has(this.layer * 1e8 + y * 10000 + x))) this.sound(heavy ? 'heavySwitch' : 'switch');
     for (const { x, y } of cells) {
       const sw = this.switches.get(this.layer * 1e8 + y * 10000 + x);
       if (sw) void this.tween(260, (t) => (sw.scale.y = 1 - Math.sin(t * Math.PI) * 0.7));
     }
+  }
+
+  /** Move each turntable's tiles onto a pivot that turns, and lay its border. */
+  private buildPlates(level: Level): void {
+    this.plates = (level.plates ?? []).map((p, k) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(p.x, 0, p.y);
+      this.layerGroups[0].add(pivot);
+      const views: World['plates'][number]['views'] = [];
+      for (let y = p.y - 1; y <= p.y + 1; y++) {
+        for (let x = p.x - 1; x <= p.x + 1; x++) {
+          const tile = this.tiles.get(this.cellKey(0, x, y, level.width, level.height));
+          if (!tile) continue;
+          tile.obj.children.filter((o) => o.userData.earth).forEach((o) => o.removeFromParent());
+          // Its floor in steel, so the tiles that will turn are told from the ground at a glance.
+          tile.obj.children.forEach((o) => o.position.y === -0.09 && ((o as THREE.Mesh).material = PLATE_STEEL));
+          tile.obj.add(makeUnderside());
+          tile.obj.position.set(x - p.x, tile.obj.position.y, y - p.y);
+          pivot.add(tile.obj);
+          const cell = y * 10000 + x;
+          views.push({
+            x, y, tile, sw: this.switches.get(cell), button: this.cranks.get(cell),
+            wall: this.walls.find((w) => w.layer === 0 && w.x === x && w.y === y),
+            chevrons: this.chevrons.filter((c) => c.cell === cell).map((view) => ({ view, dir: view.dir })),
+          });
+        }
+      }
+      const border = makeBorder(p.way);
+      pivot.add(border);
+      // Below every cell's key (-1 and -2 are the low walls'), so it rises with the island.
+      this.tiles.set(-3 - k, { obj: border, baseY: 0 });
+      return { pivot, views };
+    });
+  }
+
+  /** Stand the turntables as far round as this, and file what's on them under the cells it's on now. */
+  private placePlates(turns: number): void {
+    const level = this.level;
+    if (!level?.plates) return;
+    this.platesNow = turns;
+    const cellAt = (c: { x: number; y: number }) => c.y * 10000 + c.x;
+    this.plates.forEach((plate, i) => {
+      const p = level.plates![i];
+      const k = turnsOf(turns, i);
+      plate.pivot.position.y = 0;
+      plate.pivot.rotation.y = (-p.way * k * Math.PI) / 2;
+      for (const map of [this.switches, this.cranks]) for (const key of [...map.keys()]) if (onPlate(p, key % 10000, Math.floor(key / 10000))) map.delete(key);
+      for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) this.tiles.delete(this.cellKey(0, x, y, level.width, level.height));
+      for (const v of plate.views) {
+        const to = turnCell(p, v.x, v.y, k);
+        if (v.tile) this.tiles.set(this.cellKey(0, to.x, to.y, level.width, level.height), v.tile);
+        if (v.sw) this.switches.set(cellAt(to), v.sw);
+        if (v.button) this.cranks.set(cellAt(to), v.button);
+        if (v.wall) [v.wall.x, v.wall.y] = [to.x, to.y];
+        for (const c of v.chevrons) {
+          c.view.cell = cellAt(to);
+          c.view.dir = DIRS[turnDir(p, DIRS.indexOf(c.dir), k)];
+          c.view.mat.color.set(CONVEYOR_COLORS[c.view.dir]);
+          c.view.mat.emissive.set(CONVEYOR_COLORS[c.view.dir]);
+        }
+      }
+    });
+  }
+
+  /**
+   * Turn buttons pressed (Turntable Lab): each plate lifts a little clear, swings a quarter turn with the block and any
+   * stones on it, and settles. One jammed on a block lying half off it strains and stays.
+   */
+  async turnPlates(result: StepResult): Promise<void> {
+    const level = this.level;
+    if (!level?.plates || !result.turned) return;
+    const epoch = this.plateEpoch;
+    for (const c of result.cranked ?? []) {
+      const b = this.cranks.get(c.y * 10000 + c.x);
+      if (b) void this.tween(260, (t) => (b.scale.y = 1 - Math.sin(t * Math.PI) * 0.7));
+    }
+    this.sound('switch');
+    const swings = result.turned.map(async ({ plate, jammed }) => {
+      const p = level.plates![plate];
+      const { pivot } = this.plates[plate];
+      const start = pivot.rotation.y;
+      if (jammed) {
+        this.sound('ringRattle');
+        await this.tween(PLATE_JAM_MS, (t) => {
+          if (epoch === this.plateEpoch) pivot.rotation.y = start - p.way * 0.05 * Math.sin(t * Math.PI * 3) * (1 - t);
+        });
+        return;
+      }
+      this.sound('beltTurn');
+      const on = (o: THREE.Object3D) => o.visible && onPlate(p, Math.round(o.position.x), Math.round(o.position.z));
+      // A lying block's middle is on a tile edge, so ask by its cells: turned, it's still on the plate.
+      const riders = [...(onPlate(p, result.state.block.x, result.state.block.y) ? [this.block] : []), ...this.stoneMeshes.filter(on)];
+      riders.forEach((o) => pivot.attach(o));
+      await this.tween(PLATE_TURN_MS, (t) => {
+        if (epoch !== this.plateEpoch) return;
+        pivot.rotation.y = start - (p.way * Math.PI * easeInOut(t)) / 2;
+        pivot.position.y = PLATE_LIFT * Math.sin(Math.PI * t) ** 0.6;
+      });
+      if (epoch === this.plateEpoch) riders.forEach((o) => this.frames[0].attach(o));
+    });
+    await Promise.all(swings);
+    if (epoch !== this.plateEpoch) return;
+    this.placePlates(result.state.plates ?? 0);
+    this.placeBlock(result.state.block);
+    this.showStones(result.state);
   }
 
   /**
@@ -4724,6 +4860,8 @@ export class World {
     const seen = new Set<THREE.Object3D>();
     for (const [key, view] of this.tiles) {
       if (key < 0 || key >= level.width * level.height || !STILL_TILES.has(level.tiles[key]) || this.blowable.has(key)) continue;
+      // A turntable's tiles turn.
+      if (view.obj.parent !== root) continue;
       view.obj.traverse((part) => {
         if (!part.userData.still) return;
         part.traverseVisible((o) => {

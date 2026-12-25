@@ -241,7 +241,7 @@ function mixesWalls(level: Level): boolean {
  */
 /** The tiles stones may share a level with, until their meetings with other pieces are settled (the water lab). */
 // Held switches since cay-11 (2026-11-29): a stone resting on one holds it, as the block does.
-const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring, Tile.Lava, Tile.Vent, Tile.Ash]);
+const STONE_TILES = new Set([Tile.Empty, Tile.Floor, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.HoldSwitch, Tile.Bridge, Tile.BridgeReversed, Tile.Water, Tile.SluiceUp, Tile.SluiceDown, Tile.Arch, Tile.Pad, Tile.Splitter, Tile.Spring, Tile.Lava, Tile.Vent, Tile.Ash, Tile.Crank]);
 /** The tiles water shares a level with in the water lab: the basics, stones, walls and sluices, pads, splitters and held switches. */
 // Shapes joined 2026-11-29 (batch 3): a cube and a standing tall block ride like the standing block; a
 // lying tall block rides only wholly on flowing water. Stones still meet only the normal block.
@@ -524,10 +524,39 @@ export function lightErrors(level: Level): string[] {
   return errors;
 }
 
+/** Tiles that may share a level with a turntable while its lab settles, and the ones that may stand on the plate itself. */
+const PLATE_LEVEL = new Set([Tile.HoldSwitch, Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Conveyor, Tile.Crank]);
+const ON_PLATE = new Set([Tile.Empty, Tile.Floor, Tile.SoftSwitch, Tile.HeavySwitch, Tile.WallUp, Tile.WallDown, Tile.Conveyor, Tile.Crank]);
+
+/** Turntables (Turntable Lab): 3×3 plates inside the grid, clear of each other, with the basics, walls, belts and stones. */
+export function plateErrors(level: Level): string[] {
+  const plates = level.plates ?? [];
+  if (!plates.length) return [];
+  const errors: string[] = [];
+  if (level.ceiling || level.startShape || level.startPaint) errors.push('turntables stay on one floor with the normal block until their other interactions are settled');
+  if (level.tiles.some((t) => !PLATE_LEVEL.has(t))) errors.push('turntables only mix with the basics, walls, belts and stones until their other interactions are settled');
+  plates.forEach((p, k) => {
+    if (p.x < 1 || p.y < 1 || p.x > level.width - 2 || p.y > level.height - 2) {
+      errors.push(`the turntable at ${p.x},${p.y} reaches off the grid: its 3×3 has to fit`);
+      return;
+    }
+    for (const q of plates.slice(k + 1)) if (Math.abs(q.x - p.x) < 3 && Math.abs(q.y - p.y) < 3) errors.push(`the turntables at ${p.x},${p.y} and ${q.x},${q.y} overlap`);
+    for (let y = p.y - 1; y <= p.y + 1; y++) {
+      for (let x = p.x - 1; x <= p.x + 1; x++) {
+        const t = tileAt(level, x, y);
+        if (!ON_PLATE.has(t)) errors.push(`the tile at ${x},${y} can't stand on a turntable yet`);
+        const g = level.groups[y * level.width + x];
+        if (isWall(t) && !level.tiles.some((s, i) => (s === Tile.SoftSwitch || s === Tile.HeavySwitch) && level.groups[i] === g)) errors.push(`the wall at ${x},${y} is on a turntable and needs a switch of its color`);
+      }
+    }
+  });
+  return errors;
+}
+
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
   // Buried pieces (World 10, phase 3) count as the switches and fuses they are: what colors move, what fires.
   const open = unburied(h.level);
-  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open), ...beamErrors(h.level)];
+  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open), ...beamErrors(h.level), ...plateErrors(h.level)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');

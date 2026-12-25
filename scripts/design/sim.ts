@@ -8,6 +8,7 @@
 //   a playtester's moves.
 import { blockCells, crackStands, hedgeFell, holed, initialState, isBridge, isBridged, isSolid, isWall, lavaAt, layerView, play, stoneAt, tileAt, wallUp } from '../../src/game/rules';
 import { Level, State, Tile } from '../../src/game/types';
+import { plateText, turnedRows } from './plates';
 import { describeMotions, loadDesigns, paintText, parseMoves, stoneText } from './lib';
 
 const [arg, movesArg, name] = process.argv.slice(2);
@@ -23,12 +24,13 @@ function board(rows: string[], full: Level, s: State): string {
   const at = (layer: number, x: number, y: number) => `${layer},${x},${y}`;
   const body = new Set(blockCells(s.block).map(([x, y]) => at(s.layer ?? 0, x, y)));
   const idle = s.other ? at(s.layer ?? 0, s.other.x, s.other.y) : null;
-  return rows
+  const now = holed(full, s);
+  return turnedRows(rows, full, s)
     .map((r, row) => {
       if (/^-{3,}/.test(r)) return r;
       const layer = row > full.height ? 1 : 0;
       const y = layer ? row - full.height - 1 : row;
-      const level = layerView(full, layer);
+      const level = layerView(full.plates ? now : full, layer);
       return [...r.padEnd(full.width, '.')]
         .map((c, x) => {
           if (body.has(at(layer, x, y))) return s.block.o === 'S' ? '@' : '=';
@@ -74,7 +76,7 @@ for (const dir of moves) {
   const hit = r.bumped ? `${r.knocked ? 'TOPPLED' : 'BUMPED'}(${r.bumped.x},${r.bumped.y})${r.bridged ? ` →bridged(${r.bridged.x},${r.bridged.y})` : ''}` : '';
   const held = (r.held ?? []).map((h) => `${h.belt ? 'HELD' : r.motions[h.after - 1]?.kind === 'fly' ? (r.outcome === 'fall' ? 'CRASH' : 'SHORT') : 'BRAKE'}(${h.x},${h.y})`).join(' ');
   const locked = r.locked ? `LOCKED(${r.locked.map((c) => `${c.x},${c.y}`).join(' ')})` : '';
-  const extra = [describeMotions(r.motions), held, locked, r.pressed.length ? 'PRESS' : '', r.painted ? 'PAINT' : '', r.washed ? 'WASH' : '', r.broke ? 'BROKE' : '', stoneText(r), hit, joined, split, dropped].filter(Boolean);
+  const extra = [describeMotions(r.motions), held, locked, r.pressed.length ? 'PRESS' : '', r.painted ? 'PAINT' : '', r.washed ? 'WASH' : '', r.broke ? 'BROKE' : '', stoneText(r), r.turned ? plateText(d.level, r) : '', hit, joined, split, dropped].filter(Boolean);
   const up = d.level.ceiling ? (r.state.layer ? ' ceiling' : ' ground') : '';
   const shape = b.n === 1 ? 'cube ' : b.n === 3 ? 'tall ' : '';
   console.log(`${String(rolls).padStart(3)} ${dir[0].toUpperCase()} → ${shape}${b.o}(${b.x},${b.y})${up}${paintText(r.state)} ${r.outcome}${extra.length ? `  ${extra.join(' ')}` : ''}`);

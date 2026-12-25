@@ -1,6 +1,6 @@
 import './style.css';
 import { randomSeed } from './game/rng';
-import { blockCells, initialState, isBridge, layerView, rollPaint, step, swap, tileAt } from './game/rules';
+import { blockCells, holed, initialState, isBridge, layerView, rollPaint, step, swap, tileAt } from './game/rules';
 import { Solution, StateKey, reachStats, solve } from './game/solver';
 import { Played, darkRewind, lightingAt } from './game/lights';
 import { Block, DIRS, DIR_DELTA, Dir, Level, Move, State, TIERS, Tier, Tile } from './game/types';
@@ -849,6 +849,8 @@ class Game {
         if (scene !== this.scene) return;
         this.world.pressSwitches(result.pressed.filter((c) => !poured(c)));
         if (result.sank) this.world.sinkStones(result.sank);
+        // A stone nudged onto a turn button.
+        if (result.turned) await this.world.turnPlates(result);
         await this.playPours(result, scene);
         if (scene !== this.scene) return;
         // A stone landing on a switch moves its walls in the same move, as the block does. One that rode on
@@ -859,7 +861,7 @@ class Game {
       };
       // A ride that ends on a switch moves walls the next roll may meet, so that one still waits.
       // Nudged from the water, the block then rides on, once the stone has got where it's going.
-      const quiet = !result.motions.length && !result.pressed.length && !result.sank?.length && !result.pours && result.state.bridges === from.bridges;
+      const quiet = !result.motions.length && !result.pressed.length && !result.sank?.length && !result.pours && !result.turned && result.state.bridges === from.bridges;
       const riding = await this.world.nudge(from.block, result.nudged, dir, quiet ? () => void effects() : undefined);
       if (scene !== this.scene) return;
       if (riding && !quiet) await this.stonesArrive(this.world.stoneArrival());
@@ -907,7 +909,7 @@ class Game {
     // The landing sounds as it happens: the roll's animation ends on it. Standing lands smaller and higher.
     if (result.outcome !== 'fall' || result.motions.length) {
       // Onto ice it clinks like glass; on the ice wholly, the clink is the landing.
-      const view = this.level && layerView(this.level, from.layer ?? 0);
+      const view = this.level && layerView(this.level.plates ? holed(this.level, from) : this.level, from.layer ?? 0);
       this.land(result.rolled, view, from.gem);
       // Lying down on an old plank: it creaks, and holds (standing, it breaks: the fall's sound).
       if (view && result.rolled.o !== 'S' && blockCells(result.rolled).some(([x, y]) => tileAt(view, x, y) === Tile.Fragile)) this.sound('plankCreak');
@@ -986,6 +988,8 @@ class Game {
       if (scene !== this.scene) return;
     }
     this.world.setGates(result.state);
+    if (result.turned) await this.world.turnPlates(result);
+    if (scene !== this.scene) return;
     await this.playPours(result, scene);
     if (scene !== this.scene) return;
     // From here on this is the board, also for a stone that arrives while the walls and streams are moving.

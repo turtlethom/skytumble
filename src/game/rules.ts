@@ -1,5 +1,5 @@
 import { beltWay, crystalWalls, hasLight, hasPanes, isCrystal, receiverMask, struckWalls, traceLight, wallChain } from './beams';
-import { ASH_MOVES, Block, DIR_DELTA, DIRS, Dir, Level, Move, Paint, State, Tile } from './types';
+import { ASH_MOVES, Block, DIR_DELTA, DIRS, Dir, Level, Move, Paint, Plate, State, Tile } from './types';
 
 /** `bump`: something in the way stopped the roll, and nothing changed: it isn't a move. */
 export type Outcome = 'ok' | 'fall' | 'win' | 'bump';
@@ -118,6 +118,10 @@ export interface StepResult {
    * blast with its `holes`, and the crate's own blast where a mine's reached the crate (no `holes`).
    */
   mines?: Blast[];
+  /** Turn buttons pressed this move, where they lay before any plate turned (Turntable Lab). */
+  cranked?: { x: number; y: number }[];
+  /** Plates those buttons turned a quarter turn, or that jammed on a block lying half on and half off. */
+  turned?: { plate: number; jammed: boolean }[];
 }
 
 /** A blast (the mine, 2026-12-19): it reaches the four tiles beside the bomb. */
@@ -1044,10 +1048,91 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
   // The minefield: the move happens on the board with the floor the mines blew out, and the islands the
   // charges dropped, gone.
   const board = paned(level, state);
+  if (level.plates) return crank(board, level, state, move(board, state, dir));
   const r = level.bomb || level.charges ? fuse(board, state, move(board, state, dir)) : move(board, state, dir);
   const blown = level.mines || level.charges ? detonate(level, r) : r;
   if (crystalWalls(level).length || hasPanes(level)) return onLight(level, melt(level, state, blown));
   return level.bomb ? dispense(holed(level, blown.state), state, blown) : blown;
+}
+
+/** Quarter turns a plate has made, 0-3. */
+export const turnsOf = (plates: number | undefined, i: number) => ((plates ?? 0) >> (2 * i)) & 3;
+
+/** Whether a cell is on this plate, in its 3×3. */
+export const onPlate = (p: Plate, x: number, y: number) => Math.abs(x - p.x) <= 1 && Math.abs(y - p.y) <= 1;
+
+/** Where a cell on a plate goes after so many of its quarter turns. */
+export function turnCell(p: Plate, x: number, y: number, quarters: number): { x: number; y: number } {
+  let [dx, dy] = [x - p.x, y - p.y];
+  for (let k = ((quarters % 4) + 4) % 4; k > 0; k--) [dx, dy] = p.way > 0 ? [-dy, dx] : [dy, -dx];
+  return { x: p.x + dx, y: p.y + dy };
+}
+
+/** The way an arrow points after so many of a plate's quarter turns (an index into DIRS). */
+export function turnDir(p: Plate, dir: number, quarters: number): number {
+  const next = p.way > 0 ? [3, 2, 0, 1] : [2, 3, 1, 0];
+  let d = dir;
+  for (let k = ((quarters % 4) + 4) % 4; k > 0; k--) d = next[d];
+  return d;
+}
+
+/** The block carried a quarter turn round by the plate it rests wholly on. */
+export function turnBlock(p: Plate, b: Block): Block {
+  const cells = blockCells(b).map(([x, y]) => turnCell(p, x, y, 1));
+  return { ...b, x: Math.min(...cells.map((c) => c.x)), y: Math.min(...cells.map((c) => c.y)), o: b.o === 'S' ? 'S' : b.o === 'X' ? 'Y' : 'X' };
+}
+
+/** The turn buttons something rests on: any part of the block, or a stone. `board` is the board as it stands. */
+function cranksHeld(board: Level, state: State): number[] {
+  const w = board.width;
+  const cells = [...blockCells(state.block).map(([x, y]) => y * w + x), ...(state.stones ?? [])];
+  return [...new Set(cells)].filter((i) => board.tiles[i] === Tile.Crank).sort((p, q) => p - q);
+}
+
+/**
+ * Turntables (Turntable Lab, the user's picks, 2026-12-25), at the end of a move: a turn button bare at its start with
+ * anything resting on it at its end turns its plate a quarter turn, always the plate's own way, and everything on
+ * the plate goes with it: the block, stones, walls, belts, gaps and the button itself. Nothing new is landed on, so
+ * nothing presses or pushes after. A block lying half on and half off jams the plate: it stays, and the press is spent.
+ */
+function crank(board: Level, level: Level, before: State, moved: StepResult): StepResult {
+  // A move builds its state afresh: the plates stay as far round as they were.
+  const r = before.plates ? { ...moved, state: { ...moved.state, plates: before.plates } } : moved;
+  if (r.outcome !== 'ok') return r;
+  const was = new Set(cranksHeld(board, before));
+  const pressed = cranksHeld(board, r.state).filter((i) => !was.has(i));
+  if (!pressed.length) return r;
+  const w = level.width;
+  let state = r.state;
+  const turned: NonNullable<StepResult['turned']> = [];
+  for (const plate of [...new Set(pressed.map((i) => board.groups[i]))].sort()) {
+    const p = level.plates![plate];
+    const cells = blockCells(state.block);
+    const on = cells.filter(([x, y]) => onPlate(p, x, y)).length;
+    const jammed = on > 0 && on < cells.length;
+    turned.push({ plate, jammed });
+    if (jammed) continue;
+    const plates = ((state.plates ?? 0) & ~(3 << (2 * plate))) | (((turnsOf(state.plates, plate) + 1) & 3) << (2 * plate));
+    const { plates: _was, ...rest } = state;
+    state = {
+      ...rest,
+      ...(plates ? { plates } : {}),
+      block: on ? turnBlock(p, state.block) : state.block,
+      ...(state.stones
+        ? {
+            stones: state.stones
+              .map((i) => {
+                const [x, y] = [i % w, Math.floor(i / w)];
+                if (!onPlate(p, x, y)) return i;
+                const to = turnCell(p, x, y, 1);
+                return to.y * w + to.x;
+              })
+              .sort((a, b) => a - b),
+          }
+        : {}),
+    };
+  }
+  return { ...r, state, cranked: pressed.map((i) => ({ x: i % w, y: Math.floor(i / w) })), turned };
 }
 
 const PANED = new WeakMap<Level, Map<string, Level>>();
@@ -1123,7 +1208,8 @@ export function unburied(level: Level): Level {
  * switches, fuses, slingers, walls, opened cracked walls, and the crate's dispenser at its start. One floor only.
  * A cracked wall opened over a buried piece (World 10, phase 3) shows that piece, its tile and group, for good.
  */
-export function holed(level: Level, gone: { blown?: number; dropped?: number[]; opened?: number; melted?: number }): Level {
+export function holed(level: Level, gone: { blown?: number; dropped?: number[]; opened?: number; melted?: number; plates?: number }): Level {
+  if (level.plates) return platesTurned(level, gone.plates ?? 0);
   const blown = level.mines ? gone.blown ?? 0 : 0;
   const dropped = gone.dropped ?? [];
   const dug = (gone.opened ?? 0) && level.cracks ? (gone.opened ?? 0) & buriedMask(level) : 0;
@@ -1161,6 +1247,34 @@ export function holed(level: Level, gone: { blown?: number; dropped?: number[]; 
   tiles.forEach((t, i) => t === Tile.HoldSwitch && (mask |= 1 << groups[i]));
   holdMasks.set(tiles, mask);
   byMask.set(key, out);
+  return out;
+}
+
+/** The board with its turntables as far round as they've gone (Turntable Lab): each tile and arrow where it is now. */
+function platesTurned(level: Level, plates: number): Level {
+  if (!plates) return level;
+  let byMask = HOLED.get(level);
+  if (!byMask) HOLED.set(level, (byMask = new Map()));
+  const known = byMask.get(`t${plates}`);
+  if (known) return known;
+  const [tiles, groups] = [[...level.tiles], [...level.groups]];
+  level.plates!.forEach((p, i) => {
+    const k = turnsOf(plates, i);
+    if (!k) return;
+    for (let y = p.y - 1; y <= p.y + 1; y++) {
+      for (let x = p.x - 1; x <= p.x + 1; x++) {
+        const from = y * level.width + x;
+        const c = turnCell(p, x, y, k);
+        const to = c.y * level.width + c.x;
+        tiles[to] = level.tiles[from];
+        groups[to] = level.tiles[from] === Tile.Conveyor ? turnDir(p, level.groups[from] & 3, k) : level.groups[from];
+      }
+    }
+  });
+  const out = { ...level, tiles, groups };
+  // Already turned: asking again for this board's own state mustn't turn it twice.
+  delete out.plates;
+  byMask.set(`t${plates}`, out);
   return out;
 }
 

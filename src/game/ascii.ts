@@ -1,4 +1,4 @@
-import { Buried, DIRS, Dir, Level, MAX_CHARGES, MAX_CRACKS, MAX_MINES, Tile } from './types';
+import { Buried, DIRS, Dir, Level, MAX_CHARGES, MAX_CRACKS, MAX_MINES, MAX_PLATES, Tile } from './types';
 
 
 const CONVEYOR_CHARS: Record<Dir, string> = { up: '^', down: 'v', left: '<', right: '>' };
@@ -469,6 +469,7 @@ const CHARS: Record<Tile, string> = {
   [Tile.CrystalWall]: '`',
   [Tile.Pane]: '`',
   [Tile.Gem]: '`',
+  [Tile.Crank]: '`',
 };
 
 
@@ -486,7 +487,8 @@ export function lightWords(text: string): string[] {
  * Say what each crystal piece (`` ` `` in the grid, World 11) is, from a `light:` line: one entry per piece in reading
  * order. `e>` an emitter shining that way (`^ v < >`), `e>1` one that starts dark and color 1 turns on and off; `r1` a receiver of switch color 1; `/` or `\` a fixed mirror,
  * `/0` one that color 0 turns to the other slant; `p^` a prism pointing that way, `p^2` one color 2 turns a quarter
- * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them); `c` a crystal tile, which turns the block to crystal and back; `b>1` a belt that runs backward while color 1 is switched. Pieces past the last entry are crystal walls.
+ * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them); `c` a crystal tile, which turns the block to crystal and back; `b>1` a belt that runs backward while color 1 is switched; `t5,2` a turn button for the
+ * turntable whose middle tile is 5,2, turning clockwise (`t5,2-` counterclockwise: Turntable Lab). Pieces past the last entry are crystal walls.
  */
 export function lightLevel(level: Level, text: string): Level {
   const words = lightWords(text);
@@ -502,6 +504,20 @@ export function lightLevel(level: Level, text: string): Level {
     };
     const bad = () => new Error(`light: '${w}' is not e> e>0 r0 / \\ /0 p^ p^0 g c b>0 or w`);
     if (w === 'w') return;
+    if (w[0] === 't') {
+      const m = /^t(\d+),(\d+)(-?)$/.exec(w);
+      if (!m) throw new Error(`light: '${w}' is not a turn button like t5,2 or t5,2- (its turntable's middle tile, - for counterclockwise)`);
+      const [x, y, way] = [Number(m[1]), Number(m[2]), m[3] ? (-1 as const) : (1 as const)];
+      const plates = (level.plates ??= []);
+      let at = plates.findIndex((p) => p.x === x && p.y === y);
+      if (at >= 0 && plates[at].way !== way) throw new Error(`light: '${w}' turns the plate at ${x},${y} the other way from an earlier button: a plate turns one way`);
+      if (at < 0) {
+        if (plates.length === MAX_PLATES) throw new Error(`More than ${MAX_PLATES} turntables`);
+        at = plates.push({ x, y, way }) - 1;
+      }
+      [level.tiles[i], level.groups[i]] = [Tile.Crank, at];
+      return;
+    }
     if (w === 'c') {
       level.tiles[i] = Tile.Gem;
       return;
@@ -545,6 +561,7 @@ export function formatLight(level: Level): string {
     else if (t === Tile.CrystalWall) words.push('w');
     else if (t === Tile.Pane) words.push('g');
     else if (t === Tile.Gem) words.push('c');
+    else if (t === Tile.Crank) words.push(`t${level.plates![g].x},${level.plates![g].y}${level.plates![g].way < 0 ? '-' : ''}`);
     else if (t === Tile.Conveyor && g >= 4) words.push('b' + ARROWS[g & 3] + ((g >> 2) - 1));
   });
   while (words[words.length - 1] === 'w') words.pop();

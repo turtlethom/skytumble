@@ -1,6 +1,7 @@
 // Checks and transforms shared by the design tools: does each switch-wall color have to move, strip what
 // a solution doesn't need, regrow decoys that keep the puzzle, flip a board north to south, find what a
 // raised wall hides from the opening camera, and lint a draft for the mistakes that cost the most rounds.
+import { plateLint, plateUses } from './plates';
 import { crystalLint, flipLight, lightUses } from './light';
 import { crateShots, mineLint, mineUses, mineWork, shotsText } from './mine';
 import { Flow, Lamp, buryLevel, formatFlows, formatLevel, lightLevel, parseFlows, parseLevel } from '../../src/game/ascii';
@@ -559,7 +560,7 @@ export function hidden(level: Level): string[] {
     // (hollow-13's first platforms sat behind its tube line).
     [Tile.Dark]: 'dark tile', [Tile.Lamp]: 'light', [Tile.HoldSwitch]: 'held switch',
     // The mine: a fuse hidden is a blast the player can't plan.
-    [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger', [Tile.Dispenser]: 'dispense button', [Tile.Charge]: 'charge',
+    [Tile.Fuse]: 'fuse switch', [Tile.Slinger]: 'slinger', [Tile.Dispenser]: 'dispense button', [Tile.Crank]: 'turn button', [Tile.Charge]: 'charge',
     // The crystal world: a beam reads from its pieces.
     [Tile.Emitter]: 'emitter', [Tile.Receiver]: 'receiver', [Tile.Mirror]: 'mirror', [Tile.Prism]: 'prism',
   };
@@ -794,6 +795,7 @@ export function lint(d: Draft): string[] {
   out.push(...idleStreams(l));
   out.push(...mineLint(l));
   out.push(...crystalLint(l, COLOR));
+  out.push(...plateLint(l));
   return out;
 }
 
@@ -1003,7 +1005,7 @@ export function usesInOrder(level: Level, steps: Move[]): string[] {
   let st = initialState(level);
   for (const m of steps) {
     const r = play(level, st, m);
-    seq.push(...waterUses(level, st, r), ...mineUses(level, st, r), ...lightUses(level, st, r));
+    seq.push(...waterUses(level, st, r), ...mineUses(level, st, r), ...lightUses(level, st, r), ...plateUses(level, st, r));
     st = r.state;
   }
   return seq;
@@ -1053,6 +1055,7 @@ function lightWork(level: Level, steps: Move[]): string[] {
   for (const m of steps) {
     const r = play(level, st, m);
     lightUses(level, st, r).forEach((u) => uses.add(u));
+    plateUses(level, st, r).forEach((u) => uses.add(u));
     st = r.state;
   }
   return [...uses];

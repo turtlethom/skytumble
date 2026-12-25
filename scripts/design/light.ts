@@ -197,5 +197,9 @@ export function flipLight(rows: string[], light: string): string | null {
   const words = lightWords(light);
   const byRow = rows.map((r) => [...r].flatMap((c) => (c === '`' ? [words.shift() ?? 'w'] : [])));
   const turn: Record<string, string> = { '^': 'v', v: '^', '/': '\\', '\\': '/' };
-  return byRow.reverse().flat().map((w) => w.replace(/[\^v/\\]/, (c) => turn[c])).join(' ');
+  return byRow.reverse().flat().map((w) => {
+    // A turn button names its turntable's middle tile, and seen from the other side it turns the other way.
+    const t = /^t(\d+),(\d+)(-?)$/.exec(w);
+    return t ? `t${t[1]},${rows.length - 1 - Number(t[2])}${t[3] ? '' : '-'}` : w.replace(/[\^v/\\]/, (c) => turn[c]);
+  }).join(' ');
 }

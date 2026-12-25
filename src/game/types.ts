@@ -159,7 +159,22 @@ export enum Tile {
    * the block to clear crystal, and back the next time (`State.gem`). Standing in a beam, a crystal block is a prism.
    */
   Gem = 46,
+  /**
+   * A turn button (Turntable Lab, 2026-12-25; group = its plate's index in `Level.plates`): a press. Anything coming
+   * onto it turns its plate a quarter turn, with everything on it. It may stand on the plate or off it.
+   */
+  Crank = 47,
 }
+
+/** A turntable: a 3×3 plate round this middle tile, always turning one way as seen from above. */
+export interface Plate {
+  x: number;
+  y: number;
+  /** 1 clockwise, -1 counterclockwise. */
+  way: 1 | -1;
+}
+/** The most turntables a level may have: each takes two bits in `State.plates`. */
+export const MAX_PLATES = 4;
 
 /**
  * Paint colors: 0 none, the primaries 1 red, 2 blue, 3 yellow, their mixes 4 purple (red + blue),
@@ -235,6 +250,8 @@ export interface Level {
   mines?: { x: number; y: number }[];
   /** Where each charge is buried, by its index; absent if there are none. */
   charges?: { x: number; y: number }[];
+  /** The turntables (Turntable Lab), by index; absent if there are none. */
+  plates?: Plate[];
   /** The hatch at `bomb` starts empty (`}` in the grid): the first crate needs a dispense button. */
   bombEmpty?: true;
   /** For the design tools only: dispense buttons raise nothing (`analyze`'s one-bomb par). */
@@ -302,6 +319,8 @@ export interface State {
    * gone once its own cell is here. Absent until one goes off.
    */
   dropped?: number[];
+  /** Quarter turns each turntable has made, two bits per index in `Level.plates`. Absent until one turns. */
+  plates?: number;
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

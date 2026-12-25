@@ -48,6 +48,7 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.CrystalWall]: '#86d07a',
   [Tile.Pane]: '#fbe6f4',
   [Tile.Gem]: '#86d07a',
+  [Tile.Crank]: '#86d07a',
 };
 /** Paint colors 1-7 (`Paint`): red, blue, yellow, purple, orange, green, mud. */
 const PAINTS = ['#ffffff', '#d8302a', '#2357d6', '#f4cf2e', '#8a3fc4', '#f28a1e', '#2f9e44', '#6e5a3e'];
@@ -206,6 +207,9 @@ export function miniMap(level: Level, colors: string[] = GROUP_COLORS): string {
       } else if (t === Tile.Gem) {
         // A crystal tile: a cut stone set in the floor.
         parts.push(`<path d="M${cx} ${cy - 4.5}L${cx + 4.5} ${cy}L${cx} ${cy + 4.5}L${cx - 4.5} ${cy}Z" fill="#ffd9f0" stroke="#b04ab0" stroke-width="1.3"/>`);
+      } else if (t === Tile.Crank) {
+        // A turn button: a brass disc with an arrow going round.
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.2" fill="#d9a441" stroke="#7a5516" stroke-width="1"/><path d="M${cx - 2} ${cy}A2 2 0 1 1 ${cx} ${cy + 2}" stroke="#4a3208" stroke-width="1.2" fill="none"/>`);
       } else if (t === Tile.Conveyor) {
         parts.push(
           `<path d="M${cx - 4} ${cy}H${cx + 3}M${cx} ${cy - 3}L${cx + 3.5} ${cy}L${cx} ${cy + 3}" stroke="${g >= 4 ? colors[((g >> 2) - 1) % 4] : cssColor(CONVEYOR_COLORS[DIRS[g]])}" stroke-width="1.8" fill="none"` +
@@ -225,6 +229,8 @@ export function miniMap(level: Level, colors: string[] = GROUP_COLORS): string {
     const b = level.bomb;
     parts.push(`<rect x="${b.x * CELL + 3}" y="${b.y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="1" fill="#8a5a32" stroke="#3a2614" stroke-width="1.2"/><path d="M${b.x * CELL + 3} ${b.y * CELL + CELL / 2}H${b.x * CELL + CELL - 3}" stroke="#3a2614" stroke-width="1.2"/>`);
   }
+  // A turntable's border (Turntable Lab), on the edge of its 3×3.
+  for (const p of level.plates ?? []) parts.push(`<rect x="${(p.x - 1) * CELL + 1}" y="${(p.y - 1) * CELL + 1}" width="${CELL * 3 - 2}" height="${CELL * 3 - 2}" fill="none" stroke="#c08a2c" stroke-width="2"/>`);
   const s = level.start;
   parts.push(
     `<rect x="${s.x * CELL + 3}" y="${s.y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="1.5" fill="#f0c987" stroke="#8a6436" stroke-width="1.5"/>`,
