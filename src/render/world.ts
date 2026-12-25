@@ -19,6 +19,7 @@ import { HollowScenery } from './hollow';
 import { LagoonScenery } from './lagoon';
 import { CraterScenery } from './crater';
 import { WorkingsScenery } from './workings';
+import { SpiresScenery } from './spires';
 import { StudioCat } from './cat';
 import { NEUTRAL, Theme, WallStone } from './themes';
 import { ToyboxScenery } from './toybox';
@@ -335,6 +336,7 @@ const SCENERY: Partial<Record<Theme['sky'], () => Scenery>> = {
   lagoon: () => new LagoonScenery(),
   crater: () => new CraterScenery(),
   mine: () => new WorkingsScenery(),
+  spires: () => new SpiresScenery(),
 };
 
 /** Three.js view of a level. Holds no game rules: the controller tells it what happened. */

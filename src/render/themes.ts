@@ -6,7 +6,7 @@ export interface Theme {
   /** Also set as `data-theme` on the page body, where the sky gradient and text colors are styled. */
   id: 'neutral' | 'night' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine' | 'crystal';
   /** What surrounds the level. */
-  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine';
+  sky: 'clouds' | 'stars' | 'forest' | 'frost' | 'peaks' | 'toybox' | 'studio' | 'splatter' | 'hollow' | 'lagoon' | 'crater' | 'mine' | 'spires';
   /**
    * The four switch colors, groups 0-3, if not orange, purple, blue and red. World 9 swaps green and white in
    * for orange and red, which would read as lava (grilling 2026-12-03).
@@ -350,15 +350,15 @@ const MINE: Theme = {
 };
 
 /**
- * World 11, the crystal world (settled 2026-12-21): a stand-in for its tile sheet, before the spires' scenery. Open sky
- * (the neutral clouds for now), a mauve stone floor the gold beams read on, pale stone walls with crystal seams, and a
+ * World 11, the crystal world (settled 2026-12-21): open sky among crystal spires (spires.ts),
+ * a mauve stone floor the gold beams read on, pale stone walls with crystal seams, and a
  * block of opaque blue crystal with metal corners (matte: glossy, a face flashed white mid-roll), apart from the beams' gold, so a beam running over a lying block
  * shows against it. Green for purple among the switches, which sat too close to the world's own pinks and purples (the
  * user, 2026-12-23).
  */
 const CRYSTAL: Theme = {
   id: 'crystal',
-  sky: 'clouds',
+  sky: 'spires',
   hemi: { sky: 0xdcecff, ground: 0x7c7890, intensity: 1.35 },
   sun: { color: 0xfff6e6, intensity: 2.1 },
   block: { color: 0x5f6f96, edge: 0x2c3352, roughness: 0.9, corners: 0xdccfe4, facets: [0x44528a, 0x53639c, 0x6476b0, 0x7a8dc6, 0x9aabdc] },

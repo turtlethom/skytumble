@@ -208,6 +208,26 @@ body[data-theme='mine'] .toast {
   color: #1a110a;
 }
 
+/* World 11, Amethyst Spires (2026-12-25): a clear sky high up, falling through lavender into the rose haze the spires
+   rise from. Pale panels with an amethyst accent. The gradient's stops are also in spires.ts (SKY), which the scenery
+   sinks into, so change them together. Its crest is a cluster of crystals. */
+body[data-theme='crystal'],
+.theme-of[data-theme='crystal'] {
+  --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5 15.4 6v15.5H8.6V6zM5 9.2l2.4 2.6v9.7H3.2l-.9-8.9zM19 9.2l2.7 3.4-.9 8.9h-4.2v-9.7z'/%3E%3C/svg%3E");
+  --accent: #8a4fc0;
+  --accent-ink: #ffffff;
+  --glass: rgba(255, 251, 255, 0.88);
+  --glass-border: rgba(255, 246, 254, 0.95);
+  --shadow: 0 6px 24px rgba(80, 45, 110, 0.22);
+  --panel: linear-gradient(180deg, #ffffff, #eddcf4);
+  --panel-edge: #8a4fc0;
+  --select: #7a42ad;
+  --title: #6f3aa0;
+  --btn: #ffffff;
+  --btn-edge: #d3bae4;
+  background: linear-gradient(180deg, #7fb0f0 0%, #a9b9f0 20%, #c6b8ea 45%, #dcbfe6 72%, #eccde2 100%);
+}
+
 /* The map keeps its own light panels, whichever world it opens over. */
 body[data-theme='studio'] .sky-map {
   color: #23304a;

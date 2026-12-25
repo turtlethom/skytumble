@@ -244,6 +244,8 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 - **Room** (the user, "we have plenty of space, let's use it"): boards go wide, not deep (10 rows at most, up to 23 columns), islands apart, few special tiles and none packed together, gates on the far side of a road so a raised one never hides it.
 - The starting block covers the two tiles behind it, not one: `lint` and a test now check both (`behindStart`).
 
+**Amethyst Spires' backdrop as built** (2026-12-25, `src/render/spires.ts`; the user: "absolutely incredible, you have perfectly captured what i wanted for this biome"): a clear blue sky at the top of the screen falling through lavender to a rose haze; 95 clusters of tall crystal, violet at the foot and pink at the tip, two shapes in five grown out of stone; up to eight cracked-open geodes, bobbing and slowly turning; thin mist; a small glint off a tip now and then. *Kept calmer than the beams:* spires are six-sided (the puzzle's crystals are four-sided) and fade to about half strength in the middle of the screen, behind the board. Spires are solid and sink into the page's own gradient, so its stops live in both `style.css` and `SKY` (a test holds them together). Geodes are settled once per level clear of the board's outline from all four turns, never hiding as the view turns (a test holds one in every level's opening view). Panels are pale with an amethyst accent. Still to come: the map's island and painted backdrop, the arrival, and the world's sounds; the crest is drawn but only shows once the world is on the map.
+
 **Amethyst Spires, batch 3, pitched and approved** (2026-12-25, "let's build these and see how they play"): `11` About Face (belts that run by light; step on from your own shadow), `12` Thin Ice (one slide twice, what you're made of decides where you stop), `13` Light Landing (launch pads onto paths of light, so the light has to be there at takeoff), `14` Trailblazer (cut your own road through a band of crystal walls), `15` Lights Out (paths need the laser on, the last gate needs it off for good: melt the way home first). Targets: mid 30s, high 40s, about 50, low 50s, mid 50s.
 
 **Batch 3 as built:**
@@ -1648,6 +1650,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-25, the backdrop approved; animals next.** "the backdrop looks absolutely incredible ... one thing left we would need is some biome animal like the other worlds have." Pitched a sky whale, geode foxes, gem dragons and crystal jellyfish; picked: "the whale definitely sounds like my go to, but let's go with your recommendation for the calf and fox as well." So a crystal-backed whale with her calf, and one fox asleep in a geode.
 
 **2026-12-25, About Face and Thin Ice committed; the backdrop next.** "commit it, then build the backdrop": spires, drifting geodes, glints and a pink-to-violet haze, calmer than the lasers; then the map, then the world's sounds; `13`-`15` after.
 
