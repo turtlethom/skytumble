@@ -27,3 +27,17 @@ light: bv0 bv1
 ##S...#######`.
 ##o....###.....
 .......###.....
+
+=== newfrost-18
+par: 34
+name: Blue Cavern
+idea: Three chambers of ice, one purple switch, and purple belts in every chamber. Slide along the front lane until the purple wall stops you, and the belt in the middle chamber throws you down to the switch. Pressing it drops the wall and turns every belt round, so the way out isn't the way in: now that belt throws you up, and the one past the doorway shoves you back unless you cross it lying down.
+switches: 1
+light: b^1 bv1 b>1 b>1
+KKKKKKKKKKKKKKKKK
+K~~~~KKK~~KK`#~~K
+S~#~~KK~`#~K#~~~K
+K`#~~Ko#~~~K~~~~G
+K~~~~#~~~~~I`~K~K
+K~~~~K~~K~~......
+KKKKKKKKKKK......
