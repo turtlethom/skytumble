@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ashMoves, blockCells, crossOf, holed, paned, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, onPlate, turnCell, turnDir, turnsOf, wallUp } from '../game/rules';
+import { ashMoves, blockCells, crossOf, holed, paned, unburied, widestIsland, blockLength, bridgeOut, lavaAt, CarriedStone, flightLandings, flowAt, groupAt, hedgeFell, hedgeUp, isBridge, isCurrent, isSluice, isSolid, isWall, lavaOf, lavaRuns, layerView, Motion, ringLocked, sluiceUp, StepResult, tileAt as levelTileAt, onPlate, turnCell, turnDir, turnsOf, wallUp } from '../game/rules';
 import { beltWay, hasPanes } from '../game/beams';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
@@ -166,6 +166,8 @@ const BUMP_SHAKE_MS = 170;
 const HEDGE_HEIGHT = 1.12;
 const HEDGE_HALF = 0.42;
 const HEDGE_FALL_MS = 300;
+/** A seedling shooting up into a hedge. */
+const HEDGE_GROW_MS = 320;
 const HEDGE_CRUMPLE_ANGLE = 1.35;
 /** Falling into a gap: the whole fall, the part spent tipping over, and how far it then drops to sit level with the floor. */
 const HEDGE_BRIDGE_MS = 420;
@@ -334,6 +336,11 @@ interface HedgeView {
   layer: number;
   group: number;
   bush: THREE.Object3D;
+  /** A seedling's: the sprout that shows until its hedge grows, and the mat of leaves that comes with the hedge. */
+  sprout?: THREE.Object3D;
+  flat?: THREE.Object3D;
+  /** Counts what happens to it, so a hedge still growing stops for a topple, an undo or a restart. */
+  turn: number;
 }
 
 /** The worlds with surroundings of their own, built the first time one opens. */
@@ -1098,7 +1105,16 @@ export class World {
     if (tile === Tile.Hedge) {
       const { bush, flat } = makeHedge(jitter);
       g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), flat, bush);
-      this.hedges.set(cell, { x, y, layer, group, bush });
+      this.hedges.set(cell, { x, y, layer, group, bush, turn: 0 });
+      return g;
+    }
+
+    if (tile === Tile.Seedling) {
+      const { bush, flat } = makeHedge(jitter);
+      const sprout = makeSprout(jitter);
+      bush.visible = flat.visible = false;
+      g.add(floorTile(jitter, this.theme, layer), earth(jitter, this.theme), flat, bush, sprout);
+      this.hedges.set(cell, { x, y, layer, group, bush, sprout, flat, turn: 0 });
       return g;
     }
 
@@ -2383,7 +2399,13 @@ export class World {
       w.pillar.position.set(0, 0, 0);
     }
     for (const h of this.hedges.values()) {
-      h.bush.visible = !hedgeFell(h.group, state.hedges ?? 0);
+      h.turn++;
+      h.bush.visible = hedgeUp(h.sprout ? Tile.Seedling : Tile.Hedge, h.group, state.hedges ?? 0);
+      if (h.sprout && h.flat) {
+        h.flat.visible = h.bush.visible || !!hedgeFell(h.group, state.hedges ?? 0);
+        h.flat.scale.set(1, 1, 1);
+        h.sprout.visible = !h.flat.visible;
+      }
       h.bush.position.set(0, 0, 0);
       h.bush.quaternion.identity();
       h.bush.scale.set(1, 1, 1);
@@ -2394,6 +2416,29 @@ export class World {
       if (!fell || !this.level) continue;
       const [x, y] = [h.x + DIR_DELTA[fell].dx, h.y + DIR_DELTA[fell].dy];
       if (levelTileAt(layerView(this.level, h.layer), x, y) === Tile.Empty) this.layFallen(h.layer, x, y);
+    }
+  }
+
+  /**
+   * Seedlings the block has just rolled off shoot up into hedges (Seedling Lab): up first, then out, a little past
+   * full size and back. Nothing waits for it, and a topple meanwhile finds the hedge full grown.
+   */
+  growSeeds(cells: { x: number; y: number }[]): void {
+    if (cells.length) this.sound('hedgeGrow');
+    for (const c of cells) {
+      const h = this.hedges.get(this.layer * 1e8 + c.y * 10000 + c.x);
+      if (!h?.sprout || !h.flat) continue;
+      const turn = ++h.turn;
+      const [sprout, flat] = [h.sprout, h.flat];
+      h.bush.visible = flat.visible = true;
+      h.bush.scale.set(0.3, 0.05, 0.3);
+      void this.tween(HEDGE_GROW_MS, (t) => {
+        if (h.turn !== turn) return;
+        const wide = 0.3 + 0.7 * easeOutBack(Math.max((t - 0.2) / 0.8, 0));
+        h.bush.scale.set(wide, Math.max(easeOutBack(Math.min(t / 0.85, 1)), 0.05), wide);
+        flat.scale.set(wide, 1, wide);
+        if (t > 0.35) sprout.visible = false;
+      });
     }
   }
 
@@ -2746,6 +2791,13 @@ export class World {
    * the way and drops into the gap, level with the floor. Onto anything else it crumples where it falls.
    */
   private fellHedge(h: HedgeView, dx: number, dy: number, bridged?: { x: number; y: number }): Promise<void> {
+    if (h.sprout && h.flat) {
+      // Pushed while it was still growing: it's a whole hedge from here.
+      h.turn++;
+      h.bush.scale.set(1, 1, 1);
+      h.flat.scale.set(1, 1, 1);
+      h.sprout.visible = false;
+    }
     const axis = new THREE.Vector3(dy, 0, -dx);
     const edge = new THREE.Vector3(dx * HEDGE_HALF, 0, dy * HEDGE_HALF);
     const lean = (a: number) => {
@@ -6950,6 +7002,48 @@ function makeHedge(jitter: number): { bush: THREE.Object3D; flat: THREE.Object3D
     flat.add(leaf);
   }
   return { bush, flat };
+}
+
+const SOIL = 0x5b3d26;
+const SPROUT = 0x7cc242;
+/**
+ * A seedling: a round bed of dug soil with a rim of clods, and a bright sprout of four leaves on a short stem. Much
+ * lighter and lower than a hedge, so it never reads as something in the way, and narrow enough to vanish inside a block.
+ */
+function makeSprout(jitter: number): THREE.Object3D {
+  const random = (i: number) => Math.abs(Math.sin((jitter + 1) * 67.3 + i * 29.9) * 1733.7) % 1;
+  const mat = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true });
+  const [soil, clod, leaf, young] = [mat(SOIL), mat(0x7a5434), mat(SPROUT), mat(0xa6dc5c)];
+  const g = new THREE.Group();
+  const bed = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.36, 0.03, 14), soil);
+  bed.position.y = 0.015;
+  bed.receiveShadow = true;
+  g.add(bed);
+  let n = 0;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const c = new THREE.Mesh(leafClump, clod);
+    c.position.set(Math.cos(a) * 0.34, 0.03, Math.sin(a) * 0.34);
+    c.scale.set(0.075 + random(n++) * 0.02, 0.045 + random(n++) * 0.015, 0.075 + random(n++) * 0.02);
+    c.rotation.y = random(n++) * 3;
+    g.add(c);
+  }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.2, 6), leaf);
+  stem.position.y = 0.12;
+  g.add(stem);
+  const turn = random(n++) * 0.6;
+  for (let i = 0; i < 4; i++) {
+    const a = turn + (i / 4) * Math.PI * 2;
+    const upper = i % 2 === 1;
+    const l = new THREE.Mesh(leafClump, upper ? young : leaf);
+    const reach = upper ? 0.1 : 0.15;
+    l.position.set(Math.cos(a) * reach, upper ? 0.27 : 0.2, Math.sin(a) * reach);
+    l.scale.set(upper ? 0.11 : 0.15, 0.03, upper ? 0.06 : 0.08);
+    l.rotation.set(0, -a, upper ? 0.6 : 0.35, 'YXZ');
+    l.castShadow = true;
+    g.add(l);
+  }
+  return g;
 }
 
 /** A fallen hedge wedged in a gap: a thick slab of leaves, level with the floor, with twigs hanging under it. */

@@ -1,0 +1,43 @@
+title: Seedling Lab (prototypes)
+
+=== seedlab-01
+par: 26
+name: The Way Home
+idea: The goal is next door, behind a bridge, and the switch isn't far. But a hedge springs up wherever you leave a seedling, and lying down you can't push it over. So the short way only works once.
+switches: 0
+light: s
+............
+.S0#G..####.
+.#.....#..#.
+.#.....o..#.
+.######`..#.
+....#.....#.
+....#.....#.
+....#######.
+............
+
+=== seedlab-02
+par: 22
+name: Homegrown
+idea: The goal is just across the gap, and there's nothing to cross on yet. Grow a hedge, get round to the right side of it, and push.
+light: s
+.........
+.S....##.
+.#...`##.
+.#..##.G.
+.#####...
+..####...
+..###....
+.........
+
+=== seedlab-03
+par: 28
+name: Two at Once
+idea: Two seedlings side by side, and one gap past them. One roll can leave both, but a hedge can't fall onto a hedge that's still standing, so the near one has to go somewhere else.
+light: s s
+...........
+.#####.....
+.#.###``.G.
+.#.####....
+.S.........
+...........

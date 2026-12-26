@@ -6,7 +6,7 @@
 //   lava stream's dry bed as '_'. SHOW=1 draws the board after
 //   every move. Stops at the first fall or win. Use it to check a route you have in mind, or to replay
 //   a playtester's moves.
-import { blockCells, crackStands, hedgeFell, holed, initialState, isBridge, isBridged, isSolid, isWall, lavaAt, layerView, play, stoneAt, tileAt, wallUp } from '../../src/game/rules';
+import { blockCells, crackStands, hedgeFell, hedgeUp, holed, initialState, isBridge, isBridged, isSolid, isWall, lavaAt, layerView, play, stoneAt, tileAt, wallUp } from '../../src/game/rules';
 import { Level, State, Tile } from '../../src/game/types';
 import { plateText, turnedRows } from './plates';
 import { describeMotions, loadDesigns, paintText, parseMoves, stoneText } from './lib';
@@ -47,7 +47,8 @@ function board(rows: string[], full: Level, s: State): string {
           const g = level.groups[y * level.width + x];
           if (isBridge(t) && !isSolid(level, x, y, s.bridges)) return ',';
           if (isWall(t)) return wallUp(t, g, s.bridges, level.bridgesOn) ? c.toUpperCase() : c.toLowerCase();
-          if (t === Tile.Hedge && hedgeFell(g, s.hedges ?? 0)) return '_';
+          if ((t === Tile.Hedge || t === Tile.Seedling) && hedgeFell(g, s.hedges ?? 0)) return '_';
+          if (t === Tile.Seedling && hedgeUp(t, g, s.hedges ?? 0)) return '&';
           if (isBridged(level, x, y, s.hedges ?? 0)) return '_';
           if (c === '\\') return 'O'; // a held switch its stone has left
           return c;

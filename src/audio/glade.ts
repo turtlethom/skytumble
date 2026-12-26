@@ -343,6 +343,23 @@ export const MECHANICS: SoundDef[] = [
     },
   },
   {
+    id: 'hedgeGrow',
+    name: 'Seedling growing',
+    group: 'Mechanics (First Glade\'s, every world\'s default)',
+    seconds: 0.5,
+    variants: 3,
+    parts: [
+      'A seedling shooting up into a hedge: a soft leafy swish whose band sweeps up, the opposite of a hedge tipping, over a quarter of a second.',
+      'Under it a round stretch, a low sine rising from 130 to 260 Hz, and a small wooden pop as it reaches full size.',
+    ],
+    recipe: (k) => {
+      const r = room(k, { seconds: 0.3, mix: 0.16, tone: 2500 });
+      rustle(k, { freq: 1100, sweepTo: 2300, attack: 0.14, decay: 0.16, gain: 0.13, density: 100 }, r);
+      tone(k, { freq: vary(k.rand, 130, 0.05), glideTo: 260, attack: 0.08, decay: 0.16, gain: 0.2 }, r);
+      bar(k, { freq: vary(k.rand, 420, 0.05), t: 0.2, gain: 0.16, decay: 0.07, ratios: WOOD }, r);
+    },
+  },
+  {
     id: 'plankCreak',
     name: 'Old plank creaking',
     group: 'Mechanics (First Glade\'s, every world\'s default)',

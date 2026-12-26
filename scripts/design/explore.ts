@@ -214,7 +214,7 @@ export function hedgeReport(level: Level): string[] {
       const [x, y] = [c.x + DIR_DELTA[d].dx, c.y + DIR_DELTA[d].dy];
       return `${d} ${tileAt(level, x, y) === Tile.Empty ? 'BRIDGES' : tileName(level, x, y, level.bridgesOn)}`;
     });
-    return `hedge ${i} at ${c.x},${c.y}: ${ways.join(' · ')}`;
+    return `${tileAt(level, c.x, c.y) === Tile.Seedling ? 'seedling' : 'hedge'} ${i} at ${c.x},${c.y}: ${ways.join(' · ')}`;
   });
 }
 

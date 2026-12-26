@@ -395,6 +395,7 @@ export const CHAPTER_THEMES: Record<string, Theme> = {
   mine: MINE,
   // A lab, but walls and hedges are for this world, and a green hedge has to read on its grass.
   gladelab: FOREST,
+  seedlab: FOREST,
   // Frost Isle's walls are granite in the snow, and they have to be judged there.
   frostlab: FROST,
   beltlab: FROST,

@@ -83,6 +83,13 @@ export function miniMap(level: Level, colors: string[] = GROUP_COLORS): string {
         parts.push(`<circle cx="${px + 5}" cy="${py + 6}" r="1.5" fill="${HEDGE_LEAF}"/><circle cx="${px + 9}" cy="${py + 8}" r="1.5" fill="${HEDGE_LEAF}"/>`);
         continue;
       }
+      if (t === Tile.Seedling) {
+        const [cx, cy] = [px + CELL / 2, py + CELL / 2];
+        parts.push(`<rect x="${px + 0.5}" y="${py + 0.5}" width="${CELL - 1}" height="${CELL - 1}" rx="2" fill="${FILL[Tile.Floor]}"/>`);
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="#6b4a2c"/>`);
+        parts.push(`<circle cx="${cx - 1.6}" cy="${cy - 0.8}" r="1.7" fill="${HEDGE_LEAF}"/><circle cx="${cx + 1.6}" cy="${cy - 0.8}" r="1.7" fill="${HEDGE_LEAF}"/>`);
+        continue;
+      }
       if (isBridge(t)) {
         const on = bridgeOut(t, g, level.bridgesOn);
         parts.push(

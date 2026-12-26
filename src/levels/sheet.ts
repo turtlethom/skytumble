@@ -28,6 +28,11 @@ export function tileSheet(bridgesOn: number): Level {
   return parseLevel(ROWS, SWITCH_GROUPS, bridgesOn);
 }
 
+/** Seedlings up close (`?sheet=forest&seeds`): sprouts beside a hedge, a fallen one's floor and a plank. Not a puzzle. */
+export function seedSampleFloor(): Level {
+  return lightLevel(parseLevel(['###########', '#`##`#&##f#', 'S###`######', '######o####', '###########'], [0]), 's s s');
+}
+
 /** A strip of floor for close-up samples (`?sheet=toybox&toys`, `?sheet=peaks&aerie`), beside the block. */
 export function toySampleFloor(): Level {
   return parseLevel(['#############', '#############', '#############', 'S############', '#############']);

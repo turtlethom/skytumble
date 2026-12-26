@@ -9,7 +9,7 @@ import type { Chapter } from './format';
 
 export type MechanicId =
   | 'rolling' | 'lying' | 'planks' | 'soft' | 'heavy' | 'walls'
-  | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges'
+  | 'ice' | 'belts' | 'iceWalls' | 'pads' | 'padWalls' | 'flips' | 'lockedRings' | 'shapeWalls' | 'cube' | 'tall' | 'extraHeavy' | 'hedges' | 'seedlings'
   | 'tubes' | 'split' | 'paint' | 'mixing' | 'padPaint' | 'hold' | 'lights' | 'stones' | 'water' | 'sluices' | 'arches' | 'shapesWater' | 'beltsWater' | 'tubesWater' | 'lava' | 'lavaStones' | 'lavaCut' | 'lavaBack' | 'lavaLaunch' | 'ash' | 'bomb' | 'slinger' | 'recoil' | 'mines' | 'dispenser' | 'charge' | 'buried' | 'beams' | 'mirrors' | 'prisms' | 'panes' | 'gem' | 'lightBelts' | 'turntable' | 'portal' | 'switchBelts';
 
 export interface Mechanic {
@@ -193,6 +193,15 @@ export const MECHANICS: Mechanic[] = [
     // Lying, it holds. Then upright, from two tiles away, it topples into the gap and the block walks over it.
     level: parseLevel(['##......', '##......', 'S##&.##G', '........']),
     moves: moves('RRLURDRRRRR'),
+  },
+  {
+    id: 'seedlings',
+    name: 'Seedlings',
+    text: 'A sprout in a ring of soil is floor, standing or lying. Once no part of the block is on it, a hedge grows there and shuts the way back. The hedge is like any other: a standing block topples it, and over a gap it becomes floor, so you can grow a bridge where you need one. Each seedling grows once.',
+    basic: false,
+    // Stand on the sprout, roll away, come round behind the hedge it left, and push it over the gap.
+    level: lightLevel(parseLevel(['........', '.###....', '.###....', 'S##`.##G', '........']), 's'),
+    moves: moves('RRULLDRRRRR'),
   },
   {
     id: 'tubes',
@@ -566,6 +575,7 @@ export function mechanicsIn(level: Level): MechanicId[] {
     }
     else if (t === Tile.ExtraHeavy) found.add('extraHeavy');
     else if (t === Tile.Hedge) found.add('hedges');
+    else if (t === Tile.Seedling) found.add('seedlings');
     else if (t === Tile.ShapeSwitch && groups[i] === 1) found.add('cube');
     else if (t === Tile.ShapeSwitch && groups[i] === 3) found.add('tall');
   });

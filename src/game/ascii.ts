@@ -471,6 +471,7 @@ const CHARS: Record<Tile, string> = {
   [Tile.Gem]: '`',
   [Tile.Crank]: '`',
   [Tile.Portal]: '`',
+  [Tile.Seedling]: '`',
 };
 
 
@@ -489,7 +490,7 @@ export function lightWords(text: string): string[] {
  * order. `e>` an emitter shining that way (`^ v < >`), `e>1` one that starts dark and color 1 turns on and off; `r1` a receiver of switch color 1; `/` or `\` a fixed mirror,
  * `/0` one that color 0 turns to the other slant; `p^` a prism pointing that way, `p^2` one color 2 turns a quarter
  * turn clockwise; `w` a crystal wall; `g` a light pane (`g*7` seven of them); `c` a crystal tile, which turns the block to crystal and back; `b>1` a belt that runs backward while color 1 is switched; `t5,2` a turn button for the
- * turntable whose middle tile is 5,2, turning clockwise (`t5,2-` counterclockwise: Turntable Lab); `o0` a portal ring of pair 0 (`o1` pair 1: Portal Lab). Pieces past the last entry are crystal walls.
+ * turntable whose middle tile is 5,2, turning clockwise (`t5,2-` counterclockwise: Turntable Lab); `o0` a portal ring of pair 0 (`o1` pair 1: Portal Lab); `s` a seedling (Seedling Lab). Pieces past the last entry are crystal walls.
  */
 export function lightLevel(level: Level, text: string): Level {
   const words = lightWords(text);
@@ -523,6 +524,13 @@ export function lightLevel(level: Level, text: string): Level {
       const pair = Number(w.slice(1));
       if (!/^o\d$/.test(w) || pair >= MAX_PORTALS) throw new Error(`light: '${w}' is not a portal ring like o0 or o1`);
       [level.tiles[i], level.groups[i]] = [Tile.Portal, pair];
+      return;
+    }
+    if (w === 's') {
+      const hedges = (level.hedgeCells ??= []);
+      if (hedges.length === MAX_HEDGES) throw new Error(`More than ${MAX_HEDGES} hedges and seedlings`);
+      [level.tiles[i], level.groups[i]] = [Tile.Seedling, hedges.length];
+      hedges.push({ x: i % level.width, y: Math.floor(i / level.width) });
       return;
     }
     if (w === 'c') {
@@ -570,6 +578,7 @@ export function formatLight(level: Level): string {
     else if (t === Tile.Gem) words.push('c');
     else if (t === Tile.Crank) words.push(`t${level.plates![g].x},${level.plates![g].y}${level.plates![g].way < 0 ? '-' : ''}`);
     else if (t === Tile.Portal) words.push(`o${g}`);
+    else if (t === Tile.Seedling) words.push('s');
     else if (t === Tile.Conveyor && g >= 4) words.push('b' + ARROWS[g & 3] + ((g >> 2) - 1));
   });
   while (words[words.length - 1] === 'w') words.pop();

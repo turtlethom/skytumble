@@ -3988,6 +3988,38 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 36-38  → → →✔
 ```
 
+## `seedlab-01` The Way Home
+
+```
+ 1- 5  ↓ ↓ → → ↓
+ 6-10  ↓ → → → →
+11-15  ↑ ↑ ↑ ↑ ←
+16-20  ← ↓● ↓ ← ←
+21-25  ← ← ↑ ↑ →
+26-26  →✔
+```
+
+## `seedlab-02` Homegrown
+
+```
+ 1- 5  ↓ ↓ → ↓ →
+ 6-10  ↑ → ↑ ↓ ←
+11-15  ↓ ← ↓ → ↑
+16-20  → ↑ ↑ ↑ →
+21-22  → ↓✔
+```
+
+## `seedlab-03` Two at Once
+
+```
+ 1- 5  ↑ ↑ → → ↓
+ 6-10  → ↑ ← ↓ →
+11-15  → ← ← ↓ →
+16-20  ↑ ← ← ↓ →
+21-25  → ↑ ← ↑ →
+26-28  → → →✔
+```
+
 ## `oldfrost-06` Heavy Footing
 
 ```

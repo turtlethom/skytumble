@@ -25,7 +25,7 @@ export type SoundId =
   | 'menuMove' | 'menuSelect' | 'menuBack' | 'turnLeft' | 'turnRight'
   | 'promptOpen' | 'promptClose' | 'promptKey' | 'promptBackspace' | 'phraseAccepted' | 'phraseRefused'
   | 'switch' | 'heavySwitch' | 'wallUp' | 'wallDown' | 'bridgeOut' | 'bridgeIn' | 'bridgeStep'
-  | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'plankCreak' | 'plankBreak'
+  | 'hedgeTip' | 'hedgeLand' | 'hedgeLost' | 'hedgeBrush' | 'hedgeGrow' | 'plankCreak' | 'plankBreak'
   | 'iceStep' | 'iceSlide' | 'beltPush'
   | 'padLaunch' | 'padWall'
   | 'flipUp' | 'flipDown' | 'ringLock' | 'ringOpen' | 'ringRattle' | 'peekIn' | 'peekOut'

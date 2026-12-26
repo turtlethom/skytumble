@@ -9,7 +9,7 @@ import { isLesson, lessonDone, lessonPrompt } from './levels/lessons';
 import { Chapter, HandmadeLevel } from './levels/format';
 import { MECHANICS, Mechanic, introducedIn, mechanicsIn } from './levels/mechanics';
 import { MENU_LEVEL } from './levels/menuScene';
-import { craterSheet, crystalSheet, hollowSheet, lagoonSheet, mineSheet, splatterSheet, tileSheet, toySampleFloor, wallSampleFloor, starWallSampleFloor } from './levels/sheet';
+import { craterSheet, crystalSheet, hollowSheet, lagoonSheet, mineSheet, seedSampleFloor, splatterSheet, tileSheet, toySampleFloor, wallSampleFloor, starWallSampleFloor } from './levels/sheet';
 import { NEUTRAL, THEMES, Theme, themeForLevel } from './render/themes';
 import { World, ROLL_MS } from './render/world';
 import { ChapterArrival } from './ui/arrival';
@@ -331,6 +331,10 @@ class Game {
     }
     if (params.has('aerie') && params.has('sheet')) {
       void this.start(toySampleFloor(), 0).then(() => this.world.showAerie());
+      return;
+    }
+    if (params.has('seeds') && params.has('sheet')) {
+      void this.start(seedSampleFloor(), 0);
       return;
     }
     if (params.has('walls') && params.has('sheet')) {
@@ -898,6 +902,8 @@ class Game {
     let carried = rollPaint(from.block, from.paint, dir);
     this.world.carryPaint(carried);
     await this.world.roll(from.block, result.rolled, dir);
+    // Seedlings it left behind shoot up as it lands; nothing waits for them.
+    if (result.grown) this.world.growSeeds(result.grown);
     // The landing sounds as it happens: the roll's animation ends on it. Standing lands smaller and higher.
     if (result.outcome !== 'fall' || result.motions.length) {
       // Onto ice it clinks like glass; on the ice wholly, the clink is the landing.

@@ -39,6 +39,8 @@ export interface StepResult {
   knocked?: boolean;
   /** The empty tile a toppled hedge landed on, which is floor from now on. */
   bridged?: { x: number; y: number };
+  /** Seedlings the block left this move, each a hedge now. */
+  grown?: { x: number; y: number }[];
   /**
    * Raised walls that stopped a slide on the tile before them, kept a belt from pushing, or stopped a
    * flight short (or crashed a sideways hop), in order.
@@ -628,7 +630,16 @@ export function wallUp(tile: Tile, group: number, bridges: number, startBridges:
 /** Which way this hedge fell, or null if it's still up. */
 export function hedgeFell(group: number, hedges: number): Dir | null {
   const fell = (hedges >> (group * HEDGE_BITS)) & 7;
-  return fell ? DIRS[fell - 1] : null;
+  return fell && fell !== GROWN ? DIRS[fell - 1] : null;
+}
+
+/** A seedling's hedge is up: its three bits in `State.hedges`, past the four ways one can fall. */
+const GROWN = 5;
+
+/** Whether a hedge stands on this tile: one that hasn't fallen, or a seedling's that has grown and hasn't. */
+export function hedgeUp(tile: Tile, group: number, hedges: number): boolean {
+  if (tile === Tile.Hedge) return !hedgeFell(group, hedges);
+  return tile === Tile.Seedling && ((hedges >> (group * HEDGE_BITS)) & 7) === GROWN;
 }
 
 const HEDGE_BITS = 3;
@@ -685,7 +696,7 @@ function standsUp(level: Level, x: number, y: number, state: State): boolean {
   if (isWall(t)) return wallUp(t, groupAt(level, x, y), state.bridges, level.bridgesOn);
   if (isSluice(t)) return sluiceUp(t, groupAt(level, x, y), state.bridges, level.bridgesOn);
   if (t === Tile.Spring || t === Tile.Vent || t === Tile.Slinger || isCrystal(t)) return true;
-  return t === Tile.Hedge && !hedgeFell(groupAt(level, x, y), state.hedges ?? 0);
+  return hedgeUp(t, groupAt(level, x, y), state.hedges ?? 0);
 }
 
 /**
@@ -738,7 +749,7 @@ function obstacle(level: Level, state: State, from: Block, to: Block, dir: Dir, 
   const cells = blockCells(to);
   if (dir === 'left' || dir === 'up') cells.reverse();
   for (const [x, y] of cells) {
-    if (standsUp(level, x, y, state)) return { x, y, hedge: tileAt(level, x, y) === Tile.Hedge };
+    if (standsUp(level, x, y, state)) return { x, y, hedge: tileAt(level, x, y) === Tile.Hedge || tileAt(level, x, y) === Tile.Seedling };
     // A gate holds like a raised wall for any part landing on it in the wrong color.
     if (gateHolds(level, to, toPaint, x, y)) return { x, y, hedge: false };
     if (archStops(level, to, x, y)) return { x, y, hedge: false };
@@ -1059,6 +1070,7 @@ export function step(level: Level, state: State, dir: Dir): StepResult {
   // The minefield: the move happens on the board with the floor the mines blew out, and the islands the
   // charges dropped, gone.
   const board = paned(level, state);
+  if (level.tiles.includes(Tile.Seedling)) return grow(level, state, move(board, state, dir));
   if (level.plates) return crank(board, level, state, move(board, state, dir));
   const r = level.bomb || level.charges ? fuse(board, state, move(board, state, dir)) : move(board, state, dir);
   const blown = level.mines || level.charges ? detonate(level, r) : r;
@@ -1531,6 +1543,22 @@ function fuse(level: Level, state: State, r: StepResult): StepResult {
   return r.state.bomb && !r.blast ? blast(level, layerView(level, r.state.layer ?? 0), out) : out;
 }
 
+/**
+ * Seedlings (Seedling Lab, 2026-12-25): each one any part of the block rested on at the move's start, and none does
+ * at its end, grows into a hedge in that move, once. A roll that still covers it leaves it waiting.
+ */
+function grow(level: Level, state: State, r: StepResult): StepResult {
+  if (r.outcome !== 'ok' && r.outcome !== 'win') return r;
+  const now = blockCells(r.state.block);
+  const grown = blockCells(state.block)
+    .filter(([x, y]) => tileAt(level, x, y) === Tile.Seedling && !now.some(([nx, ny]) => nx === x && ny === y))
+    .filter(([x, y]) => !(((state.hedges ?? 0) >> (groupAt(level, x, y) * HEDGE_BITS)) & 7))
+    .map(([x, y]) => ({ x, y }));
+  if (!grown.length) return r;
+  const hedges = grown.reduce((h, c) => h | (GROWN << (groupAt(level, c.x, c.y) * HEDGE_BITS)), r.state.hedges ?? 0);
+  return { ...r, state: { ...r.state, hedges }, grown };
+}
+
 /** A move before any fuse it presses acts: `step` without the mine's blast. */
 function move(level: Level, state: State, dir: Dir): StepResult {
   const rolled = roll(state.block, dir);
@@ -1571,9 +1599,9 @@ function move(level: Level, state: State, dir: Dir): StepResult {
     const [lx, ly] = [x + dx, y + dy];
     const knocked = hit.hedge && state.block.o === 'S' && blockLength(state.block) >= 2 && !standsUp(view, lx, ly, state);
     const fills = knocked && inGrid(view, lx, ly) && !isSolid(view, lx, ly, state.bridges, state.hedges ?? 0) && tileAt(view, lx, ly) === Tile.Empty;
-    const fell = (DIRS.indexOf(dir) + 1) << (groupAt(view, x, y) * HEDGE_BITS);
+    const at = groupAt(view, x, y) * HEDGE_BITS;
     return {
-      state: knocked ? { ...state, hedges: (state.hedges ?? 0) | fell } : state,
+      state: knocked ? { ...state, hedges: ((state.hedges ?? 0) & ~(7 << at)) | ((DIRS.indexOf(dir) + 1) << at) } : state,
       outcome: knocked ? 'ok' : 'bump',
       rolled: state.block,
       motions: [],

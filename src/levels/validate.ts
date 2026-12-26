@@ -231,7 +231,7 @@ function mixesPaint(level: Level): boolean {
 
 function mixesWalls(level: Level): boolean {
   const tiles = [...level.tiles, ...(level.ceiling?.tiles ?? [])];
-  return tiles.includes(Tile.Hedge) && (!!level.ceiling || !!level.startShape || tiles.some((t) => NOT_WITH_HEDGES.includes(t)));
+  return (tiles.includes(Tile.Hedge) || tiles.includes(Tile.Seedling)) && (!!level.ceiling || !!level.startShape || tiles.some((t) => NOT_WITH_HEDGES.includes(t)));
 }
 
 /**
@@ -583,10 +583,20 @@ export function portalErrors(level: Level): string[] {
   return errors;
 }
 
+/** Tiles that may share a level with seedlings: what First Glade has. */
+const SEED_LEVEL = new Set([Tile.Empty, Tile.Floor, Tile.Fragile, Tile.Goal, Tile.SoftSwitch, Tile.HeavySwitch, Tile.Bridge, Tile.BridgeReversed, Tile.WallUp, Tile.WallDown, Tile.Hedge, Tile.Seedling]);
+
+/** Seedlings (Seedling Lab): on one floor with the normal block and First Glade's own pieces. */
+export function seedErrors(level: Level): string[] {
+  if (!level.tiles.includes(Tile.Seedling)) return [];
+  const mixed = level.ceiling || level.startShape || level.startPaint || level.stones || level.bomb || level.tiles.some((t) => !SEED_LEVEL.has(t));
+  return mixed ? ["seedlings only mix with First Glade's pieces: switches, walls, bridges, planks and hedges"] : [];
+}
+
 export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
   // Buried pieces (World 10, phase 3) count as the switches and fuses they are: what colors move, what fires.
   const open = unburied(h.level);
-  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open), ...beamErrors(h.level), ...plateErrors(h.level), ...portalErrors(h.level)];
+  const errors: string[] = [...lightErrors(open), ...stoneErrors(h.level), ...waterErrors(h.level), ...lavaErrors(h.level), ...bombErrors(open), ...beamErrors(h.level), ...plateErrors(h.level), ...portalErrors(h.level), ...seedErrors(h.level)];
   for (const c of wallsOverRings(h.level)) errors.push(`a wall on the other floor over the ring at ${c.x},${c.y}: walls and rings stay out of each other's way, so a ring always has somewhere to land`);
   if (mixesGates(h.level)) errors.push('glass tubes only mix with the basics, shapes, walls and belts, on one floor, until their other interactions are settled');
   if (mixesWalls(h.level)) errors.push('hedges only mix with the basics, on one floor, until their other interactions are settled');
@@ -603,7 +613,7 @@ export function validateLevel(h: HandmadeLevel, chapter: Chapter): LevelReport {
   // and both look like open sky.
   for (const c of h.level.hedgeCells ?? []) {
     if (c.x === 0 || c.y === 0 || c.x === h.level.width - 1 || c.y === h.level.height - 1) {
-      errors.push(`the hedge at ${c.x},${c.y} is on the edge of the grid: pad the grid so it can fall every way`);
+      errors.push(`the ${h.level.tiles[c.y * h.level.width + c.x] === Tile.Seedling ? 'seedling' : 'hedge'} at ${c.x},${c.y} is on the edge of the grid: pad the grid so it can fall every way`);
     }
   }
   if (!h.id.startsWith(`${chapter.id}-`)) errors.push(`id should start with '${chapter.id}-'`);

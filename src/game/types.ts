@@ -170,6 +170,12 @@ export enum Tile {
    * other ring the way is shut, and this one is floor.
    */
   Portal = 48,
+  /**
+   * A seedling (Seedling Lab, 2026-12-25; group = its index in `Level.hedgeCells`, shared with the hedges): floor
+   * until the block has rested any part on it and then left it, when a hedge grows there for good (`hedgeUp`). The
+   * hedge topples like any other, once, and leaves plain floor.
+   */
+  Seedling = 49,
 }
 
 /** The most pairs of portal rings a level may have: each has its own color and symbol. */
@@ -238,7 +244,7 @@ export interface Level {
   start: { x: number; y: number };
   /** Bitmask of bridge groups that start switched on. */
   bridgesOn: number;
-  /** Where each hedge stands, by its index; absent if there are none. */
+  /** Where each hedge stands, or may grow from a seedling, by its index; absent if there are none. */
   hedgeCells?: { x: number; y: number }[];
   /** The block's shape at the start (its length: 1 cube, 3 tall); absent means normal. */
   startShape?: 1 | 3;
@@ -279,7 +285,7 @@ export interface State {
   bridges: number;
   /** 0 on the ground, 1 on the ceiling (gravity flipped). Absent means 0. */
   layer?: number;
-  /** Which way each hedge fell: three bits per hedge, 0 still up, otherwise its index in DIRS + 1. Absent means none fell. */
+  /** Which way each hedge fell: three bits per hedge, 0 still up, otherwise its index in DIRS + 1. A seedling's: 0 not grown, 5 (`GROWN`) up, then the same. Absent means none has changed. */
   hedges?: number;
   /**
    * After a split: the idle cube, standing where it was left. The cube the arrows move is always
