@@ -29,10 +29,11 @@ S#oh##HG.
 === gladelab-04
 par: 11
 name: Timber
-idea: A standing block rolling into a hedge topples it the way it rolled, for one move, even from two tiles away. It lands on the next tile, and if that's a gap, the gap is floor from now on. A lying block just bumps it. The second hedge needs you upright, which takes a detour.
+idea: Stand right beside a hedge and roll into it: it topples that way, for one move. It lands on the next tile, and if that's a gap, the gap is floor from now on. A lying block, or one standing two tiles off, just bumps it. The second hedge needs you upright right beside it, which takes a detour.
+...........
 ...##......
 ...##......
-S#&.##&.##G
+.S&.#&.##G.
 ...........
 
 === gladelab-05

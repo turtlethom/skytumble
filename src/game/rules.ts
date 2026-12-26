@@ -1567,7 +1567,8 @@ function move(level: Level, state: State, dir: Dir): StepResult {
   const paint = rollPaint(state.block, state.paint, dir);
 
   // Rolling into something: the block stays put, even over a gap. A standing block has the weight
-  // to topple a hedge along the roll, which costs a move, unless something standing beyond the hedge
+  // to topple a hedge right beside it along the roll (2026-12-25; from two tiles off it bumps, as with a
+  // stone), which costs a move, unless something standing beyond the hedge
   // stops it falling. Anything else holds, and no move happened.
   const hit = obstacle(view, state, state.block, rolled, dir, paint);
   const other = state.other;
@@ -1597,7 +1598,8 @@ function move(level: Level, state: State, dir: Dir): StepResult {
     const { x, y } = hit;
     const { dx, dy } = DIR_DELTA[dir];
     const [lx, ly] = [x + dx, y + dy];
-    const knocked = hit.hedge && state.block.o === 'S' && blockLength(state.block) >= 2 && !standsUp(view, lx, ly, state);
+    const beside = Math.abs(x - state.block.x) + Math.abs(y - state.block.y) === 1;
+    const knocked = hit.hedge && beside && state.block.o === 'S' && blockLength(state.block) >= 2 && !standsUp(view, lx, ly, state);
     const fills = knocked && inGrid(view, lx, ly) && !isSolid(view, lx, ly, state.bridges, state.hedges ?? 0) && tileAt(view, lx, ly) === Tile.Empty;
     const at = groupAt(view, x, y) * HEDGE_BITS;
     return {

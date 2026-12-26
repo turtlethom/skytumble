@@ -584,6 +584,15 @@ export function hidden(level: Level): string[] {
   if (level.bomb) behindWall(level.bomb.x, level.bomb.y, level.bombEmpty ? 'hatch' : 'crate');
   for (const m of level.mines ?? []) behindWall(m.x, m.y, 'mine');
   for (const s of level.stones ?? []) behindWall(s.x, s.y, 'stone');
+  // A hedge or a grown seedling's hides the tile right behind it: a gap to cross there (ground on both
+  // sides, or straight beyond) can't be read as one (Let It Sleep's second build, the user, 2026-12-25: "the bush is hiding it").
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= level.width || y >= level.height ? Tile.Empty : level.tiles[y * level.width + x]);
+  level.tiles.forEach((t, i) => {
+    const [x, y] = [i % level.width, Math.floor(i / level.width)];
+    if (t !== Tile.Hedge || y < 1 || at(x, y - 1) !== Tile.Empty) return;
+    const ground = (a: number, b: number) => at(a, b) !== Tile.Empty;
+    if ((ground(x - 1, y - 1) && ground(x + 1, y - 1)) || ground(x, y - 2)) out.push(`gap at ${x},${y - 1} is behind the hedge at ${x},${y}`);
+  });
   const lit = level.tiles.includes(Tile.Emitter);
   level.tiles.forEach((t, i) => {
     // In a light level a moving wall is a shutter for the beam: one right behind another color's can't be
@@ -597,6 +606,11 @@ export function hidden(level: Level): string[] {
     const [x, y] = [i % level.width, Math.floor(i / level.width)];
     const color = isSwitch(t) ? `${COLOR[level.groups[i]] ?? ''} ` : '';
     if (behindWall(x, y, `${color}${what}`)) return;
+    // A hedge standing from the start hides the tile right behind it (Hedge Your Bets' seedling, 2026-12-25).
+    if (level.tiles[south] === Tile.Hedge) {
+      out.push(`${color}${what} at ${x},${y} is behind the hedge at ${x},${y + 1}`);
+      return;
+    }
     // A glass tube is about as tall as a wall. The camera looks north from the board's middle, so off
     // centre it looks a little sideways: a tube just south, or one south and one tile toward the middle,
     // covers the tile (toy-15's cube switch hid behind the south line's end). Tubes behind tubes are fine,

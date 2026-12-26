@@ -418,7 +418,7 @@ describe('toppling hedges', () => {
 
   it('fall only one way: the side you knock from decides where they land', () => {
     const level = parseLevel(['..#..', '.#&.#', '..#..', '..S..']);
-    const from = { block: { x: 2, y: 3, o: 'S' as const }, bridges: 0, layer: 0 };
+    const from = { block: { x: 2, y: 2, o: 'S' as const }, bridges: 0, layer: 0 };
     const r = step(level, from, 'up');
     expect(r.bumped).toEqual({ x: 2, y: 1 });
     expect(hedgeFell(0, r.state.hedges ?? 0)).toBe('up');
@@ -466,12 +466,14 @@ describe('toppling hedges', () => {
     expect(r.outcome).toBe('bump');
   });
 
-  it('topple from two tiles away, since the roll would land on them too', () => {
+  it('hold from two tiles away: only a block right beside one topples it, as with a stone (2026-12-25)', () => {
     const level = parseLevel(['S#&.']);
-    const r = step(level, initialState(level), 'right');
-    expect(r.knocked).toBe(true);
+    const start = initialState(level);
+    const r = step(level, start, 'right');
+    expect(r.outcome).toBe('bump');
     expect(r.bumped).toEqual({ x: 2, y: 0 });
-    expect(r.bridged).toEqual({ x: 3, y: 0 });
+    expect(r.knocked).toBeUndefined();
+    expect(r.state).toBe(start);
   });
 
   it('cannot fall onto a hedge still up: a line has to go from the far end or the side', () => {

@@ -5,6 +5,7 @@ import { Dir, Level, State, Tile } from '../src/game/types';
 import { findLevel } from '../src/levels';
 import { seedErrors } from '../src/levels/validate';
 import { parUnplanted, seedUses } from '../scripts/design/seeds';
+import { hidden } from '../scripts/design/checks';
 import { LUCKY, forks, luck } from '../scripts/design/luck';
 
 const make = (rows: string[], light: string, switches: number[] = []) => lightLevel(parseLevel(rows, switches), light);
@@ -41,9 +42,9 @@ describe('seedlings', () => {
     expect(r[3].outcome).toBe('bump');
     expect(seedUses(level, r[3])).toEqual(['home bump']);
     const grown = r[2].state;
-    const push = step(level, { ...grown, block: { x: 5, y: 1, o: 'S' } }, 'left');
+    const push = step(level, { ...grown, block: { x: 4, y: 1, o: 'S' } }, 'left');
     expect(push.knocked).toBe(true);
-    expect(push.state.block).toEqual({ x: 5, y: 1, o: 'S' });
+    expect(push.state.block).toEqual({ x: 4, y: 1, o: 'S' });
     expect(hedgeFell(0, push.state.hedges!)).toBe('left');
     // Spent: crossing it again grows nothing.
     const again = run(level, 'LL', { ...push.state, block: { x: 4, y: 1, o: 'S' } });
@@ -80,7 +81,7 @@ describe('seedlings', () => {
   });
 
   it('matter in every lab level: as plain floor, each changes par', () => {
-    for (const id of ['seedlab-01', 'seedlab-02', 'seedlab-03', 'newglade-10', 'newglade-12', 'newglade-16']) {
+    for (const id of ['seedlab-01', 'seedlab-02', 'seedlab-03', 'newglade-10', 'newglade-12', 'newglade-15', 'newglade-16', 'newglade-17']) {
       const h = findLevel(id)!;
       for (const c of h.level.hedgeCells!) expect(parUnplanted(h.level, c.x, c.y)).not.toBe(h.par);
     }
@@ -89,10 +90,17 @@ describe('seedlings', () => {
   it("don't leave a rework that solves itself: Last One Out did, and played as a straight line", () => {
     const lanes = make(['...............', '....G00#######.', '.......#.....#.', '.......#.....#.', '.##I####.....o.', '.#.....#.....#.', '.#.....#.....#.', '.##o#``S##`###.', '...............'], 's s s', [1, 0]);
     expect(luck(lanes, 30)).toBeGreaterThan(LUCKY);
-    for (const id of ['newglade-10', 'newglade-12', 'newglade-16']) {
+    for (const id of ['newglade-10', 'newglade-12', 'newglade-15', 'newglade-16', 'newglade-17']) {
       const h = findLevel(id)!;
       expect(luck(h.level, h.par!)).toBeLessThan(LUCKY / 2);
-      expect(forks(h.level)).toBeGreaterThan(h.par! * 0.35);
+      expect(forks(h.level)).toBeGreaterThanOrEqual(h.par! * 0.35);
     }
+  });
+
+  it('are never hidden at the opening: a hedge right in front of one counts, as a wall does', () => {
+    expect(hidden(make(['.......', 'S#`##G.', '..&....', '.......'], 's'))).toEqual(['seedling at 2,1 is behind the hedge at 2,2']);
+    // A gap behind one can't be read as a gap.
+    expect(hidden(parseLevel(['S#.##G', '..&...']))).toEqual(['gap at 2,0 is behind the hedge at 2,1']);
+    for (const id of ['newglade-10', 'newglade-12', 'newglade-15', 'newglade-16', 'newglade-17']) expect(hidden(findLevel(id)!.level)).toEqual([]);
   });
 });

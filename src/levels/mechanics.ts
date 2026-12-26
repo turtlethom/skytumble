@@ -188,20 +188,20 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'hedges',
     name: 'Toppling hedges',
-    text: 'A standing block rolling into a hedge topples it the way it rolled, even from two tiles away, and stays put. It lands on the next tile, and an empty tile becomes floor for good, so choose the side you knock it from. Landing on solid ground, it\'s wasted: [Z] takes it back. A lying block just bumps it, and a hedge can\'t fall onto a raised wall or another hedge still up.',
+    text: 'Stand right beside a hedge and roll into it: it topples that way, and the block stays put. It lands on the next tile, and an empty tile becomes floor for good, so choose the side you knock it from. Landing on solid ground, it\'s wasted: [Z] takes it back. A lying block, or one standing two tiles away, just bumps it, and a hedge can\'t fall onto a raised wall or another hedge still up.',
     basic: false,
-    // Lying, it holds. Then upright, from two tiles away, it topples into the gap and the block walks over it.
-    level: parseLevel(['##......', '##......', 'S##&.##G', '........']),
-    moves: moves('RRLURDRRRRR'),
+    // From two tiles away it holds. Then right beside it, it topples into the gap and the block walks over it.
+    level: parseLevel(['##......', '##......', 'S#&.###G', '........']),
+    moves: moves('RURDRRRRR'),
   },
   {
     id: 'seedlings',
     name: 'Seedlings',
     text: 'A sprout in a ring of soil is floor, standing or lying. Once no part of the block is on it, a hedge grows there and shuts the way back. The hedge is like any other: a standing block topples it, and over a gap it becomes floor, so you can grow a bridge where you need one. Each seedling grows once.',
     basic: false,
-    // Stand on the sprout, roll away, come round behind the hedge it left, and push it over the gap.
-    level: lightLevel(parseLevel(['........', '.###....', '.###....', 'S##`.##G', '........']), 's'),
-    moves: moves('RRULLDRRRRR'),
+    // Stand on the sprout, roll away, come round right behind the hedge it left, and push it over the gap.
+    level: lightLevel(parseLevel(['.........', '.###.....', '.###.....', 'S##`.###G', '.........']), 's'),
+    moves: moves('RRULDRRRRR'),
   },
   {
     id: 'tubes',

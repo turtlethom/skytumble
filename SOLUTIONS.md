@@ -64,8 +64,8 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ## `glade-03` Timber
 
 ```
- 1- 5  → → → ↓ →
- 6-10  ↑ → → → →
+ 1- 5  → → → → ↓
+ 6-10  ← ↑ → → →
 11-11  →✔
 ```
 
@@ -73,16 +73,18 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 
 ```
  1- 5  ← ↓ ↓ ← ↑
- 6-10  → ↓ → → →
-11-12  → →✔
+ 6-10  → → ↓ → ↑
+11-15  ← ↓ → → →
+16-16  →✔
 ```
 
 ## `glade-05` Behind the Wall
 
 ```
- 1- 5  → → → →● ←
- 6-10  ← ← ↑ ↑ →
-11-14  → → → →✔
+ 1- 5  ↑ → ↓ → →
+ 6-10  →● ← ← ↑ ↑
+11-15  → ↓ ← ↑ →
+16-18  → → →✔
 ```
 
 ## `glade-06` Half On
@@ -106,9 +108,9 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 
 ```
  1- 5  → ↓ ↓ → →
- 6-10  → → ↑ ↑ ←
-11-15  →● ← ← ← ←
-16-18  ← ← ←✔
+ 6-10  → → ↑ ↑● ↓
+11-15  ← ↑ ← ← ←
+16-19  ← ← ← ←✔
 ```
 
 ## `glade-09` Round the Back
@@ -134,10 +136,10 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 
 ```
  1- 5  ← ↓ ↓ ← ↑
- 6-10  → ↓ → → →
-11-15  → → ↓ ↓ ↓
-16-20  ←● → ↑ ↑ →
-21-21  →✔
+ 6-10  → → ↓ → ↑
+11-15  ← ↓ → → →
+16-20  → ↓ ↓ ↓ ←●
+21-25  → ↑ ↑ → →✔
 ```
 
 ## `glade-12` Soft Steps
@@ -224,14 +226,15 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ## `glade-19` The Long Road
 
 ```
- 1- 5  → → ↓ ↓ ↓
- 6-10  → → ↑ ↑ →●
-11-15  ← ← ← ← ←
-16-20  ↓ ↓● ← ← ←
-21-25  ↑ ↑ ↑ ↑ ↑
-26-30  ↑ ↑ →● → →
-31-35  → ↓● ↓ →● →
-36-40  ↑ ↑ ↑ → →✔
+ 1- 5  ↓ ↓● ← → →
+ 6-10  ↑ → → → →
+11-15  ↑ ↑ ←● ← ←
+16-20  ← ↓ ↓ ← ←●
+21-25  ← ← ↑ ↑ ↑
+26-30  ↑ ↑ ↑ ↑ →●
+31-35  → → → ↓● ↓
+36-40  →● → → → ↑
+41-41  ↑✔
 ```
 
 ## `glade-20` The Hedge Maze
@@ -2791,8 +2794,8 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ## `gladelab-04` Timber
 
 ```
- 1- 5  → → → ↑ →
- 6-10  ↓ → → → →
+ 1- 5  → → → → ↑
+ 6-10  ← ↓ → → →
 11-11  →✔
 ```
 
@@ -2800,7 +2803,7 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 
 ```
  1- 5  ← ↓ ↓ ← ↑
- 6-10  → ↓ → ↑ →
+ 6-10  → → ↓ → ↑
 11-15  → ↓ → → ↓
 16-19  ↓ ↓ ← ←✔
 ```
@@ -4023,12 +4026,13 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ## `newglade-10` Room to Grow
 
 ```
- 1- 5  ← ↓ ↓ ← →
- 6-10  → → ↑ ← ←
-11-15  ↓ → ↑ ← ↓
-16-20  → ↑● ↓ ↓ ←
-21-25  ↑ → ↓ → →
-26-27  ↓ →✔
+ 1- 5  ↓ ← ↓ ↑ ←
+ 6-10  ↓ → → ↑ ←
+11-15  ↓ ↑ → ↓ ←
+16-20  ↓ → ↑ ← ↓
+21-25  → ↑● ↓ ← ↑
+26-30  → ↓ → → ↓
+31-31  →✔
 ```
 
 ## `newglade-12` Mind Your Step
@@ -4042,15 +4046,40 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 26-29  ↑ → ↑ ↑✔
 ```
 
+## `newglade-15` Let It Sleep
+
+```
+ 1- 5  → → → ↑ ↑
+ 6-10  ↑ →● ← ← →●
+11-15  → →● ← ←● ←
+16-20  ↓ ↓ ↓ →● ↓
+21-25  → ↑ → → ←
+26-30  ← ↓ ← ↑● ↓
+31-35  ↑● → → → →
+36-36  →✔
+```
+
 ## `newglade-16` Pay the Toll
 
 ```
- 1- 5  ← ↓ ← ←● ↑
- 6-10  ← → → → ↓
-11-15  → ↑ ← ↓ ←●
-16-20  → → ↑ ← ↓
-21-25  ↓● ↑ → → ↓
-26-26  →✔
+ 1- 5  ↓ ↓ ↑ ← ↑
+ 6-10  → ↑ ← ↓ →●
+11-15  → ←● ← ↑ →
+16-20  → ↓● → → →
+21-25  ↑ ← ↓ → →✔
+```
+
+## `newglade-17` Hedge Your Bets
+
+```
+ 1- 5  ← ← ←● → →
+ 6-10  → → → ← ↑
+11-15  → ↓ → ↑ ←
+16-20  ↓ ← ← ←● →
+21-25  → → → → ↑
+26-30  ↑ → →● → →
+31-35  ←● ← ← ↓ →
+36-40  ↑ →● → ↑ ↑✔
 ```
 
 ## `oldfrost-06` Heavy Footing

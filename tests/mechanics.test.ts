@@ -120,13 +120,13 @@ describe('How To Play scenes', () => {
     expect(results[3].state.block).toEqual({ x: 1, y: 2, o: 'S' });
   });
 
-  it('show a hedge holding against a lying block, then toppling into a gap for a standing one', () => {
+  it('show a hedge holding from two tiles away, then toppling into a gap for a block right beside it', () => {
     const results = run(entry('hedges'));
-    expect(results[1].outcome).toBe('bump');
+    expect(results[0].outcome).toBe('bump');
     const knocks = results.filter((r) => r.knocked);
     expect(knocks).toHaveLength(1);
-    expect(knocks[0].bumped).toEqual({ x: 3, y: 2 });
-    expect(knocks[0].bridged).toEqual({ x: 4, y: 2 });
+    expect(knocks[0].bumped).toEqual({ x: 2, y: 2 });
+    expect(knocks[0].bridged).toEqual({ x: 3, y: 2 });
   });
 
   it('cross the planks without breaking them', () => {

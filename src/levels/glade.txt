@@ -22,14 +22,15 @@ G11#H#S00x
 === glade-03
 par: 11
 name: Timber
-idea: A standing block rolling into a hedge topples it that way and stays put, even from two tiles off. It lands on the next tile, and a gap becomes floor for good. A lying block only bumps it.
+idea: Stand right beside a hedge and roll into it: it topples that way and you stay put. It lands on the next tile, and a gap becomes floor for good. From two tiles off, or lying down, you only bump it.
 ...........
-S#&.##&.##G
+.S&.#&.##G.
 ...##......
 ...##......
+...........
 
 === glade-04
-par: 12
+par: 16
 name: Which Way
 idea: A hedge falls once, whichever way you push it. Your way lies east, so it has to be pushed from the west. Sent any other way, it's spent, and Z takes it back.
 ###S....
@@ -38,7 +39,7 @@ idea: A hedge falls once, whichever way you push it. Your way lies east, so it h
 ...#....
 
 === glade-05
-par: 14
+par: 18
 name: Behind the Wall
 idea: Only one side of the far hedge sends it east, and the wall is standing on that side. Clear the near hedge first and find the switch. Reach the far hedge too early, and you'll knock it the wrong way.
 ..#.....
@@ -77,15 +78,15 @@ idea: A hedge can't fall onto a hedge still standing, so this line won't budge f
 .........
 
 === glade-08
-par: 18
+par: 19
 name: Both Banks
 idea: This gap is two tiles wide, so it takes a hedge from each bank. And the switch you came for costs you the bridge that got you there.
 bridges-on: 0
 .............
-.GH#S#&..&#o#
-....#.....#..
-....#.....#..
-....####00#..
+.G#H#S&..&#o.
+.....#....##.
+.....#....##.
+.....###00##.
 .............
 
 === glade-09
@@ -114,7 +115,7 @@ bridges-on: 0
 .............
 
 === glade-11
-par: 21
+par: 25
 name: Two Gaps
 idea: One hedge, two gaps, and you need what's past both. It can only bridge one, so choose knowing how you'd reach the other.
 ###S.......
@@ -230,7 +231,7 @@ G...o###I#aa#
 .............
 
 === glade-19
-par: 40
+par: 41
 name: The Long Road
 idea: Not every hedge has to bridge something: some are just in the way, and it's fine to spend them. Which ones is the question.
 switches: 1 1 1 0 1
