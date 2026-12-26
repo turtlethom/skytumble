@@ -407,8 +407,9 @@ export const clearOf = (outline: Outline, b: Box) => outline.some(([nx, ny, off]
 /**
  * Where the geodes float, in the scene's own units: going round the turns, each takes the spot that shows it biggest
  * and whole from its turn, and from the other turns it's whole and clear too, or off screen. Null: no room.
+ * `room` can refuse a spot for what else is there (Frost Isle's ridge), and `last` is the sizes tried for a turn that would have none.
  */
-export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vector3[], center: THREE.Vector3, scale: number, count: number, hud: Box[]): (GeodeSpot | null)[] {
+export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vector3[], center: THREE.Vector3, scale: number, count: number, hud: Box[], room: (x: number, y: number, z: number, size: number) => boolean = () => true, last = GEODE_LAST): (GeodeSpot | null)[] {
   const p = new THREE.Vector3();
   const outlines = views.map((cam) => outlineOf(cam, board));
   const shown: Box[][] = views.map(() => []);
@@ -434,7 +435,7 @@ export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vect
   return Array.from({ length: count }, (_, i) => {
     const v = i % views.length;
     let best: (GeodeSpot & { score: number; boxes: (Box | null)[] }) | null = null;
-    for (const sizes of i < views.length ? [GEODE_SIZES, GEODE_LAST] : [GEODE_SIZES]) {
+    for (const sizes of i < views.length ? [GEODE_SIZES, last] : [GEODE_SIZES]) {
       if (best) break;
       for (let deg = 0; deg < 360; deg += 6) {
         const [cos, sin] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
@@ -448,7 +449,7 @@ export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vect
               const score = own.x1 - own.x0;
               if (best && score <= best.score) break;
               const boxes = views.map((_, w) => (w === v ? own : boxAt(w, x, y, z, size)));
-              if (boxes.some((b) => b === false)) continue;
+              if (boxes.some((b) => b === false) || !room(x, y, z, size)) continue;
               best = { x, y, z, size, score, boxes: boxes as (Box | null)[] };
               break;
             }
@@ -465,14 +466,17 @@ export function settleGeodes(views: THREE.PerspectiveCamera[], board: THREE.Vect
 }
 
 /** The HUD's boxes on screen (the title, the score, the buttons), so geodes float clear of them. */
-function hudBoxes(): Box[] {
+export function hudBoxes(): Box[] {
   const stage = document.getElementById('stage')?.getBoundingClientRect();
   if (!stage?.width) return [];
-  return ['.top .brand', '.top .score', '.bottom .actions', '.bottom .help'].flatMap((sel) => {
+  // Dev mode's corner fills in after the level is up, so its place is kept (#dev in style.css).
+  const dev = document.body.classList.contains('dev') ? [{ x0: 1 - 640 / stage.width, x1: 1, y0: 1 - 390 / stage.height, y1: 1 - 192 / stage.height }] : [];
+  const hud = ['.top .brand', '.top .score', '.bottom .actions', '.bottom .help'].flatMap((sel) => {
     const r = document.querySelector(sel)?.getBoundingClientRect();
     if (!r?.width) return [];
     const nx = (px: number) => ((px - stage.left) / stage.width) * 2 - 1;
     const ny = (py: number) => 1 - ((py - stage.top) / stage.height) * 2;
     return [{ x0: nx(r.left), x1: nx(r.right), y0: ny(r.bottom), y1: ny(r.top) }];
   });
+  return [...hud, ...dev];
 }

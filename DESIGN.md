@@ -315,8 +315,8 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 
 - **Where we are:** the labs after Amethyst Spires (*After World 10*). Three are built, played, liked and committed on `main`: turntables (`turnlab`, `c70db9d`), portals (`portallab`, `bcee729`) and belts that switches turn (`beltlab`, committed with this note). **None of these, nor Frost Isle's and First Glade's reworks, are pushed**: ask before pushing. The belts' rules are frozen (2026-12-25); the turntables' and portals' aren't.
 - **To resume:** `git status` (clean), `npm test` (1007 pass), then talk over the next step with the user before building anything.
-- **After First Glade's reworks, discuss a theme pass** (the user, 2026-12-25): "i want to make first glade and frost isle themes better, as i've noticed they have started to look weak in comparison to the other world's stronger themes. everything up to starfall needs a revisit. but let's discuss that after doing the rework." So First Glade, Frost Isle and Windy Peaks; ask whether Starfall itself is included. Nothing is to be built before that talk.
-- **The next step:** First Glade's reworks are in the campaign (2026-12-26, *First Glade's reworks go live*), as Frost Isle's are. Now **the theme talk** (the point above), with nothing built before it. After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
+- **The theme pass** (talked over 2026-12-26; the user: "let's go with your picks, start with frost isle"). Scenery, color and light only, never tiles, blocks or switches; each world keeps its identity and best piece; one world at a time, played before the next. What the strong worlds share: bold color, something near the board, a light source, something to spot. In order: **Frost Isle**, dusk in the far north (built and liked 2026-12-26; *Frost Isle at dusk*); **First Glade**, a forest with a secret (golden sunbeams, richer greens with flowering trees, a tiny shrine or lantern path in the giant tree, shy forest spirits of our own design that peek out and hide); **Windy Peaks**, the wind made visible (strings of bright flags, windmills, blossom petals streaming past, warmer cliffs, kites or gliders); **Starfall**, a light touch only (a ringed moon, a drifting station, more shooting stars).
+- **The next step:** First Glade's reworks are in the campaign (2026-12-26, *First Glade's reworks go live*), as Frost Isle's are. Now **the theme pass** (the point above). After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
 - **Still open from the belt lab** (the user liked it as a whole and didn't answer these one by one): whether it's clear which belts a switch turns; whether pushing against Rush Hour's bottom line is fun or tedious; whether Lane Change wants a bigger rink; whether the reworks should use one switch for belts and a wall or bridge of its color.
 - **Not before its time:** World 12 isn't pitched until every queued idea has had its lab; hardcore levels wait for the user to raise them, after all 20 worlds.
 
@@ -423,6 +423,18 @@ chapter, players must always see where they'd slide.
 
 Status: live. The user sent it live without notes on the open questions (gold in the sky, flakes,
 sparkles), so those stay open if they come up in play.
+
+**Frost Isle at dusk** (2026-12-26, the theme pass; played and liked the same day). It replaces the pink dawn above, whose snow read as sand; tiles, ice, block, ridge shapes, reindeer and cable towers are unchanged.
+
+| Area | As built |
+|---|---|
+| Sky | Deep blue dusk, with the northern lights (`aurora.ts`): green curtains going violet upward, hung round the whole sky so they turn with the camera |
+| Snow | Blue, with slow patches of the lights' green and violet drifting over it. The dark ground makes the pale ice and gaps stand out more than the dawn did |
+| Near the board | Up to eight small floating islets (`islets.ts`), settled by Amethyst Spires' search so none crosses the board from any turn, nor sinks in the ridge: one with a cabin (lit windows, chimney smoke), the rest frosted pines and ice spires |
+| Warm light | The cabin, and a lamp burning at the top of each cable tower |
+| To spot | A snowy owl on the cabin's roof, looking about |
+| Page | The interface's rose is now ice blue; the arrival screen, picker backdrop and island match |
+| If it runs slowly | Cut spindrift, then the aurora's rays, then cloud, then flakes |
 
 **Windy Peaks**, settled in a grilling session 2026-11-02 and changed after playtest: grey stone in
 a strong wind, in a Laputa and Ghibli style, with bare rock and no snow. Its biggest risk is feeling
@@ -1685,11 +1697,13 @@ feedback; batches of 5 levels per round.
 
 **2026-12-25, First Glade's reworks pitched.** The lab committed (`ce3b400`); "freeze the rules, start building last one out and mind your step". All five pitches stand: `10` Three Hedges (its right half is `glade-08`'s board) → **Last One Out** (two errands, three lanes, a sprout in each: every lane closes behind you); `12` Soft Steps (counting presses nobody can see) → **Mind Your Step** (a patch of sprouts: lying wakes two, standing one); `15` Last Clearing (nine presses, 200 of 533 positions dead) → **Both Ends** (two gaps, no hedges: grow a bridge to get out and another to get back); `16` Upstream (a heavy switch pressed twice running) → **Pay the Toll** (each press of the round switch costs a lane); `17` Combination (six presses on four bunched switches) → **Hedge Your Bets** (an old hedge and a sprout side by side). Kept: `01`…`09`, `11`, `18`, `20`; next in line if more are wanted: `13`, `14`, `19`.
 
+**2026-12-26, the theme pass begins with Frost Isle.** The reworks' move committed (`362dd4e`). Eight worlds compared side by side; the user took all of Claude's picks (*The theme pass* under *Pick up here*). Frost Isle's first version built: *Frost Isle at dusk*. Found on the way: the aurora painted over the block on `frost-20`, and an islet sunk in a mountain on `frost-18`, both fixed. Played the same day: the aurora is right, dark enough, the islets a good size. "there should be some movement of the reindeer in frost isle's world map backdrop, similar to how the better biomes have some sort of moving objects" → the herd walks the painted ridge (`bd-herd`), following its line, legs stepping; it holds still while the game sleeps or motion is reduced. The other early worlds' passes should check their backdrops for the same.
+
 **2026-12-26, First Glade's reworks go live.** "commit it, then move the reworks into first glade": the maze committed (`243bc8a`), the six moved in. No notes yet on Mind Your Step, the maze, or the last builds of Let It Sleep and Hedge Your Bets.
 - **Slots:** `10` Room to Grow (31, seedlings' first level: two of them, no walls), `12` Pay the Toll (25), `15` Mind Your Step (35), `16` Let It Sleep (36), `17` Hedge Your Bets (40), `20` Heart of the Maze (52). Every level that stays kept its number; Pay the Toll, Mind Your Step and Let It Sleep changed places from their lab numbers (`16`, `12`, `15`) so the pars climb: 31, 25, 25, 26, 32, 35, 36, 40, 38, 41, 52 from `10` on.
 - **The Archive** has the old `10`, `12`, `15`, `16`, `17` and `20` word for word (`oldglade.txt`). The lab section `newglade` is gone.
 - **Old saves** (`REWORKS`, `glade-2026-12`): cleared once are the six new slots and `03`, `04`, `05`, `08`, `11`, `19`, whose board or par changed with the hedge rule. Whatever was open stays open. Only the maze's lab score is carried over: the other five were rebuilt in the lab after being played.
-- **Still open:** `glade-18` Crossed Lines has a gap to cross hidden right behind a hedge (`lint`); asked, no answer yet.
+- `glade-18` Crossed Lines has a gap to cross right behind a hedge (`lint` flags it). It stays (the user, 2026-12-26): "leave it as i can see the gap and it is readable".
 
 **2026-12-26, the maze redesigned: Heart of the Maze** (`newglade-20`, to replace `glade-20`, waiting for the user's playtest). "commit it, then start on the glade-20 maze": Mind Your Step committed (`303f7d4`), no notes on it yet. The old maze: par 39, 998 positions, none stuck, one switch idle, six straight rolls to finish.
 - **Par 52** (45 to 50 was planned), 2575 positions, 560 dead (22%), luck 0.0%, forks 25 of 52. Three colors: fixed down each makes it shorter (blue 46, orange 30, purple 43), fixed up can't be won. Every wall, switch, seedling and hedge changes par.

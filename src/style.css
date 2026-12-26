@@ -258,7 +258,7 @@ body[data-theme='forest'] .brand p {
   background: rgba(255, 249, 234, 0.72);
 }
 
-/* Big soft clouds, far off behind the canvas: summer white in First Glade, gold-lit in Frost Isle. */
+/* Big soft clouds, far off behind the canvas: summer white in First Glade. */
 #sky {
   display: none;
   position: fixed;
@@ -268,7 +268,6 @@ body[data-theme='forest'] .brand p {
 }
 
 body[data-theme='forest'] #sky,
-body[data-theme='frost'] #sky,
 body[data-theme='peaks'] #sky,
 body[data-theme='toybox'] #sky,
 body[data-theme='lagoon'] #sky {
@@ -304,24 +303,36 @@ body.asleep #sky * {
   }
 }
 
-/* Frost Isle: a peach-to-blue dawn over rose-lilac haze. */
+/* Frost Isle: dusk in the far north, deep blue down to a pale glow, over blue haze (the northern lights are in the scene, render/aurora.ts). */
 body[data-theme='frost'],
 .theme-of[data-theme='frost'] {
-  --accent: #b1687e;
-  --accent-ink: #fff8f6;
-  --glass: rgba(255, 251, 250, 0.88);
-  --glass-border: rgba(255, 245, 244, 0.95);
-  --shadow: 0 6px 24px rgba(90, 60, 90, 0.2);
-  --cloud-under: #f4c489;
-  --cloud-under-clear: rgba(244, 196, 137, 0);
-  --panel: linear-gradient(180deg, #ffffff, #f2e3ea);
-  --panel-edge: #b1687e;
-  --select: #99526a;
-  --title: #8d4f66;
+  --accent: #2f74b8;
+  --accent-ink: #f4faff;
+  --glass: rgba(246, 250, 255, 0.9);
+  --glass-border: rgba(236, 244, 255, 0.95);
+  --shadow: 0 6px 24px rgba(14, 24, 66, 0.32);
+  --panel: linear-gradient(180deg, #ffffff, #dfeafa);
+  --panel-edge: #4d8bcb;
+  --select: #2a68a8;
+  --title: #27578c;
   --btn: #ffffff;
-  --btn-edge: #dcbccb;
+  --btn-edge: #b4cdea;
   --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1'/%3E%3C/svg%3E");
-  background: linear-gradient(180deg, #7fb0e8 0%, #b6c7e6 16%, #f3d2c2 34%, #eccfd8 55%, #e3cde3 100%);
+  background: linear-gradient(180deg, #16235c 0%, #2b428c 14%, #5877c0 30%, #6b86c8 55%, #5f78bd 100%);
+}
+
+/* The dusk is dark behind the level's text and the controls' line. */
+body[data-theme='frost'] .brand p {
+  width: fit-content;
+  margin-left: -8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(246, 250, 255, 0.86);
+}
+
+body[data-theme='frost'] .help {
+  color: #eef4ff;
+  text-shadow: 0 1px 2px rgba(10, 18, 60, 0.85);
 }
 
 /* Windy Peaks: open blue sky over bright pale haze, kept light so the grey rock doesn't feel heavy. */
@@ -1020,11 +1031,13 @@ body[data-theme='forest'] .dialog h2::after {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath d='M3 17C50 14 120 9 197 5c-1 2-3 3-6 4C125 14 60 18 5 21c-3 0-4-3-2-4z'/%3E%3Cpath d='M150 8c6-6 14-8 22-7-8 2-14 5-18 10z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 .arrival[data-theme='frost'] {
-  color: #a65f74;
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85);
+  color: #f2f8ff;
+  text-shadow: 0 2px 0 #3f6fb5, 0 6px 22px rgba(80, 240, 180, 0.35);
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath fill='%23a9c8ea' d='M8 9h184l-6 7H14z'/%3E%3Cpath fill='%23ffffff' d='M30 10h70v1.6H30zM112 10h22v1.6h-22z'/%3E%3Cpath fill='%23ffffff' d='M176 6l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z'/%3E%3C/svg%3E") center 57% / min(60vw, 660px) clamp(18px, 2.8vw, 34px) no-repeat,
-    linear-gradient(180deg, #b9cff0 0%, #dcd6e8 30%, #f5ddd2 58%, #fbf1ea 100%);
+    radial-gradient(ellipse 70% 16% at 30% 20%, rgba(84, 255, 176, 0.5), rgba(84, 255, 176, 0)),
+    radial-gradient(ellipse 60% 14% at 76% 13%, rgba(176, 108, 255, 0.5), rgba(176, 108, 255, 0)),
+    linear-gradient(180deg, #16235c 0%, #2b428c 40%, #4d6bb8 74%, #7f97d8 100%);
 }
 .arrival[data-theme='frost']::before {
   background:
@@ -1038,21 +1051,21 @@ body[data-theme='forest'] .dialog h2::after {
 }
 .arrival[data-theme='frost']::after {
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23c3d6f0' stroke-width='2.2' stroke-linecap='round' transform='rotate(20 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 36% 30% / 3.5vmin 3.5vmin no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23c3d6f0' stroke-width='2.2' stroke-linecap='round' transform='rotate(5 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 60% 22% / 4vmin 4vmin no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23d9c3d6' stroke-width='2.2' stroke-linecap='round' transform='rotate(25 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 90% 50% / 3vmin 3vmin no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23c3d6f0' stroke-width='2.2' stroke-linecap='round' transform='rotate(40 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 8% 48% / 3.5vmin 3.5vmin no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23d9c3d6' stroke-width='2.2' stroke-linecap='round' transform='rotate(12 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 52% 84% / 3vmin 3vmin no-repeat;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%239dbcec' stroke-width='2.2' stroke-linecap='round' transform='rotate(20 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 36% 30% / 3.5vmin 3.5vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%239dbcec' stroke-width='2.2' stroke-linecap='round' transform='rotate(5 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 60% 22% / 4vmin 4vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%2387aee0' stroke-width='2.2' stroke-linecap='round' transform='rotate(25 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 90% 50% / 3vmin 3vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%239dbcec' stroke-width='2.2' stroke-linecap='round' transform='rotate(40 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 8% 48% / 3.5vmin 3.5vmin no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%2387aee0' stroke-width='2.2' stroke-linecap='round' transform='rotate(12 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") 52% 84% / 3vmin 3vmin no-repeat;
 }
 .arrival.drift[data-theme='frost']::after {
   animation: arrival-fall 3s ease-out both;
 }
 body[data-theme='frost'] .dialog {
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23c9a3b4' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") left 9px top 9px / 20px 20px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%2387aee0' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") left 9px top 9px / 20px 20px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23a9c3e6' stroke-width='2.2' stroke-linecap='round' transform='rotate(20 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") left 32px top 7px / 12px 12px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23a9c3e6' stroke-width='2.2' stroke-linecap='round' transform='rotate(10 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") right 9px bottom 8px / 22px 22px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23c9a3b4' stroke-width='2.2' stroke-linecap='round' transform='rotate(30 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") right 34px bottom 6px / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%2387aee0' stroke-width='2.2' stroke-linecap='round' transform='rotate(30 12 12)'%3E%3Cpath d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M12 6.5 9.6 4.4M12 6.5l2.4-2.1M12 17.5l-2.4 2.1M12 17.5l2.4 2.1M3.8 7.25l.6 3.1M3.8 7.25l3-.9M20.2 16.75l-.6-3.1M20.2 16.75l-3 .9M3.8 16.75l3 .9M3.8 16.75l.6-3.1M20.2 7.25l-3-.9M20.2 7.25l-.6 3.1'/%3E%3C/g%3E%3C/svg%3E") right 34px bottom 6px / 11px 11px no-repeat,
     var(--panel);
 }
 body[data-theme='frost'] .dialog h2::after {
@@ -2581,7 +2594,37 @@ body.at-menu .bottom {
   }
 }
 
+/* Frost Isle's reindeer walking the ridge: the way itself (`bd-herd`) is written with the backdrop, from the ridge's line. */
+.bd-herd {
+  animation: bd-herd var(--dur) linear var(--delay) infinite;
+}
+.bd-stride {
+  animation: bd-stride var(--dur) ease-in-out var(--delay) infinite alternate;
+}
+@keyframes bd-stride {
+  from {
+    transform: rotate(20deg);
+  }
+  to {
+    transform: rotate(-20deg);
+  }
+}
+.bd-nod {
+  animation: bd-nod var(--dur) ease-in-out var(--delay) infinite alternate;
+}
+@keyframes bd-nod {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+
 body.asleep .bd-drift,
+body.asleep .bd-herd,
+body.asleep .bd-stride,
+body.asleep .bd-nod,
 body.asleep .bd-wings,
 body.asleep .bd-sway,
 body.asleep .bd-bob,
@@ -2600,6 +2643,9 @@ body.asleep .sm-float {
     display: none;
   }
   .sm-float,
+  .bd-herd,
+  .bd-stride,
+  .bd-nod,
   .bd-sway,
   .bd-bob,
   .bd-lift,
@@ -2691,9 +2737,9 @@ body.asleep .sm-float {
 .sm-island.frost,
 .sm-grid.frost {
   --top: linear-gradient(#fbfbff, #d9e6fb);
-  --edge: #dbb3c6;
-  --cliff: #a39bc2;
-  --cliff-dark: #6c6490;
+  --edge: #8fb4e4;
+  --cliff: #6f86c0;
+  --cliff-dark: #3c4f8c;
 }
 
 .sm-island.lab,

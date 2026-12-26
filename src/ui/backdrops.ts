@@ -208,7 +208,7 @@ function cayBackdrop(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Frost Isle: dawn over snowy summits sinking into rose-lilac haze, the long ridge with reindeer on its
+// Frost Isle: northern lights at dusk over snowy summits sinking into blue haze, the long ridge with reindeer on its
 // crest, and the old mine's rusted lattice towers hung with slack cable (render/frost.ts, ridge.ts).
 
 /** A snowy summit: lilac rock with a jagged snow cap. */
@@ -227,18 +227,25 @@ function summit(x: number, base: number, w: number, h: number, rock: string, sha
     `<path fill="${snow}" d="M${r1(top[0])} ${r1(top[1])}${jag}"/>`;
 }
 
-/** A reindeer walking along +x, feet at (x, y). */
-function reindeer(x: number, y: number, k: number, color: string, step = 0): string {
+/**
+ * A reindeer walking along +x, feet at the origin. Its legs step in the four beats of a walk (hind, fore, hind, fore),
+ * as in the level (ridge.ts), and its head nods twice a stride. `begin` puts each animal at its own place in the stride.
+ */
+function reindeer(k: number, color: string, begin: number): string {
   const s = (n: number) => r1(n * k);
-  const legs = [-7, -4, 5, 8].map((lx, i) => {
-    const swing = (i % 2 ? 1 : -1) * step * 1.5;
-    return `M${r1(x + lx * k)} ${r1(y - 9 * k)}L${r1(x + (lx + swing) * k)} ${r1(y)}`;
-  });
+  const STRIDE = 1.2;
+  // Hind and fore on the far side, then the near side, each a quarter of a stride after the last.
+  const legs = [[-7, 0.5], [5, 0.75], [-4, 0], [8, 0.25]]
+    .map(([x, beat]) => `<path class="bd-stride" fill="none" stroke-width="${s(1.8)}" d="M${s(x)} ${s(-10)}L${s(x)} 0" style="transform-origin:${s(x)}px ${s(-10)}px;--dur:${STRIDE / 2}s;--delay:${r1((begin - beat * STRIDE - 9) * 10) / 10}s"/>`)
+    .join('');
   return `<g fill="${color}" stroke="${color}" stroke-linecap="round">
-    <ellipse cx="${r1(x)}" cy="${r1(y - 11 * k)}" rx="${s(10)}" ry="${s(4.2)}" stroke="none"/>
-    <path fill="none" stroke-width="${s(1.8)}" d="${legs.join('')}M${r1(x + 8 * k)} ${r1(y - 13 * k)}L${r1(x + 12 * k)} ${r1(y - 19 * k)}"/>
-    <ellipse cx="${r1(x + 14 * k)}" cy="${r1(y - 19.5 * k)}" rx="${s(3.4)}" ry="${s(2)}" stroke="none" transform="rotate(20 ${r1(x + 14 * k)} ${r1(y - 19.5 * k)})"/>
-    <path fill="none" stroke-width="${s(1.1)}" d="M${r1(x + 12.5 * k)} ${r1(y - 21 * k)}l${s(-3)} ${s(-6)}l${s(-3)} ${s(-1)}M${r1(x + 11 * k)} ${r1(y - 24 * k)}l${s(2)} ${s(-3)}M${r1(x + 13.5 * k)} ${r1(y - 21 * k)}l${s(1)} ${s(-6)}l${s(3)} ${s(-2)}"/>
+    ${legs}
+    <ellipse cx="0" cy="${s(-11)}" rx="${s(10)}" ry="${s(4.2)}" stroke="none"/>
+    <g class="bd-nod" style="transform-origin:${s(8)}px ${s(-13)}px;--dur:${STRIDE / 2}s;--delay:${begin - 9}s">
+      <path fill="none" stroke-width="${s(2.6)}" d="M${s(8)} ${s(-13)}L${s(12)} ${s(-19)}"/>
+      <ellipse cx="${s(14)}" cy="${s(-19.5)}" rx="${s(3.4)}" ry="${s(2)}" stroke="none" transform="rotate(20 ${s(14)} ${s(-19.5)})"/>
+      <path fill="none" stroke-width="${s(1.1)}" d="M${s(12.5)} ${s(-21)}l${s(-3)} ${s(-6)}l${s(-3)} ${s(-1)}M${s(11)} ${s(-24)}l${s(2)} ${s(-3)}M${s(13.5)} ${s(-21)}l${s(1)} ${s(-6)}l${s(3)} ${s(-2)}"/>
+    </g>
   </g>`;
 }
 
@@ -270,16 +277,16 @@ function frostBackdrop(): string {
   let far = '';
   for (let i = 0; i < 14; i++) {
     const x = -380 + i * 180 + rand() * 80;
-    far += summit(x, 640, 240 + rand() * 120, 170 + rand() * 120, '#c3b8d6', '#ad9fc6', '#fbf0f2', (rand() - 0.5) * 0.25);
+    far += summit(x, 640, 240 + rand() * 120, 170 + rand() * 120, '#4a62a8', '#3c5296', '#a8c0ee', (rand() - 0.5) * 0.25);
   }
   let near = '';
   for (let i = 0; i < 9; i++) {
     const x = -360 + i * 300 + rand() * 120;
-    near += summit(x, 760, 300 + rand() * 120, 170 + rand() * 90, '#a59cc8', '#8e85b8', '#f8ecee', (rand() - 0.5) * 0.3);
+    near += summit(x, 760, 300 + rand() * 120, 170 + rand() * 90, '#33457f', '#28386f', '#93aee6', (rand() - 0.5) * 0.3);
   }
   // Towers along the crest, slack cable between them.
   const towerXs = [250, 760, 1270];
-  const towers = towerXs.map((x, i) => latticeTower(x, crest(x) + 6, 120 - i * 8, (i - 1) * 0.04, '#7b4a32')).join('');
+  const towers = towerXs.map((x, i) => latticeTower(x, crest(x) + 6, 120 - i * 8, (i - 1) * 0.04, '#2b2f4e')).join('');
   const tops = towerXs.map((x, i) => [x + ((i - 1) * 0.04) * (120 - i * 8), crest(x) + 6 - (120 - i * 8)]);
   let cable = `M${-400} ${r1(tops[0][1] + 40)}Q${r1((tops[0][0] - 400) / 2)} ${r1(tops[0][1] + 60)} ${r1(tops[0][0])} ${r1(tops[0][1])}`;
   for (let i = 1; i < tops.length; i++) {
@@ -287,45 +294,71 @@ function frostBackdrop(): string {
     cable += `Q${r1((a[0] + b[0]) / 2)} ${r1(Math.max(a[1], b[1]) + 55)} ${r1(b[0])} ${r1(b[1])}`;
   }
   cable += `Q${r1((tops[2][0] + 2000) / 2)} ${r1(tops[2][1] + 60)} 2000 ${r1(tops[2][1] + 30)}`;
-  const herd = [430, 470, 500, 1010, 1050].map((x, i) => reindeer(x, crest(x) + 2, 1.15, '#4f3f52', i % 2 ? 1 : -1)).join('');
+  // The herd: groups of three walking the crest, spaced so one is always crossing. The way over the rises and dips is
+  // the ridge's own line, written out as keyframes; each animal is on it at its own moment, so it keeps its feet down.
+  const [walkFrom, walkTo, walkSeconds, groups] = [-400, 2000, 150, 5];
+  const at = (t: number) => `translate(${r1(walkFrom + (walkTo - walkFrom) * t)}px, ${r1(crest(walkFrom + (walkTo - walkFrom) * t) + 2)}px)`;
+  const way = Array.from({ length: 61 }, (_, i) => `${r1((i / 60) * 1000) / 10}%{transform:${at(i / 60)}}`).join('');
+  let herd = `<style>@keyframes bd-herd{${way}}</style>`;
+  for (let g = 0; g < groups; g++) {
+    [0, 36, 78].forEach((behind, i) => {
+      const t = (g + 0.45) / groups - behind / (walkTo - walkFrom);
+      // Where it stands if motion is turned off is where it starts.
+      herd += `<g class="bd-herd" style="transform:${at(t)};--dur:${walkSeconds}s;--delay:${r1(-t * walkSeconds * 10) / 10}s">${reindeer(i === 2 ? 1 : 1.15, '#161c3c', i * 0.4 + g * 0.3)}</g>`;
+    });
+  }
+  // The northern lights: curtains of narrow strips along a waving hem, each fading upward.
+  let lights = '';
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i < 240; i++) {
+      const x = -400 + i * 10;
+      const hem = 300 - k * 95 + 46 * Math.sin(x * 0.0042 + k * 2) + 20 * Math.sin(x * 0.011 + k);
+      const tall = 170 + 70 * Math.sin(x * 0.017 + k * 3) + 34 * Math.sin(x * 0.05 + k);
+      const glow = 0.62 + 0.38 * Math.sin(x * 0.006 + k * 2.6);
+      lights += `<rect x="${x}" y="${r1(hem - tall)}" width="10" height="${r1(tall)}" fill="url(#bd-frost-green)" opacity="${Math.round(glow * 100) / 100}"/>`;
+    }
+  }
+  const lamps = tops.map(([x, y]) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="20" fill="url(#bd-frost-lamp)"/>`).join('');
   // Snowflakes drift down: the ambient touch.
   let flakes = '';
   for (let i = 0; i < 16; i++) {
     const x = rand() * 1600;
-    flakes += `<circle class="bd-drift bd-snow" cx="0" cy="0" r="${r1(2 + rand() * 2.5)}" fill="#fffafa" opacity="0.85" style="--x:${r1(x)}px;--y:-20px;--delay:${r1(-rand() * 30)}s;--dur:${r1(22 + rand() * 16)}s"/>`;
+    flakes += `<circle class="bd-drift bd-snow" cx="0" cy="0" r="${r1(2 + rand() * 2.5)}" fill="#f2f7ff" opacity="0.85" style="--x:${r1(x)}px;--y:-20px;--delay:${r1(-rand() * 30)}s;--dur:${r1(22 + rand() * 16)}s"/>`;
   }
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-frost-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#7fb0e8"/><stop offset="0.2" stop-color="#b6c7e6"/><stop offset="0.42" stop-color="#f3d2c2"/><stop offset="0.66" stop-color="#eccfd8"/><stop offset="1" stop-color="#e3cde3"/>
+        <stop offset="0" stop-color="#121d50"/><stop offset="0.3" stop-color="#26397f"/><stop offset="0.55" stop-color="#4f6db6"/><stop offset="1" stop-color="#5f78bd"/>
       </linearGradient>
-      <radialGradient id="bd-frost-sun" cx="0.22" cy="0.44" r="0.32">
-        <stop offset="0" stop-color="#fff4e2" stop-opacity="0.95"/><stop offset="1" stop-color="#fff4e2" stop-opacity="0"/>
-      </radialGradient>
+      <linearGradient id="bd-frost-green" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#b06cff" stop-opacity="0"/><stop offset="0.5" stop-color="#9a86ff" stop-opacity="0.35"/><stop offset="0.93" stop-color="#54ffb0" stop-opacity="0.75"/><stop offset="1" stop-color="#54ffb0" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="bd-frost-lamp"><stop offset="0" stop-color="#ffe0a0"/><stop offset="0.35" stop-color="#ffb347" stop-opacity="0.8"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
       <linearGradient id="bd-frost-haze" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#e3cde3" stop-opacity="0"/><stop offset="1" stop-color="#e3cde3" stop-opacity="0.95"/>
+        <stop offset="0" stop-color="#5f78bd" stop-opacity="0"/><stop offset="1" stop-color="#5f78bd" stop-opacity="0.95"/>
       </linearGradient>
     </defs>
     <rect width="1600" height="900" fill="url(#bd-frost-sky)"/>
-    <rect width="1600" height="900" fill="url(#bd-frost-sun)"/>
+    <g class="bd-layer" data-depth="0.05" shape-rendering="crispEdges">${lights}</g>
     <g class="bd-layer" data-depth="0.1">
       ${far}
       <rect x="-400" y="520" width="2400" height="130" fill="url(#bd-frost-haze)"/>
-      <rect x="-400" y="640" width="2400" height="300" fill="#e3cde3"/>
-      <g fill="#fff0ea" opacity="0.9"><ellipse cx="120" cy="650" rx="260" ry="26"/><ellipse cx="700" cy="660" rx="320" ry="30"/><ellipse cx="1380" cy="648" rx="300" ry="24"/></g>
+      <rect x="-400" y="640" width="2400" height="300" fill="#5f78bd"/>
+      <g fill="#7f97d8" opacity="0.9"><ellipse cx="120" cy="650" rx="260" ry="26"/><ellipse cx="700" cy="660" rx="320" ry="30"/><ellipse cx="1380" cy="648" rx="300" ry="24"/></g>
     </g>
     <g class="bd-layer" data-depth="0.3">
-      <path fill="#8e88bc" d="${ridge(ridgePts.map((y) => y + 40), -400, 2000, 900)}"/>
-      <path fill="#f2e3e6" d="${ridge(ridgePts, -400, 2000, 900)}"/>
-      <path fill="#d9c9da" d="${ridge(ridgePts.map((y, i) => y + 26 + (i % 3) * 6), -400, 2000, 900)}"/>
-      <path fill="none" stroke="#5c3a2a" stroke-width="1.6" d="${cable}"/>
+      <path fill="#33457f" d="${ridge(ridgePts.map((y) => y + 40), -400, 2000, 900)}"/>
+      <path fill="#93aee6" d="${ridge(ridgePts, -400, 2000, 900)}"/>
+      <path fill="#6f8acb" d="${ridge(ridgePts.map((y, i) => y + 26 + (i % 3) * 6), -400, 2000, 900)}"/>
+      <path fill="none" stroke="#2b2f4e" stroke-width="1.6" d="${cable}"/>
       ${towers}
+      ${lamps}
       ${herd}
     </g>
     <g class="bd-layer" data-depth="0.6">
       ${near}
-      <path fill="#f6e4e6" d="${ridge([830, 810, 826, 806, 820, 812, 828], -400, 2000, 900)}"/>
+      <path fill="#7d99da" d="${ridge([830, 810, 826, 806, 820, 812, 828], -400, 2000, 900)}"/>
     </g>
     ${flakes}
   </svg>`;

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { fbm, intoTheSky, noise2, seeded } from './scenery';
+import { AURORA_GLOW } from './aurora';
+import { fbm, intoTheSky, noise2, seeded, softDot } from './scenery';
 
 /** Frost Isle's life: one long snowy ridge behind the board, the reindeer that walk its crest, and the old mine's cable towers. */
 
-const ROCK = 0x6c6ca8;
-const SNOW = 0xf2e3e6;
+const ROCK = 0x34437e;
+const SNOW = 0x8aa4dd;
 
 /**
  * The ridge, in units that scale with the level. It runs right around the board, because the camera can look from any side, but only
@@ -45,6 +46,19 @@ function ridgeHeight(a: number, d: number): number {
   const behind = THREE.MathUtils.smoothstep(d, 3, 11) * (1 - THREE.MathUtils.smoothstep(d, 14, OUTER_FALL));
   const rise = Math.max(fbm(peaks, cx * 1.7 + 4, sz * 1.7 + 4, 2) - 0.46, 0) * 34 * behind;
   return crest - fall * CREST_DROP + roll + rise;
+}
+
+/** The ridge's surface in the world at a place, measured from the board's middle; past the crest, the highest ground on the way there. */
+export function ridgeTop(x: number, z: number, viewSize: number): number {
+  const scale = viewSize / 14;
+  const a = Math.atan2(z, x);
+  const crest = crestPoint(a);
+  const d = Math.hypot(x, z) / scale - Math.hypot(crest.x, crest.z);
+  if (d < -INNER_FALL) return -Infinity;
+  // Past the crest, whatever rises between there and here stands in front of it.
+  let top = ridgeHeight(a, d);
+  for (let e = 0; e < Math.min(d, 20); e += 2.5) top = Math.max(top, ridgeHeight(a, e));
+  return top * scale - CREST_BELOW - CREST_BELOW_SCALED * scale;
 }
 
 function ridgeGeometry(): THREE.BufferGeometry {
@@ -293,7 +307,7 @@ const reindeerFragment = `
       return;
     }
     vec3 n = normalize(vNormalW);
-    // A dark silhouette, lit only along the edge that faces the low dawn sun.
+    // A dark silhouette, lit only along the edge that faces the last of the light.
     float rim = pow(1.0 - max(dot(n, normalize(vViewW)), 0.0), 2.4);
     float sunSide = smoothstep(-0.25, 0.7, dot(n, uSun));
     vec3 color = mix(uDark, uWarm, rim * sunSide);
@@ -310,10 +324,10 @@ export function makeHerd(count: number): { mesh: THREE.InstancedMesh; uniforms: 
   const uniforms: Record<string, THREE.IUniform> = {
     uTime: { value: 0 },
     uStride: { value: 0.48 },
-    uDark: { value: new THREE.Color(0x3a2c33) },
-    uWarm: { value: new THREE.Color(0xffc48f) },
+    uDark: { value: new THREE.Color(0x1d2240) },
+    uWarm: { value: new THREE.Color(0xa8f0dc) },
     uSun: { value: new THREE.Vector3(-0.7, 0.35, 0.62).normalize() },
-    uShade: { value: new THREE.Color(0x8f8db8) },
+    uShade: { value: new THREE.Color(0x3b4c8c) },
     uCenter: { value: new THREE.Vector3() },
   };
   const mesh = new THREE.InstancedMesh(
@@ -417,7 +431,7 @@ export class FrostRidge {
   private herd = makeHerd(GROUP * GROUPS);
   private dummy = new THREE.Object3D();
 
-  constructor(uniforms: { uHeight: { value: number }; uHaze: { value: THREE.Color } }) {
+  constructor(uniforms: { uHeight: { value: number }; uTime: { value: number }; uHaze: { value: THREE.Color } }) {
     this.herd.uniforms.uCenter = this.center;
     const ridgeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     farFade(ridgeMat, this.center, 'frost-ridge', (shader) => {
@@ -426,11 +440,12 @@ export class FrostRidge {
         .replace('#include <common>', '#include <common>\nvarying float vDrop;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDrop = -position.y;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nvarying float vDrop;')
+        .replace('#include <common>', `#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nvarying float vDrop;${AURORA_GLOW}`)
         .replace(
           'float behindBoard',
-          `// Sinking into the same rose haze as the ridges around it, with only the top standing clear.
+          `// Sinking into the same dusk haze as the ridges around it, with only the top standing clear.
           gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, 0.08 + 0.3 * smoothstep(1.0, 8.0, vDrop));
+          gl_FragColor.rgb += auroraGlow(vWorld.xz - uCenter.xz) * gl_FragColor.b * 0.6;
           // Its slopes thin away a little below the crest, so the ridges you know still fill the view under it.
           gl_FragColor.a *= 1.0 - smoothstep(SLOPE_FADE_FROM, SLOPE_FADE_TO, vDrop);
           ${intoTheSky(0.02, 0.2, 0.76, 0.9, 1.02)}
@@ -474,6 +489,15 @@ export class FrostRidge {
     farFade(cableMat, this.center, 'frost-cables', hazed, LINE_FADE);
     const cable = new THREE.Mesh(mergeGeometries(cables)!, cableMat);
     cable.frustumCulled = false;
+
+    // A lamp still burns at each tower's top.
+    const lamps = new THREE.Points(
+      new THREE.BufferGeometry().setFromPoints(tops),
+      new THREE.PointsMaterial({ color: 0xffb347, map: softDot(), size: 2.1, depthWrite: false }),
+    );
+    farFade(lamps.material, this.center, 'frost-lamps', () => {}, LINE_FADE);
+    lamps.frustumCulled = false;
+    this.group.add(lamps);
 
     this.herd.mesh.renderOrder = 0;
     this.group.add(ridge, towers, cable, this.herd.mesh);

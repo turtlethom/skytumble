@@ -124,8 +124,9 @@ const FOREST: Theme = {
 const FROST: Theme = {
   id: 'frost',
   sky: 'frost',
-  hemi: { sky: 0xeef1fb, ground: 0xd8cfe0, intensity: 1.75 },
-  sun: { color: 0xfff0dc, intensity: 2.05 },
+  // Dusk, but the board stays bright: it's the ice that has to read (2026-12-26).
+  hemi: { sky: 0xe4ecff, ground: 0xb4c0e6, intensity: 1.7 },
+  sun: { color: 0xf4f1ff, intensity: 1.95 },
   block: { color: 0xb9502f, edge: 0x6b2a17 },
   // Shades well below white: this light would otherwise clip them all to one flat color.
   floor: { color: 0xeee7dc, detail: [0xdfd6cb, 0xeee7dc, 0xf6f0e7, 0xfefbf5], style: 'snow' },

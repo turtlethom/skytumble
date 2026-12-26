@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { AURORA_GLOW, Aurora } from './aurora';
+import { ISLET_FOOT, SnowIslets } from './islets';
 import { FrostRidge } from './ridge';
 import { Scenery, SceneryTiles, canvas, cloudTexture, intoTheSky, seeded, softDot } from './scenery';
 
-/** The rose-lilac haze everything far below sinks into. */
-const HAZE = 0xe3cde3;
-const ROCK = 0x6c6ca8;
-const SNOW_CAP = 0xf6e4e6;
-const CLOUD = 0xfff0ea;
+/** The dusk-blue haze everything far below sinks into. */
+const HAZE = 0x5f78bd;
+const ROCK = 0x2c3a72;
+const SNOW_CAP = 0x86a2de;
+const CLOUD = 0x7f97d8;
 
 /** Summits: how many, how far out, and where they stand. Their tops stop far under the board. */
 const SUMMITS = 126;
@@ -17,7 +19,7 @@ const SUMMIT_TOP_NEAR = -40;
 const SUMMIT_TOP_FAR = -24;
 const CLOUD_LEVELS = [-56, -51];
 
-/** Motion, kept apart so it can be turned down. If it runs slowly, cut spindrift, then cloud, then flakes, with reindeer and sparkles last. */
+/** Motion, kept apart so it can be turned down. If it runs slowly, cut spindrift, then the aurora's rays, then cloud, then flakes, with reindeer and sparkles last. */
 const SPINDRIFT = 8;
 const CLOUD_SPEED = 0.0035;
 const FLAKES = 18;
@@ -38,11 +40,16 @@ interface Veil {
   phase: number;
 }
 
-/** Frost Isle's surroundings: soft snow-capped ridges in a sea of cloud, reindeer on a long ridge behind the board, flakes, sparkles and spindrift. */
+/**
+ * Frost Isle's surroundings, at dusk in the far north (2026-12-26; a pink dawn before): soft snow-capped ridges in a sea
+ * of cloud under the northern lights, reindeer on a long ridge behind the board with the old cable line's lamps lit, snowy
+ * islets floating near (a cabin, pines, ice), flakes, sparkles and spindrift.
+ */
 export class FrostScenery implements Scenery {
   readonly group = new THREE.Group();
   private uniforms = {
     uHeight: { value: 1 },
+    uTime: { value: 0 },
     uHaze: { value: new THREE.Color(HAZE) },
     uRock: { value: new THREE.Color(ROCK) },
     uSnow: { value: new THREE.Color(SNOW_CAP) },
@@ -56,20 +63,28 @@ export class FrostScenery implements Scenery {
   private spread = 6;
   private seconds = 0;
   readonly ridge: FrostRidge;
+  readonly islets = new SnowIslets();
+  private aurora = new Aurora();
+  /** The summits, their cloud and the haze under them, which sink clear of the islets on a big level. */
+  private depths = new THREE.Group();
 
   constructor() {
-    this.group.add(this.makeHazeFloor(), ...this.makeSummits(), ...this.makeClouds());
+    this.depths.add(this.makeHazeFloor(), ...this.makeSummits(), ...this.makeClouds());
+    this.group.add(this.depths);
     this.flakes = this.makeFlakes();
     this.group.add(this.flakes);
     this.makeSparkles();
     this.ridge = new FrostRidge(this.uniforms);
-    this.group.add(this.ridge.group);
+    this.group.add(this.ridge.group, this.islets.group, this.aurora.mesh);
   }
 
   place(center: THREE.Vector3, viewSize: number, { ice }: SceneryTiles): void {
     this.group.position.set(center.x, 0, center.z);
     this.spread = viewSize * 0.7;
     this.ridge.place(center, viewSize);
+    this.islets.place(center, viewSize);
+    const scale = THREE.MathUtils.clamp(viewSize, 8, 30) / 10;
+    this.depths.position.y = Math.min(0, ISLET_FOOT * scale - SUMMIT_TOP_NEAR);
     this.ice = ice.map((c) => ({ x: c.x - center.x, z: c.z - center.z }));
     // Sparkles wait for the island to finish rising.
     this.sparkles.forEach((s, i) => {
@@ -84,8 +99,15 @@ export class FrostScenery implements Scenery {
     pos.needsUpdate = true;
   }
 
-  update(seconds: number, dt: number, canvasHeight: number): void {
+  frame(views: THREE.PerspectiveCamera[], board: THREE.Vector3[]): void {
+    this.islets.frame(views, board);
+  }
+
+  update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void {
     this.seconds = seconds;
+    this.uniforms.uTime.value = seconds;
+    this.aurora.update(seconds, camera, this.group.position);
+    this.islets.update(seconds);
     this.uniforms.uHeight.value = canvasHeight;
     this.ridge.update(seconds);
 
@@ -133,7 +155,7 @@ export class FrostScenery implements Scenery {
 
   /** Far below everything, so a gap in the cloud shows haze and never the page behind. */
   private makeHazeFloor(): THREE.Mesh {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xbba6cd, transparent: true, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color: 0x3a4f94, transparent: true, depthWrite: false });
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.fragmentShader = shader.fragmentShader
@@ -159,12 +181,12 @@ export class FrostScenery implements Scenery {
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nvarying vec2 vGlowAt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;\nvGlowAt = (instanceMatrix * vec4(position, 1.0)).xz;');
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nuniform vec3 uRock;\nuniform vec3 uSnow;\nvarying vec3 vLocal;',
+          `#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nuniform vec3 uRock;\nuniform vec3 uSnow;\nvarying vec3 vLocal;\nvarying vec2 vGlowAt;${AURORA_GLOW}`,
         )
         .replace(
           '#include <color_fragment>',
@@ -178,6 +200,8 @@ export class FrostScenery implements Scenery {
           `#include <opaque_fragment>
           // The lower slopes sink into the haze, whatever the distance.
           gl_FragColor.rgb = mix(uHaze, gl_FragColor.rgb, smoothstep(0.1, 0.5, vLocal.y) * 0.7 + 0.3);
+          // The northern lights fall on the snow in slow patches.
+          gl_FragColor.rgb += auroraGlow(vGlowAt) * gl_FragColor.b * 0.5;
           ${intoTheSky(0.18, 0.85)}`,
         );
     };
@@ -246,7 +270,7 @@ export class FrostScenery implements Scenery {
   }
 
   private addVeil(home: THREE.Vector3): void {
-    const mat = new THREE.SpriteMaterial({ map: veilTexture(), transparent: true, opacity: 0, depthWrite: false, color: 0xfff6f0 });
+    const mat = new THREE.SpriteMaterial({ map: veilTexture(), transparent: true, opacity: 0, depthWrite: false, color: 0xb9ccf6 });
     const sprite = new THREE.Sprite(mat);
     sprite.scale.set(15, 3, 1);
     sprite.renderOrder = -2;
