@@ -72,3 +72,20 @@ light: s
 ......##.h#....
 .o####S&`......
 ...............
+
+=== newglade-20
+par: 52
+name: Heart of the Maze
+idea: The goal is in the middle, over a gap, and the one hedge that can bridge it has to be pushed from the top. A seedling you cross shuts the lane behind you, so if you're coming back that way, deal with it before you go. Some switches shut one lane as they open another.
+switches: 2 0 2 1
+light: s s
+KKK##j####KK####
+KKKHKKKKK&KK#KK#
+KKK#KKKK...K#KK#
+x#I#J##K.G.Kx###
+#KKJKK#K...KKKK#
+oKK#KK#KKKKKKKK#
+#######`#x`I####
+#KKKKKKKK#KK#KK#
+#KKKKKKKK#KK#KK#
+SI#####i########

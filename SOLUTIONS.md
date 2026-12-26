@@ -4083,6 +4083,22 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 36-40  ↑ →● → ↑ ↑✔
 ```
 
+## `newglade-20` Heart of the Maze
+
+```
+ 1- 5  ↑ ↑ → → →
+ 6-10  → → ← → →
+11-15  →● ↓ ↓ → →
+16-20  ↑ ↑ → → ↑
+21-25  ↑ ← ←● → →
+26-30  ↓ ↓ ← ← ←
+31-35  ←● ↓ ↑● ← ←
+36-40  ← ← ← ← ↑●
+41-45  ↑● → → ↑ ↑
+46-50  → → → → ↓
+51-52  ↓ ↓✔
+```
+
 ## `oldfrost-06` Heavy Footing
 
 ```
