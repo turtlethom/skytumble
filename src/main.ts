@@ -325,6 +325,10 @@ class Game {
       void this.start(toySampleFloor(), 0).then(() => this.world.showWhales());
       return;
     }
+    if (params.has('warren') && params.has('sheet')) {
+      void this.start(toySampleFloor(), 0).then(() => this.world.showWarren());
+      return;
+    }
     if (params.has('summit') && params.has('sheet')) {
       void this.start(toySampleFloor(), 0).then(() => this.world.showReindeer());
       return;

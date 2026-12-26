@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Butterflies, GROVES, canopyRoll, makeGroves } from './grove';
+import { Butterflies, FOREST_DEPTHS, GROVES, NEAR, canopyRoll, makeGroves, onHill, rabbitSpots } from './grove';
+import { Nook, Patch, ShyAnimals, Sunbeams } from './secret';
 import { Scenery, intoTheSky, seeded } from './scenery';
 
 /** The haze the treetops fade into, close to the page's sky gradient just above them. */
-const HAZE = 0xcfe8dc;
-/** Pale blue-greens: rich moss on the board has to stand out against these. */
-const CANOPY_COLORS = [0xa3cdac, 0xb2d6b2, 0x94c2a1, 0xc0dfbb];
-const LEAF_COLORS = [0xa8c95a, 0xc9c65a, 0x8fbd55];
+const HAZE = 0xe2e8b8;
+/** Cool blue-greens: the board's warm moss has to stand out against these. Here and there a tree is in flower. */
+const CANOPY_COLORS = [0x559f86, 0x6ab488, 0x458d7c, 0x86c68c];
+const BLOSSOM_COLORS = [0xee9dbb, 0xf6bfd0, 0xf3adc4];
+const BLOSSOMS = 0.08;
+const LEAF_COLORS = [0xa8c95a, 0xf3b3c8, 0xc9c65a, 0xf8cfda];
 
 /** Treetops: how many, how far out, and how far down. Far below, they read as a forest rather than as boulders. */
 const TREES = 1100;
@@ -15,16 +18,13 @@ const NEAR_TREES = 220;
 const CANOPY_RADIUS = 135;
 const CANOPY_TOP = -24;
 
-/** Motion, kept apart so it can be turned down. If it runs slowly, cut sway, then leaves, then cloud shadows, then pollen, with butterflies last. */
+/** Motion, kept apart so it can be turned down. If it runs slowly, cut sway, then leaves, then cloud shadows, then pollen, then the sunbeams, with butterflies and animals last. */
 const SWAY = 0.06;
 const CLOUD_SHADE = 0.16;
-const LEAVES = 3;
+const LEAVES = 4;
 const POLLEN = 80;
 
-/** The shade in the gaps between crowns. */
-const FOREST_DEPTHS = 0x86b394;
-
-const INTO_THE_SKY = intoTheSky(0.3, 0.92);
+const INTO_THE_SKY = intoTheSky(0.02, 0.86);
 
 interface Leaf {
   mesh: THREE.Mesh;
@@ -33,7 +33,7 @@ interface Leaf {
 }
 
 /**
- * First Glade's surroundings: a sea of treetops below the board with grassy hills of old trees rising from it, and leaves, pollen and butterflies around it.
+ * First Glade's surroundings: a sea of treetops below the board with grassy hills of old trees rising from it, sunbeams across it, a lantern-lit door in the great tree, rabbits hopping on the hills, squirrels peeking out, and leaves, pollen and butterflies around it.
  * The big clouds are behind the canvas, in the page (`#sky`), so they hold still when the view turns.
  */
 export class ForestScenery implements Scenery {
@@ -51,9 +51,15 @@ export class ForestScenery implements Scenery {
   /** Half the width of the board, which the leaves and pollen keep around. */
   private spread = 6;
   private butterflies = new Butterflies();
+  private beams = new Sunbeams();
+  private animals: ShyAnimals;
+  /** Each treetop's highest point, for a squirrel to come out of. */
+  private tops: THREE.Vector3[] = [];
 
   constructor() {
     this.group.add(...this.makeCanopy(), makeGroves(this.uniforms), this.butterflies.group);
+    this.animals = new ShyAnimals(this.patches(), this.nooks());
+    this.group.add(this.beams.mesh, this.animals.group);
     this.makeLeaves();
     this.pollen = this.makePollen();
     this.group.add(this.pollen);
@@ -64,6 +70,7 @@ export class ForestScenery implements Scenery {
     this.group.position.set(center.x, 0, center.z);
     this.spread = viewSize * 0.65;
     this.butterflies.place(viewSize);
+    this.beams.place(viewSize);
     this.leaves.forEach((leaf, i) => this.dropLeaf(leaf, 9 - (i / this.leaves.length) * 13));
     const pos = this.pollen.geometry.attributes.position;
     const rnd = seeded(5);
@@ -73,10 +80,12 @@ export class ForestScenery implements Scenery {
     pos.needsUpdate = true;
   }
 
-  update(seconds: number, dt: number, canvasHeight: number): void {
+  update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void {
     this.uniforms.uTime.value = seconds;
     this.uniforms.uHeight.value = canvasHeight;
     this.butterflies.update(seconds);
+    this.beams.update(seconds, camera, this.group.position);
+    this.animals.update(seconds);
 
     for (const leaf of this.leaves) {
       const m = leaf.mesh;
@@ -99,6 +108,27 @@ export class ForestScenery implements Scenery {
       pos.setXY(i, x, y);
     }
     pos.needsUpdate = true;
+  }
+
+  /** The rabbits' patches: one on each side of every near hill. */
+  private patches(): Patch[] {
+    return NEAR.flatMap((g) =>
+      [-1, 1].map((side) => ({
+        spots: rabbitSpots(g, side).map(([x, z]): [number, number] => [g.x + x, g.z + z]),
+        ground: (x: number, z: number) => onHill(g, x - g.x, z - g.z).y,
+        size: 1.7,
+      })),
+    ).filter((p) => p.spots.length > 1);
+  }
+
+  /** The squirrels' homes, in treetops round the board. */
+  private nooks(): Nook[] {
+    const size = 1.8;
+    return [[0.35, 20], [2.75, 19], [1.25, 17], [4.0, 21], [5.4, 20]].map(([a, r]) => {
+      const want = new THREE.Vector3(Math.cos(a) * r, CANOPY_TOP, Math.sin(a) * r);
+      const top = this.tops.reduce((best, t) => (t.distanceTo(want) < best.distanceTo(want) ? t : best));
+      return { at: top.clone().add(new THREE.Vector3(0, -0.35, 0)), hide: new THREE.Vector3(0, -1.35 * size, 0), size, facing: a * 2.3 };
+    });
   }
 
   private dropLeaf(leaf: Leaf, y: number): void {
@@ -193,7 +223,11 @@ export class ForestScenery implements Scenery {
       m.compose(new THREE.Vector3(x, CANOPY_TOP - rise - 4 + roll - rnd() * 2.5, z), q.setFromAxisAngle(UP, rnd() * 6.28), new THREE.Vector3(size * kept, rise * kept, size * kept));
       const [crowns, slot] = i < NEAR_TREES ? [near, i] : [far, i - NEAR_TREES];
       crowns.setMatrixAt(slot, m);
-      crowns.setColorAt(slot, color.set(CANOPY_COLORS[Math.floor(rnd() * CANOPY_COLORS.length)]));
+      const pick = rnd();
+      const flower = (i * 0.754877) % 1 < BLOSSOMS;
+      const colors = flower ? BLOSSOM_COLORS : CANOPY_COLORS;
+      crowns.setColorAt(slot, color.set(colors[Math.floor(pick * colors.length)]));
+      if (kept && i < NEAR_TREES) this.tops.push(new THREE.Vector3(x, m.elements[13] + rise, z));
     }
     const parts: THREE.Object3D[] = [floor];
     for (const crowns of [near, far]) {

@@ -84,34 +84,82 @@ function gladeBackdrop(): string {
     <g class="bd-drift bd-flutter" style="--x:${x}px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
       <g class="bd-wings"><path fill="${color}" d="M0 0C-9 -12 -16 -4 -10 3C-14 8 -6 12 0 2C6 12 14 8 10 3C16 -4 9 -12 0 0Z"/></g>
     </g>`;
+  // Lanterns hung from the two big trees, and rabbits hopping about the hills, as in the level.
+  const lantern = (x: number, y: number) =>
+    `<path stroke="#5b3b26" stroke-width="2" d="M${x} ${y - 46}V${y - 12}"/><circle cx="${x}" cy="${y}" r="40" fill="url(#bd-glade-lamp)"/><ellipse cx="${x}" cy="${y}" rx="9" ry="11" fill="#ffd050"/><path fill="#5b3b26" d="M${x - 5} ${y - 14}h10v4h-10z"/>`;
+  // Out along the ground and back again in hops, sitting a while at each end. Written out as keyframes from the hill's own line.
+  let hopping = 0;
+  const rabbit = (pts: number[], x0: number, x1: number, from: number, to: number, k: number, seconds: number, delay: number) => {
+    const name = `bd-hop-${hopping++}`;
+    const hops = Math.round(Math.abs(to - from) / (30 * k));
+    const [SIT, STEPS] = [0.3, 6];
+    const way = Math.sign(to - from);
+    const pose = (x: number, up: number, tilt: number, facing: number) =>
+      `translate(${r1(x)}px, ${r1(ridgeAt(pts, x0, x1, x) + 3 - up * 13 * k)}px) scale(${facing * k}, ${k}) rotate(${r1(tilt)}deg)`;
+    let frames = '';
+    [[from, to, way], [to, from, -way]].forEach(([a, b, facing], half) => {
+      const start = half * 50;
+      frames += `${start + (half ? 0.02 : 0)}%{transform:${pose(a, 0, 0, facing)}}`;
+      for (let n = 0; n < hops; n++) {
+        for (let q = 0; q <= STEPS; q++) {
+          const u = q / STEPS;
+          // Two thirds of each hop's time in the air, the rest crouched.
+          const at = start + 50 * (SIT + ((1 - SIT) * (n + u * 0.66)) / hops);
+          frames += `${Math.round(at * 100) / 100}%{transform:${pose(a + ((b - a) * (n + u)) / hops, Math.sin(u * Math.PI), q % STEPS ? -16 * Math.cos(u * Math.PI) : 0, facing)}}`;
+        }
+      }
+      frames += `${start + 50}%{transform:${pose(b, 0, 0, facing)}}`;
+    });
+    return `<style>@keyframes ${name}{${frames}}</style>
+    <g class="bd-hop" style="transform:${pose(from, 0, 0, way)};animation-name:${name};--dur:${seconds}s;--delay:${delay}s">
+      <path fill="#7d5b3c" d="M-3 -50C-14 -66 -16 -84 -10 -88C-3 -84 2 -66 4 -51Z"/>
+      <path fill="#9c7650" d="M4 -50C0 -68 3 -86 9 -89C15 -84 15 -66 11 -49Z"/><path fill="#c99a86" d="M7 -54C5 -68 6 -78 9 -82C12 -77 12 -66 9 -54Z"/>
+      <circle cx="-27" cy="-13" r="7" fill="#f6f0e4"/>
+      <ellipse cx="-8" cy="-16" rx="19" ry="18" fill="#856242"/><ellipse cx="4" cy="-22" rx="12" ry="20" fill="#9c7650"/><ellipse cx="10" cy="-19" rx="6" ry="14" fill="#dcc6a4"/>
+      <ellipse cx="-3" cy="-2.5" rx="13" ry="3.6" fill="#9c7650"/><ellipse cx="13" cy="-4" rx="4" ry="5" fill="#9c7650"/>
+      <ellipse cx="9" cy="-44" rx="14" ry="10.5" fill="#9c7650"/><ellipse cx="18" cy="-40" rx="5.5" ry="4.5" fill="#dcc6a4"/>
+      <circle cx="11" cy="-47" r="2.3" fill="#1d1613"/><circle cx="22.5" cy="-42" r="1.5" fill="#7a4a40"/>
+    </g>`;
+  };
+  const beams = [[60, 90, 120, 330], [210, 270, 420, 660], [380, 420, 760, 930]]
+    .map(([a, b, c, d]) => `<path fill="url(#bd-glade-beam)" d="M${a - 160} -20L${b - 160} -20L${d} 720L${c} 720Z"/>`)
+    .join('');
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-glade-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#5fb2f0"/><stop offset="0.38" stop-color="#9bd3f4"/><stop offset="0.68" stop-color="#d3ebe2"/><stop offset="1" stop-color="#cfe8dc"/>
+        <stop offset="0" stop-color="#3f9be6"/><stop offset="0.3" stop-color="#8fcdf0"/><stop offset="0.6" stop-color="#f5edc2"/><stop offset="1" stop-color="#e2e8b8"/>
       </linearGradient>
-      <radialGradient id="bd-glade-sun" cx="0.78" cy="0.16" r="0.35">
-        <stop offset="0" stop-color="#fffbe6" stop-opacity="0.9"/><stop offset="1" stop-color="#fffbe6" stop-opacity="0"/>
+      <radialGradient id="bd-glade-sun" cx="0.12" cy="0" r="0.6">
+        <stop offset="0" stop-color="#fff2b8" stop-opacity="0.9"/><stop offset="1" stop-color="#fff2b8" stop-opacity="0"/>
       </radialGradient>
+      <linearGradient id="bd-glade-beam" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff0b0" stop-opacity="0.75"/><stop offset="1" stop-color="#fff0b0" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="bd-glade-lamp"><stop offset="0" stop-color="#ffd66b" stop-opacity="0.95"/><stop offset="0.3" stop-color="#ffc04a" stop-opacity="0.5"/><stop offset="1" stop-color="#ffc04a" stop-opacity="0"/></radialGradient>
     </defs>
     <rect width="1600" height="900" fill="url(#bd-glade-sky)"/>
     <rect width="1600" height="900" fill="url(#bd-glade-sun)"/>
     <g class="bd-layer" data-depth="0.12">
-      <path fill="#b7dac6" d="${ridge(far, -400, 2000, 900)}"/>
-      ${trees(far, -400, 2000, 26, [14, 22], ['#a9d1bb', '#b9dcc8', '#c6e4d1', '#a9c4b2'])}
+      <path fill="#a5cfa0" d="${ridge(far, -400, 2000, 900)}"/>
+      ${trees(far, -400, 2000, 26, [14, 22], ['#86bd94', '#9acca0', '#c3dfa4', '#8fae8c'])}
     </g>
     <g class="bd-layer" data-depth="0.3">
-      <path fill="#98c5a0" d="${ridge(mid, -400, 2000, 900)}"/>
-      ${trees(mid, -400, 2000, 16, [26, 40], ['#7fae8e', '#98c5a0', '#c9e4b8', '#6b5240'])}
+      <path fill="#74b278" d="${ridge(mid, -400, 2000, 900)}"/>
+      ${trees(mid, -400, 2000, 16, [26, 40], ['#4f9279', '#66ab7c', '#bcd985', '#6b5240'])}
+      ${rabbit(mid, -400, 2000, 960, 1130, 0.42, 21, -8)}
     </g>
+    <g class="bd-layer" data-depth="0.2">${beams}</g>
     <g class="bd-layer" data-depth="0.6">
-      <path fill="#86b57a" d="${ridge(nearL, -400, 420, 900)}"/>
-      <path fill="#86b57a" d="${ridge(nearR, 1180, 2000, 900)}"/>
-      ${gladeTree(160, ridgeAt(nearL, -400, 420, 160) + 8, 92, '#6f9f86', '#98c5a0', '#c9e4b8', '#4f3a2c')}
-      ${gladeTree(330, ridgeAt(nearL, -400, 420, 330) + 8, 58, '#6f9f86', '#98c5a0', '#c9e4b8', '#6b5240')}
-      ${gladeTree(1300, ridgeAt(nearR, 1180, 2000, 1300) + 8, 64, '#6f9f86', '#98c5a0', '#c9e4b8', '#6b5240')}
-      ${gladeTree(1480, ridgeAt(nearR, 1180, 2000, 1480) + 8, 98, '#6f9f86', '#98c5a0', '#c9e4b8', '#4f3a2c')}
-      <path fill="#a5cc8c" d="${ridge([880, 860, 872, 850, 868], -400, 2000, 900)}"/>
+      <path fill="#5a9c60" d="${ridge(nearL, -400, 420, 900)}"/>
+      <path fill="#5a9c60" d="${ridge(nearR, 1180, 2000, 900)}"/>
+      ${gladeTree(160, ridgeAt(nearL, -400, 420, 160) + 8, 92, '#3f7f68', '#5fa673', '#c2dd84', '#4f3a2c')}
+      ${gladeTree(330, ridgeAt(nearL, -400, 420, 330) + 8, 58, '#b8658a', '#ee90b4', '#ffcadb', '#6b5240')}
+      ${gladeTree(1300, ridgeAt(nearR, 1180, 2000, 1300) + 8, 64, '#b8658a', '#ee90b4', '#ffcadb', '#6b5240')}
+      ${gladeTree(1480, ridgeAt(nearR, 1180, 2000, 1480) + 8, 98, '#3f7f68', '#5fa673', '#c2dd84', '#4f3a2c')}
+      ${rabbit(nearL, -400, 420, 60, 285, 0.8, 19, -3)}${rabbit(nearR, 1180, 2000, 1560, 1345, 0.8, 23, -12)}
+      ${lantern(108, 600)}${lantern(222, 622)}${lantern(1432, 612)}${lantern(1540, 590)}
+      <path fill="#8cc06a" d="${ridge([880, 860, 872, 850, 868], -400, 2000, 900)}"/>
     </g>
     ${butterfly(-40, 300, '#f6d36b', 0, 46)}
     ${butterfly(-40, 420, '#f4f1ff', -19, 58)}

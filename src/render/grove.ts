@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { Part, mergeParts, movePart, movePositions, partGeometry, setShade, vertexNormals } from './parts';
+import { hangingLantern, lanternGlow, steppingStone, stoneLantern, treeDoor } from './secret';
 import { fbm, intoTheSky, noise2, seeded } from './scenery';
 
 /** First Glade's landmarks and small life: grassy hills crowned with old trees around the board, and butterflies beyond its edges. */
 
 const BARK = [0x4f3a2c, 0x6b5240, 0x86694f];
-/** Pale, like the canopy around them, so the rich moss on the board still stands out. */
-const LEAF_SHADE = 0x6f9f86;
-const LEAF_MID = 0x98c5a0;
-const LEAF_LIT = 0xc9e4b8;
-const GRASS = [0x86b57a, 0xa5cc8c, 0xc5e0a4];
-const FOREST_DEPTHS = 0x86b394;
+/** Shade, middle and lit. Cooler than the moss on the board, with gold where the sun catches them. */
+const LEAVES = [0x3f7f68, 0x65ab78, 0xc2dd84];
+const BLOSSOM = [0xb8658a, 0xee90b4, 0xffcadb];
+const GRASS = [0x5c9860, 0x82b86a, 0xc3da7c];
+export const FOREST_DEPTHS = 0x4f8a78;
 
 /** Sizes in a tree's own units. */
 const TRUNK_LENGTH = 12;
@@ -37,7 +37,8 @@ const barkNoise = noise2(83);
 const { smoothstep } = THREE.MathUtils;
 const toColors = (hexes: number[]) => hexes.map((c) => new THREE.Color(c));
 const BARK_COLORS = toColors(BARK);
-const LEAF_PAD_COLORS = toColors([LEAF_SHADE, LEAF_MID, LEAF_LIT]);
+const LEAF_PAD_COLORS = toColors(LEAVES);
+const BLOSSOM_COLORS = toColors(BLOSSOM);
 const GRASS_COLORS = toColors(GRASS);
 const matrix = new THREE.Matrix4();
 
@@ -168,7 +169,7 @@ function lumpyBall(ball: Ball, seed: number): { position: Float32Array; dapple: 
 }
 
 /** A pad of foliage: a flattened lumpy dome, dark underneath and sunlit on top, in layers like a very old tree's crown. */
-function leafPad(x: number, y: number, z: number, sx: number, sy: number, sz: number, seed: number, around: number, down: number): Part {
+function leafPad(x: number, y: number, z: number, sx: number, sy: number, sz: number, seed: number, around: number, down: number, colors = LEAF_PAD_COLORS): Part {
   const ball = ballFor(around, down);
   const { position: lumps, dapple } = lumpyBall(ball, seed);
   const position = lumps.slice();
@@ -176,7 +177,7 @@ function leafPad(x: number, y: number, z: number, sx: number, sy: number, sz: nu
   const color = new Float32Array(position.length);
   const pad = { position, normal: vertexNormals(position, ball.index), color, index: ball.index };
   movePart(pad, matrix.makeTranslation(x, y, z));
-  const [shade, mid, lit] = LEAF_PAD_COLORS;
+  const [shade, mid, lit] = colors;
   for (let v = 0; v < dapple.length; v++) {
     const up = pad.normal[v * 3 + 1] + dapple[v];
     setShade(color, v * 3, shade, mid, lit, smoothstep(up, -0.35, 0.3), smoothstep(up, 0.45, 1));
@@ -184,8 +185,8 @@ function leafPad(x: number, y: number, z: number, sx: number, sy: number, sz: nu
   return pad;
 }
 
-/** One tree on its own, foot at the origin. */
-function makeTree(seed: number, quality: Quality): Part {
+/** One tree on its own, foot at the origin, and where its branches end. */
+function makeTree(seed: number, quality: Quality, colors: THREE.Color[]): { tree: Part; tips: THREE.Vector3[] } {
   const rnd = seeded(seed);
   const parts: Part[] = [];
   const tips: THREE.Vector3[] = [];
@@ -194,19 +195,19 @@ function makeTree(seed: number, quality: Quality): Part {
   // A few overlapping pads over each branch end, smaller than the crown's limbs are long, so they read as foliage and not as single shapes.
   tips.forEach((tip, i) => {
     const size = (2.5 + rnd() * 1.1) * padSize;
-    parts.push(leafPad(tip.x, tip.y + 0.4, tip.z, size, size * 0.52, size, i * 1.7, around, down));
+    parts.push(leafPad(tip.x, tip.y + 0.4, tip.z, size, size * 0.52, size, i * 1.7, around, down, colors));
     for (let k = 0; k < extraPads; k++) {
       const a = rnd() * 6.28;
       const r = size * (0.7 + rnd() * 0.4);
       const small = size * (0.5 + rnd() * 0.25);
-      parts.push(leafPad(tip.x + Math.cos(a) * r, tip.y - 0.4 + rnd() * 1.2, tip.z + Math.sin(a) * r, small, small * 0.55, small, i * 2.3 + k + 1, around, down));
+      parts.push(leafPad(tip.x + Math.cos(a) * r, tip.y - 0.4 + rnd() * 1.2, tip.z + Math.sin(a) * r, small, small * 0.55, small, i * 2.3 + k + 1, around, down, colors));
     }
   });
-  return mergeParts(parts);
+  return { tree: mergeParts(parts), tips };
 }
 
-/** Across and back from the hill's top, how big, its own shape, and how finely it's built. */
-type TreeSpot = [number, number, number, number, Quality];
+/** Across and back from the hill's top, how big, its own shape, how finely it's built, and whether it's in flower. */
+type TreeSpot = [number, number, number, number, Quality, 'blossom'?];
 
 interface Grove {
   /** Where the hill's top stands, relative to the board's middle. */
@@ -225,16 +226,19 @@ interface Grove {
  */
 export const GROVES: Grove[] = [
   // Behind the board at a level's starting view: the great tree and three companions.
-  { x: 0, z: -31, radius: 18, height: 9, clearing: 10, trees: [[0, 0, 0.5, 37, FINE], [-7.5, 0.5, 0.3, 53, MEDIUM], [7, -1.5, 0.27, 71, MEDIUM], [2.5, -7, 0.24, 19, MEDIUM]] },
-  { x: 31, z: 2, radius: 16, height: 8, clearing: 9, trees: [[0, 1, 0.45, 11, MEDIUM], [-6, -3, 0.34, 23, SIMPLE], [5, 4, 0.3, 29, SIMPLE]] },
-  { x: -2, z: 31, radius: 20, height: 8.5, clearing: 11, trees: [[3, 0, 0.38, 41, MEDIUM], [-6, 2, 0.35, 47, SIMPLE], [8, -4, 0.3, 59, SIMPLE], [-1, -7, 0.26, 61, SIMPLE]] },
-  { x: -31, z: -3, radius: 15, height: 9.5, clearing: 8.5, trees: [[0, 0, 0.48, 67, MEDIUM], [5.5, 2, 0.28, 73, SIMPLE]] },
+  { x: 0, z: -31, radius: 18, height: 9, clearing: 10, trees: [[0, 0, 0.5, 37, FINE], [-7.5, 0.5, 0.3, 53, MEDIUM, 'blossom'], [7, -1.5, 0.27, 71, MEDIUM], [2.5, -7, 0.24, 19, MEDIUM]] },
+  { x: 31, z: 2, radius: 16, height: 8, clearing: 9, trees: [[0, 1, 0.45, 11, MEDIUM], [-6, -3, 0.34, 23, SIMPLE, 'blossom'], [5, 4, 0.3, 29, SIMPLE]] },
+  { x: -2, z: 31, radius: 20, height: 8.5, clearing: 11, trees: [[3, 0, 0.38, 41, MEDIUM], [-6, 2, 0.35, 47, SIMPLE, 'blossom'], [8, -4, 0.3, 59, SIMPLE], [-1, -7, 0.26, 61, SIMPLE]] },
+  { x: -31, z: -3, radius: 15, height: 9.5, clearing: 8.5, trees: [[0, 0, 0.48, 67, MEDIUM], [5.5, 2, 0.28, 73, SIMPLE, 'blossom']] },
   // Smaller ones further out, at the sides of the view.
-  { x: 34, z: -33, radius: 12, height: 7, clearing: 7, trees: [[0, 0, 0.38, 79, SIMPLE], [-4, 3, 0.28, 83, SIMPLE]] },
+  { x: 34, z: -33, radius: 12, height: 7, clearing: 7, trees: [[0, 0, 0.38, 79, SIMPLE], [-4, 3, 0.28, 83, SIMPLE, 'blossom']] },
   { x: 36, z: 35, radius: 11, height: 6.5, clearing: 6.5, trees: [[1, 0, 0.42, 89, SIMPLE]] },
-  { x: -35, z: 34, radius: 13, height: 7.5, clearing: 7.5, trees: [[-2, 0, 0.36, 97, SIMPLE], [3, -2, 0.32, 101, SIMPLE]] },
+  { x: -35, z: 34, radius: 13, height: 7.5, clearing: 7.5, trees: [[-2, 0, 0.36, 97, SIMPLE], [3, -2, 0.32, 101, SIMPLE, 'blossom']] },
   { x: -33, z: -36, radius: 10, height: 6, clearing: 6, trees: [[0, 0, 0.4, 103, SIMPLE]] },
 ];
+
+/** The four hills that stand behind the board, one in each view. */
+export const NEAR = GROVES.slice(0, 4);
 
 /** The canopy's slow roll, so a hill rises the same amount above the treetops wherever it is. */
 export function canopyRoll(x: number, z: number): number {
@@ -293,30 +297,123 @@ function makeHill(g: Grove): Part {
   return { position, normal, color, index };
 }
 
-/** One hill with its trees and bushes, in coordinates relative to the board's middle. */
-function groveGeometry(g: Grove): THREE.BufferGeometry {
-  const parts: Part[] = [makeHill(g)];
-  for (const [x, z, size, seed, quality] of g.trees) {
-    const tree = makeTree(seed, quality);
-    movePart(tree, matrix.makeScale(size, size, size));
-    movePart(tree, matrix.makeRotationY(seed));
-    // Sunk in a little, so the roots grow out of the grass.
-    movePart(tree, matrix.makeTranslation(x, hillHeight(g, x, z) - 0.25, z));
-    parts.push(tree);
-  }
+/** The ground at a spot on a grove's hill (across and back from its top), relative to the board's middle. */
+export function onHill(g: Grove, x: number, z: number): THREE.Vector3 {
+  return new THREE.Vector3(g.x + x, HILL_TOP + canopyRoll(g.x, g.z) + hillHeight(g, x, z), g.z + z);
+}
+
+/** A hill's bushes: across and back from its top, and how big. */
+function bushes(g: Grove): [number, number, number][] {
   const rnd = seeded(Math.floor(g.x * 7 + g.z * 3) + 200);
-  const bushes = Math.round(g.radius / 2.5);
-  for (let i = 0; i < bushes; i++) {
+  return Array.from({ length: Math.round(g.radius / 2.5) }, () => {
     const a = rnd() * 6.28;
     const r = g.radius * (0.2 + rnd() * 0.24);
-    const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-    const size = 0.7 + rnd() * 0.6;
-    parts.push(leafPad(x, hillHeight(g, x, z) + size * 0.2, z, size, size * 0.6, size, i * 3.1, 8, 5));
+    return [Math.cos(a) * r, Math.sin(a) * r, 0.7 + rnd() * 0.6];
+  });
+}
+
+/** Whether a rabbit has room at a spot on a hill: on open grass, clear of trunks, bushes, the burrow and its path. */
+export function openGrass(g: Grove, x: number, z: number): boolean {
+  if (Math.hypot(x, z) > g.clearing - 2.6) return false;
+  if (g.trees.some(([tx, tz, size]) => Math.hypot(x - tx, z - tz) < size * 5.5 + 0.7)) return false;
+  if (bushes(g).some(([bx, bz, size]) => Math.hypot(x - bx, z - bz) < size + 0.7)) return false;
+  return g !== GROVES[0] || z < -1 || Math.abs(x) > 3.1;
+}
+
+/** A round of spots on one side of a hill (`side` -1 or 1, as seen from the board) that a rabbit can hop between in straight lines. */
+export function rabbitSpots(g: Grove, side: number): [number, number][] {
+  const rnd = seeded(Math.floor(g.x * 5 + g.z * 11) + 400 + side);
+  const front = new THREE.Vector3(-g.x, 0, -g.z).normalize();
+  const open = (x: number, z: number) => {
+    // Its own half of the hill, so two never meet, and not round the back, where nobody would see it.
+    const [across, near] = [x * front.z - z * front.x, x * front.x + z * front.z];
+    return across * side > 0.7 && near > -2 && openGrass(g, x, z);
+  };
+  const clear = (a: [number, number], b: [number, number]) => {
+    for (let k = 0; k <= 12; k++) if (!open(a[0] + ((b[0] - a[0]) * k) / 12, a[1] + ((b[1] - a[1]) * k) / 12)) return false;
+    return true;
+  };
+  const spots: [number, number][] = [];
+  for (let tries = 0; tries < 1500 && spots.length < 7; tries++) {
+    const at: [number, number] = [(rnd() * 2 - 1) * g.clearing, (rnd() * 2 - 1) * g.clearing];
+    const last = spots[spots.length - 1];
+    if (!last) {
+      if (open(...at)) spots.push(at);
+    } else if (Math.hypot(at[0] - last[0], at[1] - last[1]) > 1.6 && clear(last, at) && clear(at, spots[0])) spots.push(at);
   }
+  return spots;
+}
+
+/** How many lanterns hang from the biggest tree on each of the four near hills. */
+const HUNG = 6;
+
+/** Lanterns under the ends of a tree's branches on the board's side, where the camera sees them. Adds their lights to `glow`. */
+function hangLanterns(parts: Part[], glow: THREE.Vector3[], g: Grove, tips: THREE.Vector3[]): void {
+  const toBoard = new THREE.Vector3(-g.x, 0, -g.z).normalize();
+  const near = tips.map((t) => ({ t, k: t.x * toBoard.x + t.z * toBoard.z - t.y * 0.6 })).sort((a, b) => b.k - a.k);
+  const chosen: THREE.Vector3[] = [];
+  for (const { t } of near) {
+    if (chosen.length >= HUNG) break;
+    const at = t.clone().addScaledVector(toBoard, 1.5).add(new THREE.Vector3(0, -1.5, 0));
+    if (chosen.every((c) => c.distanceTo(at) > 1.9)) chosen.push(at);
+  }
+  for (const at of chosen) {
+    const lantern = hangingLantern();
+    movePart(lantern, matrix.makeTranslation(at.x, at.y, at.z));
+    parts.push(lantern);
+    glow.push(at);
+  }
+}
+
+/** The way up to the great tree's door: stepping stones winding down the front of its hill, with stone lanterns beside them. */
+function secretPath(parts: Part[], glow: THREE.Vector3[], g: Grove): void {
+  const place = (part: Part, x: number, y: number, z: number, scale = 1) => {
+    movePart(part, matrix.makeScale(scale, scale, scale));
+    movePart(part, matrix.makeTranslation(x, y, z));
+    parts.push(part);
+  };
+  const DOOR_Z = 2.35;
+  place(treeDoor(), 0, hillHeight(g, 0, DOOR_Z) + 0.15, DOOR_Z, 1.25);
+  glow.push(new THREE.Vector3(0, hillHeight(g, 0, DOOR_Z) + 1.3, DOOR_Z + 0.6));
+  const across = (z: number) => 1.5 * Math.sin((z - DOOR_Z) * 0.75);
+  for (let i = 0; i < 8; i++) {
+    const z = DOOR_Z + 1.1 + i * 0.78;
+    const x = across(z);
+    place(steppingStone(0.42 + 0.06 * Math.sin(i * 2.4)), x, hillHeight(g, x, z) + 0.05, z);
+    if (i % 2 === 0) {
+      const side = x + (i % 4 ? -1.15 : 1.15);
+      const y = hillHeight(g, side, z) - 0.05;
+      place(stoneLantern(), side, y, z, 1.35);
+      glow.push(new THREE.Vector3(side, y + 1, z));
+    }
+  }
+}
+
+/** One hill with its trees, bushes and lanterns, in coordinates relative to the board's middle. */
+function groveGeometry(g: Grove, lights: THREE.Vector3[]): THREE.BufferGeometry {
+  const parts: Part[] = [makeHill(g)];
+  const glow: THREE.Vector3[] = [];
+  g.trees.forEach(([x, z, size, seed, quality, blossom], i) => {
+    const { tree, tips } = makeTree(seed, quality, blossom ? BLOSSOM_COLORS : LEAF_PAD_COLORS);
+    // Sunk in a little, so the roots grow out of the grass.
+    const stand = new THREE.Matrix4().makeTranslation(x, hillHeight(g, x, z) - 0.25, z).multiply(new THREE.Matrix4().makeRotationY(seed)).multiply(new THREE.Matrix4().makeScale(size, size, size));
+    movePart(tree, stand);
+    parts.push(tree);
+    if (i === 0 && NEAR.includes(g)) hangLanterns(parts, glow, g, tips.map((t) => t.applyMatrix4(stand)));
+  });
+  if (g === GROVES[0]) secretPath(parts, glow, g);
+  bushes(g).forEach(([x, z, size], i) => parts.push(leafPad(x, hillHeight(g, x, z) + size * 0.2, z, size, size * 0.6, size, i * 3.1, 8, 5)));
   const merged = mergeParts(parts);
-  movePart(merged, matrix.makeTranslation(g.x, HILL_TOP + canopyRoll(g.x, g.z), g.z));
+  const top = new THREE.Vector3(g.x, HILL_TOP + canopyRoll(g.x, g.z), g.z);
+  movePart(merged, matrix.makeTranslation(top.x, top.y, top.z));
+  lights.push(...glow.map((at) => at.add(top)));
   return partGeometry(merged);
 }
+
+/** Only the crowns move, and very slowly, as the canopy around them does. */
+const CROWN_SWAY = `
+        float reach = max(position.y - ${(HILL_TOP + 4).toFixed(1)}, 0.0);
+        transformed.xz += vec2(sin(uTime * 0.4 + position.x * 0.1), cos(uTime * 0.33 + position.z * 0.1)) * reach * 0.02;`;
 
 /** Every grove, one mesh each, so the ones out of view aren't drawn. */
 export function makeGroves(uniforms: Record<string, THREE.IUniform>): THREE.Group {
@@ -327,21 +424,20 @@ export function makeGroves(uniforms: Record<string, THREE.IUniform>): THREE.Grou
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace(
         '#include <begin_vertex>',
-        `#include <begin_vertex>
-        // Only the crowns move, and very slowly, as the canopy around them does.
-        float reach = max(position.y - ${(HILL_TOP + 4).toFixed(1)}, 0.0);
-        transformed.xz += vec2(sin(uTime * 0.4 + position.x * 0.1), cos(uTime * 0.33 + position.z * 0.1)) * reach * 0.02;`,
+        `#include <begin_vertex>${CROWN_SWAY}`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${intoTheSky(0.07, 0.2, 0.76, 0.93, 1.05)}`);
   };
   const group = new THREE.Group();
+  const lights: THREE.Vector3[] = [];
   for (const g of GROVES) {
-    const mesh = new THREE.Mesh(groveGeometry(g), mat);
+    const mesh = new THREE.Mesh(groveGeometry(g, lights), mat);
     mesh.renderOrder = -0.5;
     group.add(mesh);
   }
+  group.add(lanternGlow(lights, uniforms, CROWN_SWAY));
   balls.clear();
   return group;
 }

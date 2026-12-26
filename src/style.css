@@ -52,7 +52,7 @@ body[data-theme='forest'],
   --btn: #fffdf5;
   --btn-edge: #cdb78d;
   --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M21 3C10 3 4 7.5 4 14.5c0 1.5.4 2.8 1 3.9L3 20.5 4.5 22l2.1-2.1c1.1.7 2.4 1.1 3.9 1.1C18 21 22 13 21 3zM8.6 17.6l-1-1C10 12.5 12.8 9.8 16.5 8c-3.2 2.6-5.8 5.8-7.9 9.6z'/%3E%3C/svg%3E");
-  background: linear-gradient(180deg, #5fb2f0 0%, #9bd3f4 24%, #cde9e6 42%, #cfe8dc 100%);
+  background: linear-gradient(180deg, #3f9be6 0%, #8fcdf0 14%, #f3ecc4 32%, #e2e8b8 100%);
 }
 
 /* The Tutorial: a plain dark studio in the block's own slate, with no horizon. */
@@ -333,6 +333,12 @@ body[data-theme='frost'] .brand p {
 body[data-theme='frost'] .help {
   color: #eef4ff;
   text-shadow: 0 1px 2px rgba(10, 18, 60, 0.85);
+}
+
+/* The treetops are deep green behind the controls' line. */
+body[data-theme='forest'] .help {
+  color: #fffbe8;
+  text-shadow: 0 1px 2px rgba(20, 50, 34, 0.9);
 }
 
 /* Windy Peaks: open blue sky over bright pale haze, kept light so the grey rock doesn't feel heavy. */
@@ -2621,6 +2627,12 @@ body.at-menu .bottom {
   }
 }
 
+/* First Glade's rabbits, hopping about the hills: each one's way is written with the backdrop, from its hill's line. */
+.bd-hop {
+  animation: var(--dur) linear var(--delay) infinite;
+}
+
+body.asleep .bd-hop,
 body.asleep .bd-drift,
 body.asleep .bd-herd,
 body.asleep .bd-stride,
@@ -2646,6 +2658,7 @@ body.asleep .sm-float {
   .bd-herd,
   .bd-stride,
   .bd-nod,
+  .bd-hop,
   .bd-sway,
   .bd-bob,
   .bd-lift,

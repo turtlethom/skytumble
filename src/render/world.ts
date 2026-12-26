@@ -5,6 +5,7 @@ import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOK
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
 import { ForestScenery } from './forest';
+import { ShyAnimals } from './secret';
 import { FrostScenery } from './frost';
 import { CONVEYOR_COLORS, cssColor } from './palette';
 import { PeaksScenery } from './peaks';
@@ -1041,6 +1042,17 @@ export class World {
     this.layerGroups[0].add(group);
     this.sampleBirds = birds;
     if (this.scenery instanceof PeaksScenery) this.scenery.aerie.group.visible = false;
+  }
+
+  /** First Glade's rabbits and squirrels up close (`?sheet=forest&warren`): rabbits hopping about, squirrels always out. */
+  showWarren(): void {
+    const { x, z } = this.center;
+    const patch = (spots: [number, number][]) => ({ spots: spots.map(([a, b]): [number, number] => [x + a, z + b]), ground: () => 0, size: 2 });
+    const patches = [patch([[-3.4, 1], [-0.6, 1.2], [-0.8, -1], [-3.2, -1]]), patch([[0.9, -1], [2.8, 0.9], [0.8, 1.2]])];
+    const nooks = [-0.9, 2.4].map((facing, i) => ({ at: new THREE.Vector3(x + 4 + i * 1.7, 0, z), hide: new THREE.Vector3(), size: 2, facing }));
+    const animals = new ShyAnimals(patches, nooks);
+    this.layerGroups[0].add(animals.group);
+    this.sampleUpdate = (s) => animals.update(s);
   }
 
   /** Frost Isle's reindeer up close on a strip of floor, for `?sheet=frost&summit`, without the ridge. */
