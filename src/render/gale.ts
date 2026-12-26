@@ -8,7 +8,7 @@ import { seeded } from './scenery';
 const CLOTH = [0xe0564b, 0xf2c14e, 0xfff4de, 0x5a9e93].map((c) => new THREE.Color(c));
 const CORD = new THREE.Color(0x7a5a44);
 const PETALS = [0xe58fc2, 0xf3b4d8, 0xd070ae, 0xfbd3e8];
-const PETAL_COUNT = 80;
+const PETAL_COUNT = 34;
 /** Radians a second for a mill's sails near the board. */
 const SAIL_SPEED = 0.9;
 

@@ -3,7 +3,7 @@ import { Part, mergeParts, movePart, partGeometry, vertexNormals } from './parts
 
 /**
  * First Glade's secret (the theme pass, 2026-12-26): golden sunbeams, a lantern-lit door in the great tree with a path
- * up to it, and rabbits hopping about the hills and red squirrels peeking out of the treetops: real animals, built as plainly as the other
+ * up to it, and rabbits hopping about the hills and red squirrels running over the treetops: real animals, built as plainly as the other
  * worlds' (the user, on the invented creatures tried first: "characters we've seen in other games"). All of it is calm on purpose: the world teaches new players, and the user loves its quiet.
  */
 
@@ -160,28 +160,80 @@ export class Sunbeams {
   }
 }
 
-/** Where a squirrel lives: out in the open at `at`, and `hide` away from there when it's hidden. */
+/** Where a squirrel lives: the spots it sits at, coming out at the first and back in at the last, on leaves whose top `foot` gives. */
 export interface Nook {
-  at: THREE.Vector3;
-  hide: THREE.Vector3;
+  stops: [number, number][];
+  foot: (x: number, z: number, seconds: number) => THREE.Vector3;
+  /** How far under the leaves it hides. */
+  hide: number;
   size: number;
-  /** Which way it sits, as a turn about the upright. */
-  facing: number;
 }
 
 const { smoothstep } = THREE.MathUtils;
 
 /** How far out a squirrel comes at first: its ears and eyes over the leaves. */
 export const EYES = 0.65;
+/** Its round, in seconds: when it climbs right out, and when it first runs. Then a sit at each stop, and a last look before it dives in. */
+const CLIMB = 2.2;
+const FIRST_RUN = 4.6;
+const SITS = 2.1;
+const LAST_LOOK = 0.7;
+const DIVE = 0.38;
+export const ROUND = 17;
+/** One bound: how far at most (for a squirrel 1 tall), how high, how long in the air, and the touch of the leaves before the next. */
+const BOUND = 0.62;
+const BOUND_HEIGHT = 0.2;
+const BOUND_AIR = 0.27;
+const TOUCH = 0.07;
+const SQUIRREL_TURN = 0.22;
 
-/** How far out a squirrel is, 0 to 1, `t` seconds into its round: the ears and eyes, a wait, all the way up, a good look, and gone. */
-export function peek(t: number): number {
-  if (t < 1.2) return EYES * smoothstep(t, 0, 1.2);
-  if (t < 3) return EYES;
-  if (t < 4.2) return EYES + (1 - EYES) * smoothstep(t, 3, 4.2);
-  return 1 - smoothstep(t, 10, 10.45);
+export interface SquirrelPose {
+  /** Between these two spots on the leaves, `hop` of the way (0 while it sits). */
+  from: [number, number];
+  to: [number, number];
+  hop: number;
+  /** How far out of the leaves, 0 to 1. */
+  out: number;
+  facing: number;
+  /** On all fours; otherwise it sits up. */
+  running: boolean;
+  diving: boolean;
 }
-const ROUND = 17;
+
+/** What a squirrel is doing `t` seconds into its round: eyes first, out, runs from stop to stop with a look about at each, and a dive back in. */
+export function squirrelAt({ stops, size }: Pick<Nook, 'stops' | 'size'>, t: number): SquirrelPose {
+  const way = (i: number) => Math.atan2(stops[i + 1][0] - stops[i][0], stops[i + 1][1] - stops[i][1]);
+  const still = (i: number, facing: number, out: number): SquirrelPose => ({ from: stops[i], to: stops[i], hop: 0, out, facing, running: false, diving: false });
+  if (t < FIRST_RUN) {
+    const out = t < CLIMB ? EYES * smoothstep(t, 0, 0.6) : EYES + (1 - EYES) * smoothstep(t, CLIMB, CLIMB + 0.45);
+    return still(0, way(0) + 0.9, out);
+  }
+  let start = FIRST_RUN;
+  let was = way(0) + 0.9;
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [a, b] = [stops[i], stops[i + 1]];
+    const bounds = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (BOUND * size)));
+    const run = SQUIRREL_TURN + bounds * (BOUND_AIR + TOUCH);
+    const last = i === stops.length - 2;
+    const into = t - start;
+    if (into < SQUIRREL_TURN) {
+      const turn = Math.atan2(Math.sin(way(i) - was), Math.cos(way(i) - was));
+      return still(i, was + turn * smoothstep(into, 0, SQUIRREL_TURN), 1);
+    }
+    if (into < run) {
+      const n = Math.floor((into - SQUIRREL_TURN) / (BOUND_AIR + TOUCH));
+      const hop = Math.min((into - SQUIRREL_TURN - n * (BOUND_AIR + TOUCH)) / BOUND_AIR, 1);
+      const at = (k: number): [number, number] => [a[0] + ((b[0] - a[0]) * k) / bounds, a[1] + ((b[1] - a[1]) * k) / bounds];
+      return { from: at(n), to: at(n + 1), hop, out: 1, facing: way(i), running: true, diving: false };
+    }
+    const sit = last ? LAST_LOOK : SITS + ((i * 1.7 + size) % 0.9);
+    if (into < run + sit) return still(i + 1, way(i), 1);
+    was = way(i);
+    start += run + sit;
+  }
+  const end = stops.length - 1;
+  return { ...still(end, was, 1 - smoothstep(t, start, start + DIVE)), running: true, diving: true };
+}
 
 const DARK = 0x1d1613;
 
@@ -227,9 +279,13 @@ function rabbit(): Animal {
   };
 }
 
-/** A squirrel's tail in one sweep: close up the back, fullest at the shoulders, and curling away to a point. Darker down its middle. */
-function brush(edge: number, middle: number): Part {
-  const path = new THREE.CatmullRomCurve3([[0.07, -0.16], [0.16, -0.32], [0.38, -0.35], [0.6, -0.27], [0.8, -0.27], [0.88, -0.4], [0.8, -0.5]].map(([y, z]) => new THREE.Vector3(0, y, z)));
+/** Its tail's line, up and back: up the back and curling away as it sits, streaming out behind as it runs. */
+const TAIL_UP = [[0.07, -0.16], [0.16, -0.32], [0.38, -0.35], [0.6, -0.27], [0.8, -0.27], [0.88, -0.4], [0.8, -0.5]];
+const TAIL_BACK = [[0.26, -0.3], [0.31, -0.45], [0.41, -0.62], [0.48, -0.82], [0.47, -1.0], [0.4, -1.14]];
+
+/** A squirrel's tail in one sweep: slim at its root, fullest halfway, and away to a point. Darker down its middle. */
+function brush(line: number[][], edge: number, middle: number): Part {
+  const path = new THREE.CatmullRomCurve3(line.map(([y, z]) => new THREE.Vector3(0, y, z)));
   const [STEPS, AROUND] = [22, 12];
   const part = tinted(new THREE.TubeGeometry(path, STEPS, 1, AROUND), edge);
   const dark = new THREE.Color(middle);
@@ -248,9 +304,11 @@ function brush(edge: number, middle: number): Part {
   return part;
 }
 
+const [RED, RED_BACK, CREAM, BRUSH] = [0xb4572a, 0x9a4620, 0xf0dfc2, 0xc46a35];
+
 /** A red squirrel sitting up with its paws to its chest and its brush up its back. */
 function squirrel(): Animal {
-  const [FUR, BACK, PALE, BRUSH] = [0xb4572a, 0x9a4620, 0xf0dfc2, 0xc46a35];
+  const [FUR, BACK, PALE] = [RED, RED_BACK, CREAM];
   return {
     body: mergeParts([
       lump(BACK, [0.18, 0.22, 0.2], [0, 0.22, -0.04]),
@@ -259,7 +317,7 @@ function squirrel(): Animal {
       ...both((s) => lump(FUR, [0.08, 0.13, 0.15], [s * 0.14, 0.13, 0.03])),
       ...both((s) => lump(BACK, [0.045, 0.035, 0.12], [s * 0.12, 0.035, 0.14])),
       ...both((s) => lump(FUR, [0.032, 0.1, 0.035], [s * 0.085, 0.4, 0.18], -0.7)),
-      brush(BRUSH, FUR),
+      brush(TAIL_UP, BRUSH, FUR),
     ]),
     head: mergeParts([
       lump(FUR, [0.115, 0.11, 0.14], [0, 0.04, 0.03]),
@@ -269,6 +327,23 @@ function squirrel(): Animal {
       ...both((s) => lump(BACK, [0.03, 0.085, 0.022], [s * 0.07, 0.17, -0.01], -0.1, -s * 0.2)),
     ]),
     neck: [0, 0.66, 0.08],
+  };
+}
+
+/** The same squirrel at full stretch: long and low, paws reaching, its brush out behind. */
+function runningSquirrel(): Animal {
+  return {
+    body: mergeParts([
+      lump(RED, [0.13, 0.135, 0.31], [0, 0.27, 0.02], -0.06),
+      lump(RED_BACK, [0.155, 0.17, 0.19], [0, 0.27, -0.17]),
+      lump(CREAM, [0.085, 0.075, 0.24], [0, 0.19, 0.08]),
+      ...both((s) => lump(RED, [0.06, 0.1, 0.14], [s * 0.13, 0.2, -0.2], -0.5)),
+      ...both((s) => lump(RED_BACK, [0.036, 0.034, 0.14], [s * 0.13, 0.07, -0.32], 0.35)),
+      ...both((s) => lump(RED, [0.036, 0.034, 0.15], [s * 0.09, 0.13, 0.32], 0.45)),
+      brush(TAIL_BACK, BRUSH, RED),
+    ]),
+    head: squirrel().head,
+    neck: [0, 0.36, 0.33],
   };
 }
 
@@ -338,17 +413,22 @@ function lookAbout(head: THREE.Object3D, t: number, seed: number): void {
   head.rotation.x = 0.03 * Math.sin(t * 14) * smoothstep(Math.sin(t * 0.9), 0.3, 0.6);
 }
 
-/** Rabbits hopping about their patches of the hills, and squirrels that take turns peeking out of the treetops. */
+interface Figure {
+  group: THREE.Group;
+  head: THREE.Mesh;
+}
+
+/** Rabbits hopping about their patches of the hills, and squirrels that take turns coming out of the treetops for a run over the leaves. */
 export class ShyAnimals {
   readonly group = new THREE.Group();
-  private squirrels: { nook: Nook; group: THREE.Group; head: THREE.Mesh; start: number }[] = [];
+  private squirrels: { nook: Nook; sitting: Figure; running: Figure; start: number }[] = [];
   private rabbits: { patch: Patch; round: ReturnType<typeof rabbitRound>; group: THREE.Group; head: THREE.Mesh; start: number }[] = [];
 
   constructor(patches: Patch[], nooks: Nook[]) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const maker = (animal: Animal) => {
       const [body, face] = [partGeometry(animal.body), partGeometry(animal.head)];
-      return (size: number) => {
+      return (size: number): Figure => {
         const group = new THREE.Group();
         const head = new THREE.Mesh(face, mat);
         head.position.set(...animal.neck);
@@ -359,10 +439,9 @@ export class ShyAnimals {
       };
     };
     const newRabbit = maker(rabbit());
-    const newSquirrel = maker(squirrel());
+    const [sitting, running] = [maker(squirrel()), maker(runningSquirrel())];
     this.rabbits = patches.map((patch, i) => ({ patch, round: rabbitRound(patch), start: i * 7.3, ...newRabbit(patch.size) }));
-    this.squirrels = nooks.map((nook, i) => ({ nook, start: (i * ROUND * 0.382) % ROUND, ...newSquirrel(nook.size) }));
-    for (const one of this.squirrels) one.group.rotation.y = one.nook.facing;
+    this.squirrels = nooks.map((nook, i) => ({ nook, start: (i * ROUND * 0.382) % ROUND, sitting: sitting(nook.size), running: running(nook.size) }));
   }
 
   update(seconds: number): void {
@@ -374,13 +453,29 @@ export class ShyAnimals {
       if (sitting) lookAbout(head, seconds + start, start);
       else head.rotation.set(0, 0, 0);
     }
-    for (const { nook, group, head, start } of this.squirrels) {
+    for (const { nook, sitting, running, start } of this.squirrels) {
       const t = (seconds + start) % ROUND;
-      const out = peek(t);
-      group.visible = out > 0.01 || nook.hide.y === 0;
-      if (!group.visible) continue;
-      group.position.copy(nook.at).addScaledVector(nook.hide, 1 - out);
-      lookAbout(head, t, start);
+      const pose = squirrelAt(nook, t);
+      const seen = pose.out > 0.01 || nook.hide === 0;
+      sitting.group.visible = seen && !pose.running;
+      running.group.visible = seen && pose.running;
+      if (!seen) continue;
+      const { group, head } = pose.running ? running : sitting;
+      // From one touch of the leaves to the next, so it leaps the dips between crowns.
+      const from = nook.foot(...pose.from, seconds);
+      const to = nook.foot(...pose.to, seconds);
+      const slope = pose.running ? Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z) || 1) : 0;
+      group.position.lerpVectors(from, to, pose.hop);
+      group.position.y += Math.sin(pose.hop * Math.PI) * BOUND_HEIGHT * nook.size - nook.hide * (1 - pose.out);
+      if (pose.running) {
+        const nose = pose.diving ? 1.1 * smoothstep(1 - pose.out, 0, 0.35) : -slope * 0.8 - 0.35 * Math.cos(pose.hop * Math.PI) * Math.sign(pose.hop);
+        group.rotation.set(nose, pose.facing, 0, 'YXZ');
+      } else {
+        // It wriggles as it climbs out of the leaves.
+        const climbing = Math.sin(Math.PI * smoothstep(pose.out, EYES, 1)) + Math.sin(Math.PI * smoothstep(pose.out, 0, EYES));
+        group.rotation.set(0.25 * climbing, pose.facing + 0.2 * climbing * Math.sin(t * 17), 0.12 * climbing * Math.sin(t * 17 + 1), 'YXZ');
+        lookAbout(head, t, start);
+      }
     }
   }
 }

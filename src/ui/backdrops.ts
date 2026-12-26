@@ -48,22 +48,44 @@ function ridgeAt(points: number[], x0: number, x1: number, x: number): number {
 // ---------------------------------------------------------------------------
 // First Glade: grassy hills crowned with old round trees, pale canopy, butterflies (render/grove.ts).
 
+/** The blobs of a round tree's crown: across, down and radius, in its size. */
+const CROWN = [
+  [0, 0, 1],
+  [-0.62, 0.22, 0.7],
+  [0.62, 0.2, 0.72],
+  [-0.3, -0.42, 0.68],
+  [0.34, -0.38, 0.62],
+];
+
 /** An old round tree: a short trunk under a cloud of canopy, shaded below and lit on top. */
 function gladeTree(x: number, ground: number, size: number, shade: string, mid: string, lit: string, bark: string): string {
   const r = size;
   const trunk = `<path fill="${bark}" d="M${r1(x - r * 0.12)} ${r1(ground + 4)}L${r1(x - r * 0.07)} ${r1(ground - r * 0.9)}L${r1(x + r * 0.07)} ${r1(ground - r * 0.9)}L${r1(x + r * 0.12)} ${r1(ground + 4)}Z"/>`;
   const cy = ground - r * 1.45;
-  const blobs = [
-    [0, 0, 1],
-    [-0.62, 0.22, 0.7],
-    [0.62, 0.2, 0.72],
-    [-0.3, -0.42, 0.68],
-    [0.34, -0.38, 0.62],
-  ];
   const cloud = (dy: number, k: number, fill: string) =>
-    `<g fill="${fill}">${blobs.map(([bx, by, br]) => `<circle cx="${r1(x + bx * r)}" cy="${r1(cy + by * r + dy)}" r="${r1(br * r * k)}"/>`).join('')}</g>`;
+    `<g fill="${fill}">${CROWN.map(([bx, by, br]) => `<circle cx="${r1(x + bx * r)}" cy="${r1(cy + by * r + dy)}" r="${r1(br * r * k)}"/>`).join('')}</g>`;
   return trunk + cloud(0, 1, shade) + cloud(-r * 0.12, 0.86, mid) + `<circle fill="${lit}" cx="${r1(x - r * 0.25)}" cy="${r1(cy - r * 0.45)}" r="${r1(r * 0.42)}"/>`;
 }
+
+/** The top of a round tree's crown at x: the outline of the blobs `gladeTree` draws. */
+function crownTop(tree: { x: number; ground: number; size: number }, x: number): number {
+  const u = (x - tree.x) / tree.size;
+  return tree.ground - tree.size * 1.45 + tree.size * Math.min(...CROWN.map(([bx, by, br]) => by - Math.sqrt(Math.max(0, br * br - (u - bx) ** 2))));
+}
+
+/** A red squirrel, foot at the origin and facing right: sitting up with its brush up its back, and at full stretch. */
+const SQUIRREL_SITTING = `
+  <path fill="#c46a35" d="M-8 -4C-34 -4 -44 -30 -34 -52C-28 -66 -30 -78 -44 -82C-28 -94 -10 -82 -11 -60C-12 -44 -18 -34 -8 -20Z"/><path fill="#a34c22" d="M-13 -9C-30 -14 -34 -34 -26 -50C-20 -62 -21 -72 -27 -79C-16 -76 -15 -62 -18 -50C-22 -36 -20 -24 -11 -17Z"/>
+  <ellipse cx="-1" cy="-16" rx="15" ry="16" fill="#9a4620"/><ellipse cx="4" cy="-30" rx="11" ry="20" fill="#b4572a"/><ellipse cx="10" cy="-28" rx="6" ry="16" fill="#f0dfc2"/>
+  <ellipse cx="5" cy="-3" rx="13" ry="3.6" fill="#9a4620"/><path stroke="#b4572a" stroke-width="5" stroke-linecap="round" fill="none" d="M5 -37L15 -32L17 -37"/>
+  <path fill="#9a4620" d="M1 -60L-1 -75L8 -65ZM9 -63L11 -76L16 -63Z"/><ellipse cx="9" cy="-55" rx="12" ry="9.5" fill="#b4572a"/><ellipse cx="17" cy="-51" rx="5.5" ry="4.2" fill="#f0dfc2"/>
+  <circle cx="12" cy="-57.5" r="2.3" fill="#1d1613"/><circle cx="22" cy="-53" r="1.6" fill="#1d1613"/>`;
+const SQUIRREL_RUNNING = `
+  <path fill="#c46a35" d="M-22 -24C-34 -42 -52 -50 -74 -42C-86 -38 -94 -30 -100 -32C-94 -16 -74 -12 -58 -18C-46 -22 -34 -18 -24 -14Z"/><path fill="#a34c22" d="M-24 -20C-40 -34 -58 -38 -78 -32C-62 -26 -42 -26 -24 -16Z"/>
+  <path stroke="#9a4620" stroke-width="7" stroke-linecap="round" fill="none" d="M-18 -14L-32 -4M-12 -12L-24 -2"/><path stroke="#b4572a" stroke-width="6" stroke-linecap="round" fill="none" d="M22 -16L38 -8M18 -14L31 -3"/>
+  <ellipse cx="2" cy="-21" rx="29" ry="12" fill="#b4572a"/><ellipse cx="-14" cy="-21" rx="15" ry="13" fill="#9a4620"/><ellipse cx="9" cy="-14" rx="19" ry="5.5" fill="#f0dfc2"/>
+  <path fill="#9a4620" d="M25 -40L21 -54L32 -45ZM33 -42L33 -55L40 -43Z"/><ellipse cx="34" cy="-33" rx="12" ry="9.5" fill="#b4572a"/><ellipse cx="42" cy="-29" rx="5.5" ry="4.2" fill="#f0dfc2"/>
+  <circle cx="37" cy="-35.5" r="2.3" fill="#1d1613"/><circle cx="47" cy="-31" r="1.6" fill="#1d1613"/>`;
 
 function gladeBackdrop(): string {
   const rand = seeded(11);
@@ -71,17 +93,19 @@ function gladeBackdrop(): string {
   const mid = [650, 610, 640, 600, 625, 660, 615, 640, 605, 645, 630];
   const nearL = [470, 520, 600, 690, 760, 820];
   const nearR = [830, 770, 700, 610, 540, 480];
-  const trees = (pts: number[], x0: number, x1: number, n: number, size: [number, number], colors: string[]) => {
+  // One tree in five is pink, the rest green, as in the level.
+  const trees = (pts: number[], x0: number, x1: number, n: number, size: [number, number], colors: string[], pink: number[], blossom: string[]) => {
     let out = '';
     for (let i = 0; i < n; i++) {
       const x = x0 + ((i + 0.3 + rand() * 0.4) / n) * (x1 - x0);
-      out += gladeTree(x, ridgeAt(pts, x0, x1, x) + 6, size[0] + rand() * (size[1] - size[0]), colors[0], colors[1], colors[2], colors[3]);
+      const [shade, mid, lit, bark] = pink.includes(i) ? blossom : colors;
+      out += gladeTree(x, ridgeAt(pts, x0, x1, x) + 6, size[0] + rand() * (size[1] - size[0]), shade, mid, lit, bark);
     }
     return out;
   };
   // Butterflies drift slowly across, wings beating: the ambient touch.
   const butterfly = (x: number, y: number, color: string, delay: number, dur: number) => `
-    <g class="bd-drift bd-flutter" style="--x:${x}px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
+    <g data-live="1.7" class="bd-drift bd-flutter" style="--x:${x}px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
       <g class="bd-wings"><path fill="${color}" d="M0 0C-9 -12 -16 -4 -10 3C-14 8 -6 12 0 2C6 12 14 8 10 3C16 -4 9 -12 0 0Z"/></g>
     </g>`;
   // Lanterns hung from the two big trees, and rabbits hopping about the hills, as in the level.
@@ -89,7 +113,7 @@ function gladeBackdrop(): string {
     `<path stroke="#5b3b26" stroke-width="2" d="M${x} ${y - 46}V${y - 12}"/><circle cx="${x}" cy="${y}" r="40" fill="url(#bd-glade-lamp)"/><ellipse cx="${x}" cy="${y}" rx="9" ry="11" fill="#ffd050"/><path fill="#5b3b26" d="M${x - 5} ${y - 14}h10v4h-10z"/>`;
   // Out along the ground and back again in hops, sitting a while at each end. Written out as keyframes from the hill's own line.
   let hopping = 0;
-  const rabbit = (pts: number[], x0: number, x1: number, from: number, to: number, k: number, seconds: number, delay: number) => {
+  const rabbit = (pts: number[], x0: number, x1: number, from: number, to: number, k: number, seconds: number, delay: number, arrive: number) => {
     const name = `bd-hop-${hopping++}`;
     const hops = Math.round(Math.abs(to - from) / (30 * k));
     const [SIT, STEPS] = [0.3, 6];
@@ -111,7 +135,7 @@ function gladeBackdrop(): string {
       frames += `${start + 50}%{transform:${pose(b, 0, 0, facing)}}`;
     });
     return `<style>@keyframes ${name}{${frames}}</style>
-    <g class="bd-hop" style="transform:${pose(from, 0, 0, way)};animation-name:${name};--dur:${seconds}s;--delay:${delay}s">
+    <g data-live="1.1 ${arrive}" class="bd-hop" style="transform:${pose(from, 0, 0, way)};animation-name:${name};--dur:${seconds}s;--delay:${delay}s">
       <path fill="#7d5b3c" d="M-3 -50C-14 -66 -16 -84 -10 -88C-3 -84 2 -66 4 -51Z"/>
       <path fill="#9c7650" d="M4 -50C0 -68 3 -86 9 -89C15 -84 15 -66 11 -49Z"/><path fill="#c99a86" d="M7 -54C5 -68 6 -78 9 -82C12 -77 12 -66 9 -54Z"/>
       <circle cx="-27" cy="-13" r="7" fill="#f6f0e4"/>
@@ -120,6 +144,57 @@ function gladeBackdrop(): string {
       <ellipse cx="9" cy="-44" rx="14" ry="10.5" fill="#9c7650"/><ellipse cx="18" cy="-40" rx="5.5" ry="4.5" fill="#dcc6a4"/>
       <circle cx="11" cy="-47" r="2.3" fill="#1d1613"/><circle cx="22.5" cy="-42" r="1.5" fill="#7a4a40"/>
     </g>`;
+  };
+  // The trees in front, and the squirrels in them.
+  const green = ['#3f7f68', '#5fa673', '#c2dd84', '#4f3a2c'];
+  const near = [
+    { x: 160, ground: ridgeAt(nearL, -400, 420, 160) + 8, size: 92, colors: green },
+    { x: 330, ground: ridgeAt(nearL, -400, 420, 330) + 8, size: 58, colors: ['#4a8a70', '#66ab7c', '#c8e08a', '#6b5240'] },
+    { x: 1300, ground: ridgeAt(nearR, 1180, 2000, 1300) + 8, size: 64, colors: ['#b8658a', '#ee90b4', '#ffcadb', '#6b5240'] },
+    { x: 1480, ground: ridgeAt(nearR, 1180, 2000, 1480) + 8, size: 98, colors: green },
+  ];
+  // Up from behind the crown, eyes first, along its top from stop to stop with a look about at each, and back down behind it.
+  let scurrying = 0;
+  const squirrel = (tree: (typeof near)[number], stops: number[], k: number, seconds: number, delay: number, arrive: number) => {
+    const name = `bd-scurry-${scurrying++}`;
+    const at = stops.map((u) => tree.x + u * tree.size);
+    const pose = (x: number, down: number, up: number, tilt: number, facing: number) => {
+      const slope = (Math.atan2(crownTop(tree, x + 6) - crownTop(tree, x - 6), 12) * 180) / Math.PI;
+      return `translate(${r1(x)}px, ${r1(crownTop(tree, x) + 4 + (down * 110 - up * 11) * k)}px) rotate(${r1(slope * 0.6 + tilt)}deg) scale(${facing * k}, ${k})`;
+    };
+    const frames: string[] = [];
+    const runs: [number, number][] = [];
+    let t = 0;
+    const key = (after: number, ...p: Parameters<typeof pose>) => {
+      t += after;
+      frames.push(`${Math.round((t / seconds) * 10000) / 100}%{transform:${pose(...p)}}`);
+    };
+    let facing = Math.sign(at[1] - at[0]);
+    key(0, at[0], 1, 0, 0, facing);
+    key(0.6, at[0], 0.42, 0, 0, facing);
+    key(1.6, at[0], 0.42, 0, 0, facing);
+    key(0.4, at[0], 0, 0, 0, facing);
+    for (let i = 0; i < at.length - 1; i++) {
+      const [a, b] = [at[i], at[i + 1]];
+      key(i ? 2.4 : 1.6, a, 0, 0, 0, facing);
+      facing = Math.sign(b - a);
+      const from = (t += 0.02);
+      const bounds = Math.max(1, Math.round(Math.abs(b - a) / (40 * k)));
+      for (let n = 0; n < bounds; n++)
+        for (let q = 0; q <= 4; q++) key(n + q ? 0.075 : 0, a + ((b - a) * (n + q / 4)) / bounds, 0, Math.sin((q / 4) * Math.PI), -9 * facing * Math.cos((q / 4) * Math.PI), facing);
+      runs.push([from, t]);
+    }
+    const end = at[at.length - 1];
+    key(1.2, end, 0, 0, 0, facing);
+    key(0.4, end, 1, 0, 0, facing);
+    frames.push(`100%{transform:${pose(at[0], 1, 0, 0, Math.sign(at[1] - at[0]))}}`);
+    const pct = (s: number) => Math.round((s / seconds) * 10000) / 100;
+    const showing = (inRun: number) => `0%{opacity:${1 - inRun}}${runs.map(([a, b]) => `${pct(a)}%{opacity:${inRun}}${pct(b)}%{opacity:${1 - inRun}}`).join('')}100%{opacity:${1 - inRun}}`;
+    const timing = `--dur:${seconds}s;--delay:${delay}s`;
+    return `<style>@keyframes ${name}{${frames.join('')}}@keyframes ${name}-run{${showing(1)}}@keyframes ${name}-sit{${showing(0)}}</style>
+      <g data-live="1 ${arrive}" class="bd-hop" style="transform:${pose(at[1], 0, 0, 0, facing)};animation-name:${name};${timing}">
+        <g class="bd-pose" style="animation-name:${name}-sit;${timing}">${SQUIRREL_SITTING}</g><g class="bd-pose" opacity="0" style="animation-name:${name}-run;${timing}">${SQUIRREL_RUNNING}</g>
+      </g>`;
   };
   const beams = [[60, 90, 120, 330], [210, 270, 420, 660], [380, 420, 760, 930]]
     .map(([a, b, c, d]) => `<path fill="url(#bd-glade-beam)" d="M${a - 160} -20L${b - 160} -20L${d} 720L${c} 720Z"/>`)
@@ -142,26 +217,28 @@ function gladeBackdrop(): string {
     <rect width="1600" height="900" fill="url(#bd-glade-sun)"/>
     <g class="bd-layer" data-depth="0.12">
       <path fill="#a5cfa0" d="${ridge(far, -400, 2000, 900)}"/>
-      ${trees(far, -400, 2000, 26, [14, 22], ['#86bd94', '#9acca0', '#c3dfa4', '#8fae8c'])}
+      ${trees(far, -400, 2000, 26, [14, 22], ['#86bd94', '#9acca0', '#c3dfa4', '#8fae8c'], [2, 7, 12, 17, 22], ['#cfa3b0', '#e6b9c6', '#f6dce1', '#a99a8c'])}
     </g>
     <g class="bd-layer" data-depth="0.3">
       <path fill="#74b278" d="${ridge(mid, -400, 2000, 900)}"/>
-      ${trees(mid, -400, 2000, 16, [26, 40], ['#4f9279', '#66ab7c', '#bcd985', '#6b5240'])}
-      ${rabbit(mid, -400, 2000, 960, 1130, 0.42, 21, -8)}
+      ${trees(mid, -400, 2000, 16, [26, 40], ['#4f9279', '#66ab7c', '#bcd985', '#6b5240'], [0, 5, 10], ['#c07995', '#eaa0bb', '#fbd2de', '#6b5240'])}
+      ${rabbit(mid, -400, 2000, 960, 1130, 0.42, 21, -8, 0.2)}
     </g>
     <g class="bd-layer" data-depth="0.2">${beams}</g>
     <g class="bd-layer" data-depth="0.6">
+      ${squirrel(near[0], [-0.55, 0.1, 0.62, 0.2], 0.52, 21, -4, 0.2)}
+      ${squirrel(near[2], [0.4, -0.45, 0.3, -0.2], 0.46, 24, -16, 0.13)}
+      ${squirrel(near[3], [0.5, -0.1, -0.6, -0.15], 0.52, 26, -11, 0.21)}
+    </g>
+    <g class="bd-layer" data-depth="0.6">
       <path fill="#5a9c60" d="${ridge(nearL, -400, 420, 900)}"/>
       <path fill="#5a9c60" d="${ridge(nearR, 1180, 2000, 900)}"/>
-      ${gladeTree(160, ridgeAt(nearL, -400, 420, 160) + 8, 92, '#3f7f68', '#5fa673', '#c2dd84', '#4f3a2c')}
-      ${gladeTree(330, ridgeAt(nearL, -400, 420, 330) + 8, 58, '#b8658a', '#ee90b4', '#ffcadb', '#6b5240')}
-      ${gladeTree(1300, ridgeAt(nearR, 1180, 2000, 1300) + 8, 64, '#b8658a', '#ee90b4', '#ffcadb', '#6b5240')}
-      ${gladeTree(1480, ridgeAt(nearR, 1180, 2000, 1480) + 8, 98, '#3f7f68', '#5fa673', '#c2dd84', '#4f3a2c')}
-      ${rabbit(nearL, -400, 420, 60, 285, 0.8, 19, -3)}${rabbit(nearR, 1180, 2000, 1560, 1345, 0.8, 23, -12)}
+      ${near.map(({ x, ground, size, colors: [a, b, c, d] }) => gladeTree(x, ground, size, a, b, c, d)).join('')}
+      ${rabbit(nearL, -400, 420, 60, 285, 0.8, 19, -3, 0.27)}${rabbit(nearR, 1180, 2000, 1560, 1345, 0.8, 23, -12, 0.29)}
       ${lantern(108, 600)}${lantern(222, 622)}${lantern(1432, 612)}${lantern(1540, 590)}
       <path fill="#8cc06a" d="${ridge([880, 860, 872, 850, 868], -400, 2000, 900)}"/>
     </g>
-    ${butterfly(-40, 300, '#f6d36b', 0, 46)}
+    ${butterfly(-40, 300, '#f6d36b', -9, 46)}
     ${butterfly(-40, 420, '#f4f1ff', -19, 58)}
   </svg>`;
 }
@@ -218,9 +295,11 @@ function cayBackdrop(): string {
     `<path fill="none" stroke="#e8fbf8" stroke-opacity="0.7" stroke-width="${r1(2 * k)}" d="M${r1(x - 46 * k)} ${r1(y + 6 * k)}q${r1(20 * k)} -3 ${r1(40 * k)} -1"/><path fill="#f5f2ea" d="M${r1(x - 12 * k)} ${r1(y)}L${r1(x + 12 * k)} ${r1(y)}L${r1(x + 9 * k)} ${r1(y + 6 * k)}L${r1(x - 9 * k)} ${r1(y + 6 * k)}Z"/><path fill="#fffbf0" d="M${r1(x)} ${r1(y - 34 * k)}L${r1(x)} ${r1(y - 2 * k)}L${r1(x - 16 * k)} ${r1(y - 2 * k)}Z"/><path fill="#d2563f" d="M${r1(x + 2 * k)} ${r1(y - 28 * k)}L${r1(x + 2 * k)} ${r1(y - 2 * k)}L${r1(x + 14 * k)} ${r1(y - 2 * k)}Z"/>`;
   // A gull glides slowly across, high up: the ambient touch.
   const gull = (y: number, delay: number, dur: number, k: number) => `
-    <g class="bd-drift bd-glide" style="--x:-80px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
+    <g data-live="3" class="bd-drift bd-glide" style="--x:-80px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
+      <g class="bd-beat">
       <path fill="none" stroke="#f7f6f2" stroke-width="${r1(3.2 * k)}" stroke-linecap="round" stroke-linejoin="round" d="M${r1(-22 * k)} ${r1(-3 * k)}Q${r1(-10 * k)} ${r1(-12 * k)} 0 0Q${r1(10 * k)} ${r1(-12 * k)} ${r1(22 * k)} ${r1(-3 * k)}"/>
       <path fill="none" stroke="#26282a" stroke-width="${r1(3.2 * k)}" stroke-linecap="round" d="M${r1(-22 * k)} ${r1(-3 * k)}l${r1(4 * k)} ${r1(-3 * k)}M${r1(22 * k)} ${r1(-3 * k)}l${r1(-4 * k)} ${r1(-3 * k)}"/>
+      </g>
     </g>`;
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -233,8 +312,7 @@ function cayBackdrop(): string {
     <rect width="1600" height="900" fill="url(#bd-cay-sky)"/>
     <g class="bd-layer" data-depth="0.08">
       <path fill="none" stroke="rgba(232,255,252,0.45)" stroke-width="2.5" stroke-linecap="round" d="${glints}"/>
-      ${boat(1180, 520, 0.8)}
-      ${boat(260, 760, 1.1)}
+      <g data-drift="cross">${boat(1180, 520, 0.8)}${boat(260, 760, 1.1)}</g>
     </g>
     <g class="bd-layer" data-depth="0.18">
       ${cayIsland(-180, 300, 150, { ...far, palms: [[0.05, 0.28, 0.12]] })}
@@ -250,8 +328,8 @@ function cayBackdrop(): string {
       ${cayIsland(-60, 720, 560, { ...near, palms: [[0.02, 0.3, 0.1], [0.2, 0.22, 0.2]] })}
       ${cayIsland(1690, 700, 520, { ...near, palms: [[-0.2, 0.32, -0.14], [-0.04, 0.24, -0.06]] })}
     </g>
-    ${gull(190, 0, 52, 1)}
-    ${gull(250, -30, 64, 0.75)}
+    ${gull(190, -11, 52, 1.5)}
+    ${gull(250, -30, 64, 1.1)}
   </svg>`;
 }
 
@@ -279,20 +357,30 @@ function summit(x: number, base: number, w: number, h: number, rock: string, sha
  * A reindeer walking along +x, feet at the origin. Its legs step in the four beats of a walk (hind, fore, hind, fore),
  * as in the level (ridge.ts), and its head nods twice a stride. `begin` puts each animal at its own place in the stride.
  */
-function reindeer(k: number, color: string, begin: number): string {
-  const s = (n: number) => r1(n * k);
+function reindeer(k: number, begin: number): string {
   const STRIDE = 1.2;
-  // Hind and fore on the far side, then the near side, each a quarter of a stride after the last.
-  const legs = [[-7, 0.5], [5, 0.75], [-4, 0], [8, 0.25]]
-    .map(([x, beat]) => `<path class="bd-stride" fill="none" stroke-width="${s(1.8)}" d="M${s(x)} ${s(-10)}L${s(x)} 0" style="transform-origin:${s(x)}px ${s(-10)}px;--dur:${STRIDE / 2}s;--delay:${r1((begin - beat * STRIDE - 9) * 10) / 10}s"/>`)
-    .join('');
-  return `<g fill="${color}" stroke="${color}" stroke-linecap="round">
-    ${legs}
-    <ellipse cx="0" cy="${s(-11)}" rx="${s(10)}" ry="${s(4.2)}" stroke="none"/>
-    <g class="bd-nod" style="transform-origin:${s(8)}px ${s(-13)}px;--dur:${STRIDE / 2}s;--delay:${begin - 9}s">
-      <path fill="none" stroke-width="${s(2.6)}" d="M${s(8)} ${s(-13)}L${s(12)} ${s(-19)}"/>
-      <ellipse cx="${s(14)}" cy="${s(-19.5)}" rx="${s(3.4)}" ry="${s(2)}" stroke="none" transform="rotate(20 ${s(14)} ${s(-19.5)})"/>
-      <path fill="none" stroke-width="${s(1.1)}" d="M${s(12.5)} ${s(-21)}l${s(-3)} ${s(-6)}l${s(-3)} ${s(-1)}M${s(11)} ${s(-24)}l${s(2)} ${s(-3)}M${s(13.5)} ${s(-21)}l${s(1)} ${s(-6)}l${s(3)} ${s(-2)}"/>
+  const beat = (after: number) => `--dur:${STRIDE / 2}s;--delay:${r1((begin - after * STRIDE - 9) * 10) / 10}s`;
+  // From the hip down to a broad hoof, swinging about the hip.
+  const leg = (x: number, after: number, coat: string, hind: boolean) =>
+    `<g transform="translate(${x} -34)"><g class="bd-stride" style="transform-origin:0 0;${beat(after)}"><path fill="${coat}" d="${hind ? 'M-8 -6C-10 6 -6 12 -4 17L-3 31H3L2 17C7 11 9 2 7 -6Z' : 'M-5 -6C-6 6 -4 12 -3 18L-3 31H3L3 18C5 11 6 2 5 -6Z'}"/><path fill="#241d2c" d="M-4 29H4L6 34H-4Z"/></g></g>`;
+  const antler = 'C-10 -12 -15 -22 -9 -36M-9 -15C-16 -18 -19 -22 -20 -28M-11 -25C-5 -28 -2 -32 -1 -38M1 -2C8 -8 11 -11 13 -18M7 -8C11 -8 14 -10 17 -12';
+  return `<g transform="scale(${k})">
+    ${leg(-17, 0.5, '#4b3a3f', true)}${leg(20, 0.75, '#4b3a3f', false)}
+    <path fill="#e9e6ea" d="M-29 -54C-38 -54 -39 -46 -33 -42L-26 -46Z"/>
+    <path fill="#80644f" d="M-31 -48C-29 -58 -14 -59 0 -57C12 -60 24 -61 29 -53C32 -43 26 -32 16 -29C4 -25 -8 -26 -17 -29C-29 -29 -34 -38 -31 -48Z"/>
+    <path fill="#a68b74" d="M22 -33C10 -25 -6 -25 -17 -29C-24 -29 -29 -33 -31 -38C-18 -32 4 -33 24 -37Z"/>
+    <path fill="#94775f" d="M-26 -54C-16 -58 -8 -57 2 -56C-6 -51 -18 -50 -26 -54Z"/>
+    ${leg(-22, 0, '#6b5245', true)}${leg(15, 0.25, '#6b5245', false)}
+    <g class="bd-nod" style="transform-origin:20px -52px;${beat(0)}">
+      <path fill="#80644f" d="M8 -56C20 -64 28 -76 36 -86L50 -74C42 -66 38 -52 30 -42Z"/>
+      <path fill="#ddd3cb" d="M20 -50C30 -56 38 -66 43 -74L51 -71C48 -58 42 -44 32 -31C26 -31 19 -40 20 -50Z"/>
+      <g transform="translate(47 -87)" fill="none" stroke="#8d7663" stroke-width="3" stroke-linecap="round"><path d="M0 0${antler}"/></g>
+      <path fill="#80644f" d="M34 -86C39 -93 50 -92 56 -86L68 -78C72 -75 71 -69 66 -67C57 -65 46 -67 40 -71C34 -75 31 -81 34 -86Z"/>
+      <path fill="#a68b74" d="M44 -69C52 -73 60 -74 70 -73C71 -70 69 -67 66 -67C58 -65 50 -66 44 -69Z"/>
+      <ellipse cx="67" cy="-72" rx="4.6" ry="4.6" fill="#ddd3cb"/><ellipse cx="69.5" cy="-74.5" rx="2.6" ry="2.2" fill="#241d2c"/>
+      <circle cx="51" cy="-81.5" r="2.3" fill="#1d1613"/><circle cx="51.8" cy="-82.3" r="0.7" fill="#ffffff"/>
+      <path fill="#6b5245" d="M37 -86C29 -92 23 -90 19 -85C25 -79 33 -80 39 -82Z"/><path fill="#c9a996" d="M34 -85C29 -88 26 -87 23 -85C27 -82 31 -82 35 -83Z"/>
+      <g transform="translate(41 -88)" fill="none" stroke="#d9c19c" stroke-width="3.4" stroke-linecap="round"><path d="M0 0${antler}"/></g>
     </g>
   </g>`;
 }
@@ -317,7 +405,40 @@ function latticeTower(x: number, y: number, h: number, lean: number, rust: strin
     `<circle cx="${r1(tx - arm * 0.85)}" cy="${r1(ty + h * 0.03)}" r="${r1(h * 0.035)}"/><circle cx="${r1(tx + arm * 0.85)}" cy="${r1(ty + h * 0.03)}" r="${r1(h * 0.035)}"/></g>`;
 }
 
-function frostBackdrop(): string {
+/** A frosted pine in four tiers, its foot at (x, y). */
+function frostPine(x: number, y: number, h: number): string {
+  let tiers = '';
+  for (let t = 0; t < 4; t++) {
+    const [foot, w] = [-h * (0.12 + t * 0.2), h * (0.25 - t * 0.045)];
+    const top = foot - h * (t === 3 ? 0.28 : 0.34);
+    tiers +=
+      `<path fill="#1f4f5c" d="M0 ${r1(top)}L${r1(w)} ${r1(foot)}L0 ${r1(foot + h * 0.035)}L${r1(-w)} ${r1(foot)}Z"/>` +
+      `<path fill="#173f4e" d="M0 ${r1(top)}L${r1(w)} ${r1(foot)}L0 ${r1(foot + h * 0.035)}Z"/>` +
+      // Snow along the boughs' tips, and on the top.
+      `<path fill="#b9d6e6" d="M${r1(-w)} ${r1(foot)}L${r1(-w * 0.62)} ${r1(foot - (foot - top) * 0.38)}L${r1(-w * 0.42)} ${r1(foot - h * 0.02)}ZM${r1(w)} ${r1(foot)}L${r1(w * 0.62)} ${r1(foot - (foot - top) * 0.38)}L${r1(w * 0.46)} ${r1(foot - h * 0.02)}Z"/>`;
+  }
+  return `<g transform="translate(${r1(x)} ${r1(y)})"><path fill="#3a2a2e" d="M${r1(-h * 0.03)} 0V${r1(-h * 0.16)}H${r1(h * 0.03)}V0Z"/>${tiers}<path fill="#d3e6f2" d="M0 ${r1(-h)}L${r1(h * 0.045)} ${r1(-h * 0.88)}H${r1(-h * 0.045)}Z"/></g>`;
+}
+
+/** The ridge's log cabin, as in the level (render/cabin.ts): snow on its roof, two windows lit, smoke from its chimney. Its foot is at (x, y). */
+function frostCabin(x: number, y: number, k: number): string {
+  const logs = [0, 1, 2, 3, 4].map((i) => `<path fill="${i % 2 ? '#5c3726' : '#7a4a34'}" d="M-36 ${-6 - i * 6}H36V${-i * 6}H-36Z"/>`).join('');
+  const pane = (at: number) => `<rect x="${at}" y="-22" width="13" height="12" fill="#ffd27a"/><path stroke="#5c3726" stroke-width="1.4" d="M${at + 6.5} -22V-10M${at} -16H${at + 13}"/>`;
+  return `<g transform="translate(${r1(x)} ${r1(y)}) scale(${k})">
+    <g fill="#c9d4f2"><circle cx="21" cy="-72" r="4" opacity="0.5"/><circle cx="25" cy="-83" r="5.5" opacity="0.38"/><circle cx="32" cy="-96" r="7" opacity="0.26"/><circle cx="42" cy="-110" r="8.5" opacity="0.15"/></g>
+    <path fill="#55659c" d="M15 -66H26V-42H15Z"/><path fill="#dfeafc" d="M13 -69H28V-64H13Z"/>
+    ${logs}
+    <path fill="#dfeafc" d="M-46 -29L-34 -57Q-32 -60 -28 -60H28Q32 -60 34 -57L46 -29Q46 -25 42 -25H-42Q-46 -25 -46 -29Z"/>
+    <path fill="#a3b9e4" d="M-46 -29Q-46 -25 -42 -25H42Q46 -25 46 -29Q34 -33 22 -29Q10 -33 -2 -29Q-14 -33 -26 -29Q-36 -33 -46 -29Z"/>
+    <circle cx="-20" cy="-16" r="26" fill="url(#bd-frost-lamp)" opacity="0.55"/><circle cx="20" cy="-16" r="26" fill="url(#bd-frost-lamp)" opacity="0.55"/>
+    ${pane(-28)}${pane(15)}
+    <rect x="-7" y="-22" width="14" height="22" fill="#9c3f2c"/><circle cx="4" cy="-11" r="1.2" fill="#ffd27a"/>
+    <path fill="#b9cdf0" d="M-50 3Q-40 -4 -24 -1Q0 2 22 -1Q40 -4 50 3Z"/>
+  </g>`;
+}
+
+/** `arriving`: for the transition screen, framed closer, so its groups of reindeer walk nearer together: two on screen in both. */
+function frostBackdrop(arriving = false): string {
   const rand = seeded(5);
   const ridgePts = [585, 560, 548, 556, 540, 552, 566, 548, 560, 575, 562];
   const crest = (x: number) => ridgeAt(ridgePts, -400, 2000, x);
@@ -342,17 +463,25 @@ function frostBackdrop(): string {
     cable += `Q${r1((a[0] + b[0]) / 2)} ${r1(Math.max(a[1], b[1]) + 55)} ${r1(b[0])} ${r1(b[1])}`;
   }
   cable += `Q${r1((tops[2][0] + 2000) / 2)} ${r1(tops[2][1] + 60)} 2000 ${r1(tops[2][1] + 30)}`;
-  // The herd: groups of three walking the crest, spaced so one is always crossing. The way over the rises and dips is
+  // Groves along the crest, behind the herd, with the cabin among them right of the middle.
+  const groves: [number, number][] = [
+    [-330, 78], [-290, 60], [-120, 84], [-80, 66], [95, 74], [128, 96], [168, 68], [372, 88], [404, 64], [560, 70], [592, 94], [626, 74],
+    [900, 74], [930, 96], [1062, 78], [1204, 98], [1236, 70], [1400, 80], [1434, 100], [1470, 70], [1660, 88], [1700, 66], [1850, 84],
+  ];
+  const pines = groves.map(([x, h]) => frostPine(x, crest(x) + 5, h)).join('');
+  const cabin = frostCabin(1132, crest(1132) + 5, 1);
+  // The herd: groups of three walking the crest, spaced so two are always crossing. The way over the rises and dips is
   // the ridge's own line, written out as keyframes; each animal is on it at its own moment, so it keeps its feet down.
-  const [walkFrom, walkTo, walkSeconds, groups] = [-400, 2000, 150, 5];
+  const [walkFrom, walkTo, walkSeconds, groups] = [-400, 2000, 150, arriving ? 4 : 3];
   const at = (t: number) => `translate(${r1(walkFrom + (walkTo - walkFrom) * t)}px, ${r1(crest(walkFrom + (walkTo - walkFrom) * t) + 2)}px)`;
   const way = Array.from({ length: 61 }, (_, i) => `${r1((i / 60) * 1000) / 10}%{transform:${at(i / 60)}}`).join('');
   let herd = `<style>@keyframes bd-herd{${way}}</style>`;
   for (let g = 0; g < groups; g++) {
-    [0, 36, 78].forEach((behind, i) => {
-      const t = (g + 0.45) / groups - behind / (walkTo - walkFrom);
+    [0, 52, 106].forEach((behind, i) => {
+      const t = (g + (arriving ? 0.35 : 0.2)) / groups - behind / (walkTo - walkFrom);
       // Where it stands if motion is turned off is where it starts.
-      herd += `<g class="bd-herd" style="transform:${at(t)};--dur:${walkSeconds}s;--delay:${r1(-t * walkSeconds * 10) / 10}s">${reindeer(i === 2 ? 1 : 1.15, '#161c3c', i * 0.4 + g * 0.3)}</g>`;
+      // In the transition they cross the screen as fast as the level's herd does (about 1.2% of its width a second).
+      herd += `<g data-live="0.9" class="bd-herd" style="transform:${at(t)};--dur:${walkSeconds}s;--delay:${r1(-t * walkSeconds * 10) / 10}s">${reindeer([0.52, 0.36, 0.48][i], i * 0.4 + g * 0.3)}</g>`;
     });
   }
   // The northern lights: curtains of narrow strips along a waving hem, each fading upward.
@@ -388,7 +517,7 @@ function frostBackdrop(): string {
       </linearGradient>
     </defs>
     <rect width="1600" height="900" fill="url(#bd-frost-sky)"/>
-    <g class="bd-layer" data-depth="0.05" shape-rendering="crispEdges">${lights}</g>
+    <g class="bd-layer" data-depth="0.05" data-drift="swim" shape-rendering="crispEdges">${lights}</g>
     <g class="bd-layer" data-depth="0.1">
       ${far}
       <rect x="-400" y="520" width="2400" height="130" fill="url(#bd-frost-haze)"/>
@@ -400,6 +529,8 @@ function frostBackdrop(): string {
       <path fill="#93aee6" d="${ridge(ridgePts, -400, 2000, 900)}"/>
       <path fill="#6f8acb" d="${ridge(ridgePts.map((y, i) => y + 26 + (i % 3) * 6), -400, 2000, 900)}"/>
       <path fill="none" stroke="#2b2f4e" stroke-width="1.6" d="${cable}"/>
+      ${pines}
+      ${cabin}
       ${towers}
       ${lamps}
       ${herd}
@@ -408,7 +539,7 @@ function frostBackdrop(): string {
       ${near}
       <path fill="#7d99da" d="${ridge([830, 810, 826, 806, 820, 812, 828], -400, 2000, 900)}"/>
     </g>
-    ${flakes}
+    <g data-drift="fall">${flakes}</g>
   </svg>`;
 }
 
@@ -476,21 +607,12 @@ function nest(x: number, y: number, k: number): string {
     `<path fill="none" stroke="#8f7c63" stroke-width="${r1(2.2 * k)}" stroke-linecap="round" d="M${r1(x - 22 * k)} ${r1(y - 2 * k)}L${r1(x + 16 * k)} ${r1(y + 3 * k)}M${r1(x - 14 * k)} ${r1(y + 4 * k)}L${r1(x + 22 * k)} ${r1(y - 3 * k)}M${r1(x - 18 * k)} ${r1(y - 4 * k)}L${r1(x + 6 * k)} ${r1(y - 6 * k)}"/>`;
 }
 
-/** Alpine grass over a rock's top, hanging a little way down it. */
-function meadow(x: number, y: number, w: number): string {
-  const h = Math.min(w * 0.2, 16);
-  let d = `M${r1(x - w / 2)} ${r1(y + h)}Q${r1(x - w * 0.42)} ${r1(y - h * 0.6)} ${r1(x)} ${r1(y - h * 0.8)}Q${r1(x + w * 0.42)} ${r1(y - h * 0.6)} ${r1(x + w / 2)} ${r1(y + h)}`;
-  const n = Math.max(3, Math.round(w / 22));
-  for (let i = 0; i < n; i++) d += `q${r1(-w / n / 2)} ${r1(h * (i % 2 ? 0.7 : 1.1))} ${r1(-w / n)} 0`;
-  return `<path fill="#9db765" d="${d}Z"/>`;
-}
-
-/** A windmill standing at (x, y), its sails turning once every `seconds`. */
+/** A windmill standing at (x, y) on a stone foot that wraps over its pillar's rounded top, its sails turning once every `seconds`. */
 function windmill(x: number, y: number, k: number, seconds: number): string {
   const sail = (a: number) =>
     `<g transform="rotate(${a})"><path stroke="#6b4630" stroke-width="4" d="M0 0V-72"/><path fill="${a % 180 ? '#fff4de' : '#e0665a'}" stroke="#6b4630" stroke-width="2" d="M2 -20H18V-70H2ZM2 -37H18M2 -54H18"/></g>`;
-  return `<g transform="translate(${r1(x)} ${r1(y)}) scale(${k})"><path fill="#faf1df" d="M-26 4L-16 -84H16L26 4Z"/><path fill="#dccbb4" d="M6 4L5 -84H16L26 4Z"/><path fill="#c2553f" d="M-22 -82Q-14 -106 0 -112Q14 -106 22 -82Z"/><path fill="#7a4a30" d="M-7 4V-14a7 7 0 0 1 14 0V4Z"/><circle fill="#5b4a4a" cx="0" cy="-46" r="5"/>` +
-    `<g transform="translate(0 -84)"><g class="bd-spin" style="--dur:${seconds}s">${[0, 90, 180, 270].map(sail).join('')}</g><circle fill="#6b4630" r="5"/></g></g>`;
+  return `<g transform="translate(${r1(x)} ${r1(y)}) scale(${k})"><path fill="#8b9097" d="M-31 0H31L35 9Q18 17 0 17Q-18 17 -35 9Z"/><path fill="#767b83" d="M8 0H31L35 9Q22 15 8 16.6Z"/><path fill="#9da2a9" d="M-31 0Q0 -5 31 0Q0 7 -31 0Z"/><path fill="#faf1df" d="M-26 4L-16 -84H16L26 4Z"/><path fill="#dccbb4" d="M6 4L5 -84H16L26 4Z"/><path fill="#c2553f" d="M-22 -82Q-14 -106 0 -112Q14 -106 22 -82Z"/><path fill="#7a4a30" d="M-7 4V-14a7 7 0 0 1 14 0V4Z"/><circle fill="#5b4a4a" cx="0" cy="-46" r="5"/>` +
+    `<g transform="translate(0 -84)"><g data-live="1.3" class="bd-spin" style="--dur:${seconds}s">${[0, 90, 180, 270].map(sail).join('')}<circle fill="#6b4630" r="5"/></g></g></g>`;
 }
 
 /** A sagging cord hung with pennants. */
@@ -519,12 +641,12 @@ function peaksBackdrop(): string {
   let spires = '';
   for (let i = 0; i < 24; i++) {
     const x = -380 + i * 100 + rand() * 50;
-    spires += spire(x, 420 + rand() * 180, 780, 44 + rand() * 40, (rand() - 0.5) * 24, rand, '#e3d3c2', '#d2bfae');
+    spires += spire(x, 420 + rand() * 180, 780, 44 + rand() * 40, (rand() - 0.5) * 24, rand, '#c6cbd2', '#b2b8c0');
   }
   let nearSpires = '';
   for (let i = 0; i < 12; i++) {
     const x = -380 + i * 210 + rand() * 90;
-    nearSpires += spire(x, 560 + rand() * 120, 900, 60 + rand() * 40, (rand() - 0.5) * 20, rand, '#d3b499', '#b7947c');
+    nearSpires += spire(x, 560 + rand() * 120, 900, 60 + rand() * 40, (rand() - 0.5) * 20, rand, '#b7bcc4', '#a1a7b0');
   }
   // Cloud streamers pulled long by the wind.
   const streamers = (y0: number, n: number, opacity: number) => {
@@ -539,51 +661,49 @@ function peaksBackdrop(): string {
   }
   // Heather petals on the wind, with the gusts.
   let petals = '';
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 7; i++) {
     const k = 4 + rand() * 4;
     petals += `<path class="bd-drift bd-gust" fill="${['#e58fc2', '#f3b4d8', '#d070ae'][i % 3]}" d="M${r1(-k)} 0Q0 ${r1(-k)} ${r1(k)} 0Q0 ${r1(k)} ${r1(-k)} 0Z" style="--x:-60px;--y:${r1(120 + rand() * 640)}px;--delay:${r1(-rand() * 20)}s;--dur:${r1(9 + rand() * 9)}s"/>`;
   }
-  const light = '#c9a383';
-  const dark = '#96705c';
+  const light = '#a9adb3';
+  const dark = '#6a6f77';
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-peaks-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#4d9be6"/><stop offset="0.2" stop-color="#8cc0ea"/><stop offset="0.45" stop-color="#cfe3ea"/><stop offset="0.75" stop-color="#e9e8e2"/><stop offset="1" stop-color="#f1ebdf"/>
+        <stop offset="0" stop-color="#6ea7e0"/><stop offset="0.2" stop-color="#a4c6e3"/><stop offset="0.45" stop-color="#d6e2e9"/><stop offset="0.75" stop-color="#e2e7ea"/><stop offset="1" stop-color="#e9ecee"/>
       </linearGradient>
       <linearGradient id="bd-peaks-haze" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#e9e8e2" stop-opacity="0"/><stop offset="1" stop-color="#e9e8e2"/>
+        <stop offset="0" stop-color="#e2e7ea" stop-opacity="0"/><stop offset="1" stop-color="#e2e7ea"/>
       </linearGradient>
     </defs>
     <rect width="1600" height="900" fill="url(#bd-peaks-sky)"/>
-    <g class="bd-layer" data-depth="0.08">
+    <g class="bd-layer" data-depth="0.08" data-drift="swim">
       ${streamers(240, 6, 0.55)}
     </g>
     <g class="bd-layer" data-depth="0.14">
       ${spires}
       <rect x="-400" y="540" width="2400" height="240" fill="url(#bd-peaks-haze)"/>
-      <rect x="-400" y="776" width="2400" height="200" fill="#e9e8e2"/>
+      <rect x="-400" y="776" width="2400" height="200" fill="#e2e7ea"/>
       ${streamers(580, 8, 0.8)}
     </g>
     <g class="bd-layer" data-depth="0.3">
       ${nearSpires}
-      ${stack(520, 560, 900, 120, 4, '#d3b499', '#b7947c')}${meadow(524, 566, 84)}${windmill(524, 560, 0.62, 15)}
-      ${stack(1030, 520, 900, 130, -5, '#d3b499', '#b7947c')}${meadow(1025, 527, 92)}${windmill(1025, 520, 0.72, 13)}
+      ${stack(520, 560, 900, 120, 4, '#b7bcc4', '#a1a7b0')}
+      ${stack(1030, 520, 900, 130, -5, '#b7bcc4', '#a1a7b0')}${windmill(1025, 530, 0.72, 13)}
       <rect x="-400" y="700" width="2400" height="200" fill="url(#bd-peaks-haze)"/>
     </g>
     <g class="bd-layer" data-depth="0.45">
       ${arch(-10, 400, 430, 980, 92, 58, -0.6, light, dark)}
-      ${meadow(150, 412, 230)}${meadow(1236, 478, 56)}${meadow(1344, 396, 68)}${meadow(1448, 526, 48)}
-      ${bunting(330, 470, 700, 640, 60)}${stack(700, 640, 980, 110, 6, light, dark)}${meadow(706, 646, 78)}${windmill(706, 640, 1, 11)}
-      ${bunting(1344, 396, 1236, 480, 22)}
-      <g transform="translate(1160 640)"><g class="bd-sway">${kiteShape()}</g></g>${stack(1160, 650, 980, 60, 3, light, dark)}${meadow(1163, 654, 42)}
+      ${bunting(330, 470, 700, 640, 60)}${stack(700, 640, 980, 110, 6, light, dark)}${windmill(706, 656, 1, 11)}
+      <g transform="translate(1160 640)"><g data-live="1.1" class="bd-sway">${kiteShape()}</g></g>${stack(1160, 650, 980, 60, 3, light, dark)}
       ${heather(150, 434, 120, rand)}${nest(246, 436, 1.15)}
       ${stack(1240, 470, 980, 80, -6, light, dark)}${stack(1340, 390, 980, 96, 4, light, dark)}${stack(1440, 520, 980, 70, 8, light, dark)}
       ${heather(1342, 392, 56, rand)}${nest(1443, 518, 1)}
       <rect x="-400" y="780" width="2400" height="140" fill="url(#bd-peaks-haze)"/>
       ${streamers(830, 6, 0.9)}
     </g>
-    ${gusts}${petals}
+    <g data-drift="wind">${gusts}${petals}</g>
   </svg>`;
 }
 
@@ -653,7 +773,7 @@ function starfallBackdrop(): string {
       <g fill="#c2c6da"><ellipse cx="${mx - 30}" cy="${my + 10}" rx="46" ry="32"/><ellipse cx="${mx + 40}" cy="${my - 40}" rx="30" ry="22"/></g>
       ${craters}
     </g>
-    <g class="bd-layer" data-depth="0.22">${satellite(1250, 210)}</g>
+    <g class="bd-layer" data-depth="0.22" data-drift="swim">${satellite(1250, 210)}</g>
     <g class="bd-layer" data-depth="0.4">
       <circle cx="${cx}" cy="${cy}" r="${R + 26}" fill="none" stroke="#7fb6ff" stroke-opacity="0.18" stroke-width="40"/>
       <circle cx="${cx}" cy="${cy}" r="${R + 6}" fill="none" stroke="#7fb6ff" stroke-opacity="0.5" stroke-width="10"/>
@@ -664,7 +784,7 @@ function starfallBackdrop(): string {
         <g fill="#ffd28a">${lights}</g>
       </g>
     </g>
-    <g class="bd-drift bd-shoot" style="--x:200px;--y:80px;--delay:-3s;--dur:11s">
+    <g data-drift="shoot" class="bd-drift bd-shoot" style="--x:200px;--y:80px;--delay:-3s;--dur:11s">
       <path d="M0 0L-120 -40" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
     </g>
   </svg>`;
@@ -824,7 +944,7 @@ function toyboxBackdrop(): string {
         <rect x="-400" width="2400" height="900" fill="url(#bd-toy-sky)" opacity="0.35"/>
       </g>
       <rect width="1600" height="900" fill="url(#bd-toy-sun)"/>
-      <g fill="#fff1ea" opacity="0.7"><ellipse cx="300" cy="230" rx="200" ry="22"/><ellipse cx="1260" cy="180" rx="240" ry="20"/><ellipse cx="820" cy="120" rx="160" ry="14"/></g>
+      <g data-drift="back" fill="#fff1ea" opacity="0.7"><ellipse cx="300" cy="230" rx="200" ry="22"/><ellipse cx="1260" cy="180" rx="240" ry="20"/><ellipse cx="820" cy="120" rx="160" ry="14"/></g>
     </g>
     <g class="bd-layer" data-depth="0.14">
       ${farToys}
@@ -836,7 +956,7 @@ function toyboxBackdrop(): string {
       <path fill="#b58da9" d="${ridge(midHeap, -400, 2000, 960)}"/>
       <g fill="${mix('#8f8794', HAZE, 0.3)}">${posts}</g>
       <rect x="-400" y="${trackY - 6}" width="2400" height="8" rx="3" fill="${mix('#6f6578', HAZE, 0.3)}"/>
-      <g class="bd-drift bd-train" style="--x:-500px;--y:${trackY - 6}px;--delay:-14s;--dur:46s">${toyTrain(1, 0.25)}</g>
+      <g data-drift="cross" class="bd-drift bd-train" style="--x:-500px;--y:${trackY - 6}px;--delay:-14s;--dur:46s">${toyTrain(1, 0.25)}</g>
     </g>
     <g class="bd-layer" data-depth="0.6">
       ${nearL}${nearR}
@@ -896,11 +1016,11 @@ function easel(x: number, y: number, k: number, rand: () => number): string {
 function sofaCat(x: number, y: number, k: number): string {
   const s = (n: number) => r1(n * k);
   return `<g>
-    <path class="bd-sway" fill="none" stroke="#1f1d1c" stroke-width="${s(9)}" stroke-linecap="round" d="M${r1(x + 40 * k)} ${r1(y - 10 * k)}q${s(34)} ${s(4)} ${s(40)} ${s(-26)}q${s(4)} ${s(-18)} ${s(-8)} ${s(-24)}"/>
+    <path data-live="2" class="bd-sway" fill="none" stroke="#1f1d1c" stroke-width="${s(9)}" stroke-linecap="round" d="M${r1(x + 40 * k)} ${r1(y - 10 * k)}q${s(34)} ${s(4)} ${s(40)} ${s(-26)}q${s(4)} ${s(-18)} ${s(-8)} ${s(-24)}"/>
     <ellipse cx="${x}" cy="${r1(y - 20 * k)}" rx="${s(50)}" ry="${s(22)}" fill="#1f1d1c"/>
     <ellipse cx="${r1(x - 30 * k)}" cy="${r1(y - 12 * k)}" rx="${s(18)}" ry="${s(12)}" fill="#f1ede4"/>
     <circle cx="${r1(x - 44 * k)}" cy="${r1(y - 38 * k)}" r="${s(20)}" fill="#1f1d1c"/>
-    <path fill="#1f1d1c" d="M${r1(x - 62 * k)} ${r1(y - 46 * k)}l${s(4)} ${s(-24)}l${s(14)} ${s(14)}ZM${r1(x - 36 * k)} ${r1(y - 52 * k)}l${s(10)} ${s(-20)}l${s(8)} ${s(22)}Z"/>
+    <path fill="#1f1d1c" d="M${r1(x - 62 * k)} ${r1(y - 46 * k)}l${s(4)} ${s(-24)}l${s(14)} ${s(14)}ZM${r1(x - 26 * k)} ${r1(y - 46 * k)}l${s(-4)} ${s(-24)}l${s(-14)} ${s(14)}Z"/>
     <path fill="#f1ede4" d="M${r1(x - 52 * k)} ${r1(y - 30 * k)}q${s(8)} ${s(-12)} ${s(16)} 0q${s(-8)} ${s(14)} ${s(-16)} 0Z"/>
     <ellipse cx="${r1(x - 51 * k)}" cy="${r1(y - 40 * k)}" rx="${s(4)}" ry="${s(4.6)}" fill="#bfd64e"/><ellipse cx="${r1(x - 36 * k)}" cy="${r1(y - 40 * k)}" rx="${s(4)}" ry="${s(4.6)}" fill="#bfd64e"/>
     <ellipse cx="${r1(x - 51 * k)}" cy="${r1(y - 40 * k)}" rx="${s(1.3)}" ry="${s(3.4)}" fill="#0c0c0c"/><ellipse cx="${r1(x - 36 * k)}" cy="${r1(y - 40 * k)}" rx="${s(1.3)}" ry="${s(3.4)}" fill="#0c0c0c"/>
@@ -1110,10 +1230,10 @@ function hollowBackdrop(): string {
       <g fill="#1a2120"><rect x="40" y="541" width="150" height="12"/><rect x="1380" y="561" width="150" height="12"/></g>
       ${litTiles(240, 528, 4, 1, 1, HOLLOW_LIGHTS[0])}${litTiles(1330, 548, 3, -1, 1, HOLLOW_LIGHTS[1])}
       ${hollowLight(130, 532, 1, HOLLOW_LIGHTS[0], 0)}${hollowLight(1460, 552, 1, HOLLOW_LIGHTS[1], -0.8)}
-      ${wisps}
+      <g data-drift="rise">${wisps}</g>
     </g>
     <g class="bd-layer" data-depth="0.5">
-      <g fill="#9fd2c8" opacity="0.13">${mist}</g>
+      <g data-drift="swim" fill="#9fd2c8" opacity="0.13">${mist}</g>
       <path fill="url(#bd-hollow-near)" d="${cliffFace(-400, 40, 60, rand, 1)}"/>
       <path fill="url(#bd-hollow-near)" d="${cliffFace(2000, 1560, 40, rand, -1)}"/>
       <rect x="-400" y="820" width="2400" height="100" fill="#9fd2c8" opacity="0.07"/>
@@ -1232,6 +1352,13 @@ function cinderBackdrop(): string {
   const far = craterRim(-400, 2000, 300, 90, rand, 900);
   const left = craterRim(-400, 330, 150, 110, rand, 900);
   const right = craterRim(1270, 2000, 140, 110, rand, 900);
+  // Broken columns stepping down from each side wall, so neither ends in a straight cut.
+  let steps = '';
+  let stepSeams = '';
+  for (const [x, w, top] of [[329, 30, 250], [359, 26, 375], [385, 30, 560], [415, 24, 720], [1241, 30, 270], [1213, 28, 430], [1185, 28, 640], [1160, 25, 770]]) {
+    steps += `M${x} 900V${top + 8}L${x + w * 0.4} ${top}L${x + w} ${top + 12}V900z`;
+    stepSeams += `M${x < 800 ? x : x + w} ${top + 14}V900`;
+  }
   let falls = '';
   for (const fx of [80, 470, 760, 1130, 1500]) falls += lavaFall(fx, far.at(fx) + 14, 210 + rand() * 80, 7 + rand() * 4, rand);
   let embers = '';
@@ -1279,6 +1406,8 @@ function cinderBackdrop(): string {
     <g class="bd-layer" data-depth="0.24">
       <path fill="url(#bd-cinder-wall)" d="${left.d}"/>
       <path fill="url(#bd-cinder-wall)" d="${right.d}"/>
+      <path fill="url(#bd-cinder-wall)" d="${steps}"/>
+      <path fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="3" d="${stepSeams}"/>
       <path fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="3" d="${columnSeams(-400, 320, left.at, 860, 34)}${columnSeams(1280, 2000, right.at, 860, 34)}"/>
       <path fill="none" stroke="#6b3a2f" stroke-opacity="0.35" stroke-width="5" d="${columnSeams(-383, 320, left.at, 520, 68)}${columnSeams(1297, 2000, right.at, 520, 68)}"/>
       ${lavaFall(200, left.at(200) + 18, 380, 11, rand)}${lavaFall(1420, right.at(1420) + 18, 360, 10, rand)}
@@ -1290,7 +1419,7 @@ function cinderBackdrop(): string {
     </g>
     <g class="bd-layer" data-depth="0.56">
       <g fill="#8d7d74" opacity="0.08">${lowSmoke}</g>
-      ${embers}
+      <g data-drift="rise">${embers}</g>
     </g>
   </svg>`;
 }
@@ -1340,7 +1469,7 @@ function cinderSalamander(x: number, y: number, k: number, walk: number): string
     .join('');
   return `
       <g transform="translate(${r1(x)} ${r1(y - 10 * k)}) scale(${k})">
-        <g class="bd-patrol" style="--walk:${r1(-walk / k)}px">
+        <g data-live="2 0.12" class="bd-patrol" style="--walk:${r1(-walk / k)}px">
           <g class="bd-face">
             ${leg(-8, true, -0.35)}${leg(26, true, 0)}
             <g class="bd-tail"><path fill="#231916" stroke="#ff7a2a" stroke-opacity="0.3" stroke-width="0.8" d="M28 -6Q62 -8 100 2Q64 3 28 5Z"/></g>
@@ -1517,7 +1646,7 @@ function mineSlab(x: number, y: number, w: number, fade: number): string {
 /** A bat, wings out, looping (`bd-bat`) and beating fast. */
 function mineBat(x: number, y: number, k: number, delay: number, dur: number): string {
   return `
-      <g class="bd-drift bd-bat" style="--x:${x}px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
+      <g data-live="2" class="bd-drift bd-bat" style="--x:${x}px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
         <g transform="scale(${k})"><g class="bd-wings bd-flit"><path fill="#0d0907" d="M0 -3C-4 -7 -10 -9 -22 -6C-18 -3 -18 0 -20 3C-15 1 -12 2 -10 5C-7 2 -4 2 -2 5H2C4 2 7 2 10 5C12 2 15 1 20 3C18 0 18 -3 22 -6C10 -9 4 -7 0 -3Z"/></g><ellipse cy="0" rx="3" ry="5" fill="#0d0907"/><path fill="#0d0907" d="M-3 -4l-1 -4 3 2zM3 -4l1 -4 -3 2z"/></g>
       </g>`;
 }
@@ -1585,10 +1714,8 @@ function mineBackdrop(): string {
       ${mineSlab(1400, 770, 150, 0.75)}
     </g>
     <g class="bd-layer" data-depth="0.56">
-      ${dust}
-      ${mineBat(260, 250, 1.6, -3, 16)}
-      ${mineBat(1320, 330, 1.3, -11, 19)}
-      ${mineBat(1060, 170, 1.1, -7, 22)}
+      <g data-drift="fall">${dust}</g>
+      ${mineBat(260, 250, 1.6, -3, 16)}${mineBat(1320, 330, 1.3, -11, 19)}${mineBat(1060, 170, 1.1, -7, 22)}
     </g>
   </svg>`;
 }
@@ -1720,7 +1847,7 @@ function spiresBackdrop(): string {
 }
 
 /** Backdrops by chapter id. */
-export const BACKDROPS: Record<string, () => string> = {
+export const BACKDROPS: Record<string, (arriving?: boolean) => string> = {
   glade: gladeBackdrop,
   frost: frostBackdrop,
   wind: peaksBackdrop,

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { AURORA_GLOW, Aurora } from './aurora';
-import { ISLET_FOOT, SnowIslets } from './islets';
 import { FrostRidge } from './ridge';
 import { Scenery, SceneryTiles, canvas, cloudTexture, intoTheSky, seeded, softDot } from './scenery';
 
@@ -42,8 +41,8 @@ interface Veil {
 
 /**
  * Frost Isle's surroundings, at dusk in the far north (2026-12-26; a pink dawn before): soft snow-capped ridges in a sea
- * of cloud under the northern lights, reindeer on a long ridge behind the board with the old cable line's lamps lit, snowy
- * islets floating near (a cabin, pines, ice), flakes, sparkles and spindrift.
+ * of cloud under the northern lights, reindeer and pines on a long ridge behind the board with the old cable line's lamps
+ * lit, flakes, sparkles and spindrift.
  */
 export class FrostScenery implements Scenery {
   readonly group = new THREE.Group();
@@ -63,28 +62,21 @@ export class FrostScenery implements Scenery {
   private spread = 6;
   private seconds = 0;
   readonly ridge: FrostRidge;
-  readonly islets = new SnowIslets();
   private aurora = new Aurora();
-  /** The summits, their cloud and the haze under them, which sink clear of the islets on a big level. */
-  private depths = new THREE.Group();
 
   constructor() {
-    this.depths.add(this.makeHazeFloor(), ...this.makeSummits(), ...this.makeClouds());
-    this.group.add(this.depths);
+    this.group.add(this.makeHazeFloor(), ...this.makeSummits(), ...this.makeClouds());
     this.flakes = this.makeFlakes();
     this.group.add(this.flakes);
     this.makeSparkles();
     this.ridge = new FrostRidge(this.uniforms);
-    this.group.add(this.ridge.group, this.islets.group, this.aurora.mesh);
+    this.group.add(this.ridge.group, this.aurora.mesh);
   }
 
   place(center: THREE.Vector3, viewSize: number, { ice }: SceneryTiles): void {
     this.group.position.set(center.x, 0, center.z);
     this.spread = viewSize * 0.7;
     this.ridge.place(center, viewSize);
-    this.islets.place(center, viewSize);
-    const scale = THREE.MathUtils.clamp(viewSize, 8, 30) / 10;
-    this.depths.position.y = Math.min(0, ISLET_FOOT * scale - SUMMIT_TOP_NEAR);
     this.ice = ice.map((c) => ({ x: c.x - center.x, z: c.z - center.z }));
     // Sparkles wait for the island to finish rising.
     this.sparkles.forEach((s, i) => {
@@ -99,15 +91,10 @@ export class FrostScenery implements Scenery {
     pos.needsUpdate = true;
   }
 
-  frame(views: THREE.PerspectiveCamera[], board: THREE.Vector3[]): void {
-    this.islets.frame(views, board);
-  }
-
   update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void {
     this.seconds = seconds;
     this.uniforms.uTime.value = seconds;
     this.aurora.update(seconds, camera, this.group.position);
-    this.islets.update(seconds);
     this.uniforms.uHeight.value = canvasHeight;
     this.ridge.update(seconds);
 

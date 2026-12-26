@@ -226,7 +226,12 @@ if (process.env.FRAMERATE === '1') {
   const settle = () => sleep(2200);
   await send('Page.navigate', { url: `${base}/?level=frost-04&dev` });
   check('fresh page load shows the title', await untilTitle());
+  // The photograph is slow enough for the title to lift meanwhile, so load again before the key.
   await shot('title-frost');
+  await send('Page.navigate', { url: `${base}/?level=frost-04&dev` });
+  await sleep(300);
+  await untilTitle();
+  check('the title is up as the key goes down', await titleUp());
   await key('ArrowUp');
   await sleep(150);
   check('a key skips it', !(await titleUp()));
@@ -235,12 +240,13 @@ if (process.env.FRAMERATE === '1') {
   await key('KeyN');
   await sleep(600);
   check('next level in the same chapter: no title', !(await titleUp()));
-  await send('Page.navigate', { url: `${base}/?level=frost-08&dev` });
+  await send('Page.navigate', { url: `${base}/?level=frost-20&dev` });
   await untilTitle();
-  await sleep(3200);
+  for (let i = 0; i < 80 && (await titleUp()); i++) await sleep(100); // a slow load holds it up, and a key would only skip it
+  await sleep(1000);
   await key('KeyN');
   check('next level in a new chapter: title', await untilTitle());
-  check('it names the new chapter', (await evalJs("document.getElementById('arrival').textContent")) === 'Windy Peaks');
+  check('it names the new chapter', (await evalJs("document.querySelector('#arrival .ar-name').textContent")) === 'Windy Peaks');
   await sleep(3200);
   check('it lifts by itself', !(await titleUp()));
   await send('Page.navigate', { url: `${base}/?tier=easy&seed=abc` });

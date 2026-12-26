@@ -1045,12 +1045,19 @@ export class World {
     if (this.scenery instanceof PeaksScenery) this.scenery.aerie.group.visible = false;
   }
 
-  /** First Glade's rabbits and squirrels up close (`?sheet=forest&warren`): rabbits hopping about, squirrels always out. */
+  /** First Glade's rabbits and squirrels up close (`?sheet=forest&warren`): rabbits hopping about, squirrels out all the time. */
   showWarren(): void {
     const { x, z } = this.center;
     const patch = (spots: [number, number][]) => ({ spots: spots.map(([a, b]): [number, number] => [x + a, z + b]), ground: () => 0, size: 2 });
     const patches = [patch([[-3.4, 1], [-0.6, 1.2], [-0.8, -1], [-3.2, -1]]), patch([[0.9, -1], [2.8, 0.9], [0.8, 1.2]])];
-    const nooks = [-0.9, 2.4].map((facing, i) => ({ at: new THREE.Vector3(x + 4 + i * 1.7, 0, z), hide: new THREE.Vector3(), size: 2, facing }));
+    // One runs its round on the floor, never hiding; the other's stops are all one spot, so it stays to be looked at.
+    const spots: [number, number][][] = [[[3.6, 1.3], [5.8, 1.2], [5.6, -0.4], [3.6, -0.2]], [[4.8, -1.6], [4.9, -1.6], [4.8, -1.5], [4.8, -1.6]]];
+    const nooks = spots.map((stops) => ({
+      stops: stops.map(([a, b]): [number, number] => [x + a, z + b]),
+      foot: (a: number, b: number) => new THREE.Vector3(a, 0, b),
+      hide: 0,
+      size: 2,
+    }));
     const animals = new ShyAnimals(patches, nooks);
     this.layerGroups[0].add(animals.group);
     this.sampleUpdate = (s) => animals.update(s);

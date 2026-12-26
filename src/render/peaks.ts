@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { AerieRing } from './aerie';
 import { HUB, makePetals, millSails, millTower, sailAngle } from './gale';
+import { Box, hudBoxes } from './spires';
 import { Scenery, SceneryTiles, cloudTexture, intoTheSky, seeded } from './scenery';
 
 /** The bright pale haze everything far below sinks into: it's what keeps this world of stone from feeling heavy. */
-const HAZE = 0xe9e8e2;
-/** Sandstone, with alpine grass on top. */
-const ROCK_LIGHT = 0xd9b896;
-const ROCK_DARK = 0x96705c;
-const GRASS = 0x9db765;
+const HAZE = 0xe2e7ea;
+/** Grey, like the slate of the board (sandstone was tried on 2026-12-26 and didn't fit it). */
+const ROCK_LIGHT = 0xa9adb3;
+const ROCK_DARK = 0x6a6f77;
 const CLOUD = 0xffffff;
 
 /** Spires: how many, how far out, and where they stand. Their tops stop far under the board. */
@@ -20,10 +20,13 @@ const SPIRE_TOP_NEAR = -40;
 const SPIRE_TOP_FAR = -24;
 const CLOUD_LEVELS = [-62, -50];
 
-/** Motion, kept apart so it can be turned down. If it runs slowly, cut cloud streamers, then depth clouds, with the mills, petals, gusts and birds last. */
 /** Windmills on the peaks below, and their size. */
-const MILLS = 9;
-const FAR_MILL = 1.9;
+const MILLS = 3;
+const FAR_MILL = 2.3;
+/** How far a far mill keeps from the board and from the next one, in half-widths of the screen. */
+const MILL_CLEAR = 0.03;
+const MILL_APART = 0.55;
+/** Motion, kept apart so it can be turned down. If it runs slowly, cut cloud streamers, then depth clouds, with the mills, petals, gusts and birds last. */
 const STREAMERS = 14;
 const STREAMER_SPEED = 0.1;
 const CLOUD_SPEED = 0.04;
@@ -42,7 +45,7 @@ interface Gust {
   length: number;
 }
 
-/** Windy Peaks' surroundings: sandstone peaks topped with grass in pale haze, windmills on them, wind-carved rock with nests, pennants, kites and birds, racing cloud, streamers off the peaks, gusts and heather petals. The wind blows along +x. */
+/** Windy Peaks' surroundings: weathered grey spires in pale haze, windmills on them, wind-carved rock with nests, pennants, kites and birds, racing cloud, streamers off the peaks, gusts and heather petals. The wind blows along +x. */
 export class PeaksScenery implements Scenery {
   readonly group = new THREE.Group();
   private uniforms = {
@@ -51,12 +54,14 @@ export class PeaksScenery implements Scenery {
     uHaze: { value: new THREE.Color(HAZE) },
     uLight: { value: new THREE.Color(ROCK_LIGHT) },
     uDark: { value: new THREE.Color(ROCK_DARK) },
-    uGrass: { value: new THREE.Color(GRASS) },
     uSpread: { value: 6 },
   };
   private clouds: THREE.CanvasTexture[] = [];
   private farSails!: THREE.InstancedMesh;
-  private farMills: { at: THREE.Vector3; turn: THREE.Quaternion }[] = [];
+  private farTowers!: THREE.InstancedMesh;
+  /** Every pillar top a mill could stand on. */
+  private millTops: THREE.Vector3[] = [];
+  private farMills: { at: THREE.Vector3; turn: THREE.Quaternion; from: THREE.Vector2; size: number }[] = [];
   private gusts: Gust[] = [];
   private pads: { x: number; z: number }[] = [];
   private spread = 6;
@@ -82,6 +87,40 @@ export class PeaksScenery implements Scenery {
     });
   }
 
+  frame(views: THREE.PerspectiveCamera[], board: THREE.Vector3[]): void {
+    const rnd = seeded(53);
+    const landmarks = views.map((cam) => this.aerie.millBehind(cam));
+    this.farMills = settleMills(this.millTops, views, board, this.group.position, hudBoxes(), landmarks).flatMap((mills, v) => {
+      const { x, z } = views[v].position;
+      const from = new THREE.Vector2(x - this.group.position.x, z - this.group.position.z).normalize();
+      // Mostly facing the camera of its own turn: the sails are on the model's -z side.
+      return mills.map((at) => ({
+        at,
+        from,
+        size: 0,
+        turn: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-from.x, -from.y) + (rnd() - 0.5) * 1.1),
+      }));
+    });
+    this.farTowers.count = this.farSails.count = this.farMills.length;
+  }
+
+  /** Each of the camera's turns has its own far mills, as it has its own landmark: they shrink away as the view swings round. */
+  private turnMills(seconds: number, camera: THREE.Camera): void {
+    const view = new THREE.Vector2(camera.position.x - this.group.position.x, camera.position.z - this.group.position.z).normalize();
+    let resized = false;
+    this.farMills.forEach((mill, i) => {
+      const size = Math.max(THREE.MathUtils.smoothstep(view.dot(mill.from), 0.75, 0.97), 0.0001);
+      if (size !== mill.size) {
+        mill.size = size;
+        this.farTowers.setMatrixAt(i, new THREE.Matrix4().compose(mill.at, mill.turn, sailSize.setScalar(FAR_MILL * size)));
+        resized = true;
+      }
+      this.farSails.setMatrixAt(i, sailMatrix(mill, sailAngle(seconds, i)));
+    });
+    if (resized) this.farTowers.instanceMatrix.needsUpdate = true;
+    this.farSails.instanceMatrix.needsUpdate = true;
+  }
+
   update(seconds: number, _dt: number, canvasHeight: number, camera: THREE.Camera): void {
     this.uniforms.uTime.value = seconds;
     this.uniforms.uHeight.value = canvasHeight;
@@ -93,8 +132,7 @@ export class PeaksScenery implements Scenery {
       tex.offset.x = -seconds * CLOUD_SPEED * (i ? 1.4 : 1);
     });
 
-    this.farMills.forEach((mill, i) => this.farSails.setMatrixAt(i, sailMatrix(mill, sailAngle(seconds, i))));
-    this.farSails.instanceMatrix.needsUpdate = true;
+    this.turnMills(seconds, camera);
 
     for (const g of this.gusts) {
       const t = (seconds - g.at) / GUST_SECONDS;
@@ -160,7 +198,7 @@ export class PeaksScenery implements Scenery {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nuniform vec3 uLight;\nuniform vec3 uDark;\nuniform vec3 uGrass;\nvarying vec3 vLocal;',
+          '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nuniform vec3 uLight;\nuniform vec3 uDark;\nvarying vec3 vLocal;',
         )
         .replace(
           '#include <color_fragment>',
@@ -168,11 +206,7 @@ export class PeaksScenery implements Scenery {
           // Layers of rock: soft bands of two widths, slightly tilted so they don't look ruled.
           float strata = vLocal.y * 34.0 + vLocal.x * 2.5;
           float bands = 0.5 + 0.3 * sin(strata) + 0.2 * sin(strata * 2.7 + 1.3);
-          diffuseColor.rgb = mix(uDark, uLight, smoothstep(0.25, 0.75, bands));
-          // Grass over the top, hanging a little way down in ragged tongues.
-          float around = atan(vLocal.z, vLocal.x);
-          float hem = 0.952 + 0.005 * sin(around * 3.0 + vLocal.y * 9.0) + 0.0035 * sin(around * 8.0 + 2.0) + 0.002 * sin(around * 19.0);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.92 + 0.1 * sin(vLocal.x * 23.0) * sin(vLocal.z * 19.0)), smoothstep(hem, hem + 0.005, vLocal.y));`,
+          diffuseColor.rgb = mix(uDark, uLight, smoothstep(0.25, 0.75, bands));`,
         )
         .replace(
           '#include <opaque_fragment>',
@@ -183,34 +217,24 @@ export class PeaksScenery implements Scenery {
         );
     };
 
-    const rnd = seeded(29);
-    const perShape = Math.floor(SPIRES / SPIRE_SHAPES);
+    const field = pillars();
+    const perShape = field.length / SPIRE_SHAPES;
     const meshes = Array.from({ length: SPIRE_SHAPES }, (_, shape) => new THREE.InstancedMesh(spireGeometry(shape), mat, perShape));
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
-    const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-    const count = perShape * SPIRE_SHAPES;
     const peakTops: THREE.Vector3[] = [];
-    const millTops: THREE.Vector3[] = [];
-    for (let i = 0; i < count; i++) {
-      // None directly under the board's middle, where a pillar would sit behind the gaps at its largest.
-      const r = 12 + (FIELD_RADIUS - 12) * ((i + 0.5) / count) ** 0.7;
-      const a = i * GOLDEN;
-      const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-      const reach = (r - 12) / (FIELD_RADIUS - 12);
-      const top = THREE.MathUtils.lerp(SPIRE_TOP_NEAR, SPIRE_TOP_FAR, reach) - rnd() * 9;
-      const width = 6 + rnd() * 5 + reach * 11;
+    field.forEach(({ x, z, top, reach, width, depth, turn }, i) => {
       m.compose(
         new THREE.Vector3(x, SPIRE_BASE, z),
-        q.setFromAxisAngle(up, rnd() * 6.28),
-        new THREE.Vector3(width, top - SPIRE_BASE, width * (0.75 + rnd() * 0.4)),
+        q.setFromAxisAngle(up, turn),
+        new THREE.Vector3(width, top - SPIRE_BASE, depth),
       );
       meshes[i % SPIRE_SHAPES].setMatrixAt(Math.floor(i / SPIRE_SHAPES), m);
       if (peakTops.length < STREAMERS && reach > 0.03 && reach < 0.4 && i % 2 === 0) peakTops.push(new THREE.Vector3(x, top, z));
-      if (millTops.length < MILLS && reach > 0.02 && reach < 0.5 && i % 4 === 3) millTops.push(new THREE.Vector3(x, top - 0.5, z));
-    }
-    const parts: THREE.Object3D[] = [this.makeStreamers(peakTops), ...this.makeMills(millTops)];
+    });
+    this.millTops = millSpots(field);
+    const parts: THREE.Object3D[] = [this.makeStreamers(peakTops), ...this.makeMills()];
     for (const mesh of meshes) {
       const depth = new THREE.InstancedMesh(mesh.geometry, depthOnly, mesh.count);
       depth.instanceMatrix = mesh.instanceMatrix;
@@ -222,8 +246,8 @@ export class PeaksScenery implements Scenery {
     return parts;
   }
 
-  /** Windmills standing on the peaks below, each turned a little its own way. */
-  private makeMills(tops: THREE.Vector3[]): THREE.InstancedMesh[] {
+  /** Windmills standing on the peaks below; `frame` puts each on its pillar. */
+  private makeMills(): THREE.InstancedMesh[] {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -231,17 +255,9 @@ export class PeaksScenery implements Scenery {
         .replace('#include <common>', '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${intoTheSky(0.05, 0.8)}`);
     };
-    const towers = new THREE.InstancedMesh(millTower(), mat, tops.length);
-    this.farSails = new THREE.InstancedMesh(millSails(), mat, tops.length);
-    const rnd = seeded(53);
-    const size = new THREE.Vector3(FAR_MILL, FAR_MILL, FAR_MILL);
-    tops.forEach((at, i) => {
-      // Mostly facing back toward the board, so their sails show.
-      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(at.x, at.z) + (rnd() - 0.5) * 0.9);
-      this.farMills.push({ at, turn });
-      towers.setMatrixAt(i, new THREE.Matrix4().compose(at, turn, size));
-      this.farSails.setMatrixAt(i, sailMatrix({ at, turn }, 0));
-    });
+    const towers = (this.farTowers = new THREE.InstancedMesh(millTower(), mat, MILLS * 4));
+    this.farSails = new THREE.InstancedMesh(millSails(), mat, MILLS * 4);
+    towers.count = this.farSails.count = 0;
     for (const mesh of [towers, this.farSails]) {
       mesh.frustumCulled = false;
       mesh.renderOrder = -3.5;
@@ -334,14 +350,106 @@ export class PeaksScenery implements Scenery {
 
 const spin = new THREE.Quaternion();
 const hub = new THREE.Vector3();
-const sailSize = new THREE.Vector3(FAR_MILL, FAR_MILL, FAR_MILL);
+const sailSize = new THREE.Vector3();
 const sailAt = new THREE.Matrix4();
 const FORWARD = new THREE.Vector3(0, 0, 1);
 
+interface Pillar {
+  x: number;
+  z: number;
+  top: number;
+  /** How far out it stands: 0 nearest the board, 1 at the field's edge. */
+  reach: number;
+  width: number;
+  depth: number;
+  turn: number;
+}
+
+/** Where every pillar below stands, the same on each visit. */
+export function pillars(): Pillar[] {
+  const rnd = seeded(29);
+  const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+  const count = Math.floor(SPIRES / SPIRE_SHAPES) * SPIRE_SHAPES;
+  return Array.from({ length: count }, (_, i) => {
+    // None directly under the board's middle, where a pillar would sit behind the gaps at its largest.
+    const r = 12 + (FIELD_RADIUS - 12) * ((i + 0.5) / count) ** 0.7;
+    const a = i * GOLDEN;
+    const reach = (r - 12) / (FIELD_RADIUS - 12);
+    const top = THREE.MathUtils.lerp(SPIRE_TOP_NEAR, SPIRE_TOP_FAR, reach) - rnd() * 9;
+    const width = 6 + rnd() * 5 + reach * 11;
+    const turn = rnd() * 6.28;
+    return { x: Math.cos(a) * r, z: Math.sin(a) * r, top, reach, width, turn, depth: width * (0.75 + rnd() * 0.4) };
+  });
+}
+
+/** The pillar tops a mill could stand on: near enough to make it out, and wide enough to hold all of its foot. */
+export const millSpots = (field: Pillar[]) => field.filter((p) => p.reach < 0.6 && Math.min(p.width, p.depth) > 8).map((p) => new THREE.Vector3(p.x, p.top - 0.8, p.z));
+
+/** The outline of some points on the screen, counterclockwise. */
+function outline(points: THREE.Vector2[]): THREE.Vector2[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (list: THREE.Vector2[]) => {
+    const out: THREE.Vector2[] = [];
+    for (const p of list) {
+      while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+const cross = (a: THREE.Vector2, b: THREE.Vector2, p: THREE.Vector2) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+
+/** How far a point on the screen is outside an outline; negative inside. */
+function outside(shape: THREE.Vector2[], p: THREE.Vector2): number {
+  return Math.max(...shape.map((a, i) => {
+    const b = shape[(i + 1) % shape.length];
+    return -cross(a, b, p) / (a.distanceTo(b) || 1);
+  }));
+}
+
+/**
+ * Pillars for the far mills, up to three for each of the camera's four turns (the user, 2026-12-26: "a bit more spread
+ * out rather than under the stage"): never behind the board or the landmark's own mill (`landmarks`, one for each
+ * turn), and as far from each other as they can be.
+ */
+export function settleMills(tops: THREE.Vector3[], views: THREE.PerspectiveCamera[], board: THREE.Vector3[], center: THREE.Vector3, hud: Box[] = [], landmarks: THREE.Vector3[] = []): THREE.Vector3[][] {
+  return views.map((cam, v) => {
+    cam.updateMatrixWorld();
+    const flat = (p: THREE.Vector3) => {
+      const q = p.clone().project(cam);
+      return new THREE.Vector2(q.x, q.y);
+    };
+    const shape = outline(board.map(flat));
+    const spots = tops.flatMap((top) => {
+      const world = top.clone().add(center);
+      // Behind the camera, it isn't on the screen at all.
+      if (world.clone().applyMatrix4(cam.matrixWorldInverse).z > -1) return [];
+      // Its foot, its hub, its cap, and the reach of its sails.
+      const [foot, hub, cap] = [0, 1.6, 3.4].map((h) => flat(world.clone().setY(world.y + h * FAR_MILL)));
+      const reach = (cap.y - foot.y) * 0.35;
+      const points = [foot, hub, cap, ...[-1, 1].map((s) => new THREE.Vector2(hub.x + s * reach, hub.y))];
+      const shows = Math.abs(hub.x) < 0.95 && foot.y > -0.92 && cap.y < 0.6;
+      const clear = points.every((p) => outside(shape, p) >= MILL_CLEAR && !hud.some((b) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1));
+      return shows && clear ? [{ top, hub }] : [];
+    });
+    const taken = landmarks[v] ? [flat(landmarks[v])] : [];
+    const picked: THREE.Vector3[] = [];
+    while (picked.length < MILLS && spots.length) {
+      const room = ({ hub }: { hub: THREE.Vector2 }) => Math.min(9, ...taken.map((t) => t.distanceTo(hub)));
+      const best = spots.reduce((a, b) => (room(b) > room(a) ? b : a));
+      if (room(best) < MILL_APART) break;
+      picked.push(best.top);
+      taken.push(best.hub);
+    }
+    return picked;
+  });
+}
+
 /** A far mill's sails, turned round its hub. The matrix is reused. */
-function sailMatrix({ at, turn }: { at: THREE.Vector3; turn: THREE.Quaternion }, angle: number): THREE.Matrix4 {
-  hub.copy(HUB).multiplyScalar(FAR_MILL).applyQuaternion(turn).add(at);
-  return sailAt.compose(hub, spin.setFromAxisAngle(FORWARD, angle).premultiply(turn), sailSize);
+function sailMatrix({ at, turn, size }: { at: THREE.Vector3; turn: THREE.Quaternion; size: number }, angle: number): THREE.Matrix4 {
+  hub.copy(HUB).multiplyScalar(FAR_MILL * size).applyQuaternion(turn).add(at);
+  return sailAt.compose(hub, spin.setFromAxisAngle(FORWARD, angle).premultiply(turn), sailSize.setScalar(FAR_MILL * size));
 }
 
 /** A weathered pillar, one unit wide and high: ledges and hollows down its length, and a rounded top. */

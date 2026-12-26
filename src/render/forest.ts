@@ -9,7 +9,8 @@ const HAZE = 0xe2e8b8;
 /** Cool blue-greens: the board's warm moss has to stand out against these. Here and there a tree is in flower. */
 const CANOPY_COLORS = [0x559f86, 0x6ab488, 0x458d7c, 0x86c68c];
 const BLOSSOM_COLORS = [0xee9dbb, 0xf6bfd0, 0xf3adc4];
-const BLOSSOMS = 0.08;
+/** One tree in five is pink, the rest green (the user, 2026-12-26), here, on the hills and in the paintings. */
+const BLOSSOMS = 0.2;
 const LEAF_COLORS = [0xa8c95a, 0xf3b3c8, 0xc9c65a, 0xf8cfda];
 
 /** Treetops: how many, how far out, and how far down. Far below, they read as a forest rather than as boulders. */
@@ -33,7 +34,7 @@ interface Leaf {
 }
 
 /**
- * First Glade's surroundings: a sea of treetops below the board with grassy hills of old trees rising from it, sunbeams across it, a lantern-lit door in the great tree, rabbits hopping on the hills, squirrels peeking out, and leaves, pollen and butterflies around it.
+ * First Glade's surroundings: a sea of treetops below the board with grassy hills of old trees rising from it, sunbeams across it, a lantern-lit door in the great tree, rabbits hopping on the hills, squirrels running over the treetops, and leaves, pollen and butterflies around it.
  * The big clouds are behind the canvas, in the page (`#sky`), so they hold still when the view turns.
  */
 export class ForestScenery implements Scenery {
@@ -53,8 +54,8 @@ export class ForestScenery implements Scenery {
   private butterflies = new Butterflies();
   private beams = new Sunbeams();
   private animals: ShyAnimals;
-  /** Each treetop's highest point, for a squirrel to come out of. */
-  private tops: THREE.Vector3[] = [];
+  /** The nearer treetops, for the squirrels to run over: each one's highest point, and its shape's place. */
+  private crowns: { top: THREE.Vector3; matrix: THREE.Matrix4; back: THREE.Matrix4; size: number }[] = [];
 
   constructor() {
     this.group.add(...this.makeCanopy(), makeGroves(this.uniforms), this.butterflies.group);
@@ -121,13 +122,27 @@ export class ForestScenery implements Scenery {
     ).filter((p) => p.spots.length > 1);
   }
 
-  /** The squirrels' homes, in treetops round the board. */
+  /** The squirrels' homes, in treetops round the board, each with a few spots to run between on the leaves about it. */
   private nooks(): Nook[] {
     const size = 1.8;
     return [[0.35, 20], [2.75, 19], [1.25, 17], [4.0, 21], [5.4, 20]].map(([a, r]) => {
       const want = new THREE.Vector3(Math.cos(a) * r, CANOPY_TOP, Math.sin(a) * r);
-      const top = this.tops.reduce((best, t) => (t.distanceTo(want) < best.distanceTo(want) ? t : best));
-      return { at: top.clone().add(new THREE.Vector3(0, -0.35, 0)), hide: new THREE.Vector3(0, -1.35 * size, 0), size, facing: a * 2.3 };
+      const { top: home } = this.crowns.reduce((best, c) => (c.top.distanceTo(want) < best.top.distanceTo(want) ? c : best));
+      const near = this.crowns.filter((c) => Math.hypot(c.top.x - home.x, c.top.z - home.z) < c.size * 1.1 + SCAMPER);
+      const foot = (x: number, z: number, seconds: number) => leavesAt(near, x, z, seconds).add(SUNK);
+      // Spots round the home about as high as it, so no run is a climb: the steadiest near each third of the way round.
+      const spot = (turn: number): [number, number] => {
+        let best: [number, number] = [home.x, home.z];
+        let least = Infinity;
+        for (let k = -3; k <= 3; k++) {
+          const b = a + turn + k * 0.25;
+          const at: [number, number] = [home.x + Math.cos(b) * SCAMPER, home.z + Math.sin(b) * SCAMPER];
+          const drop = Math.abs(foot(...at, 0).y - home.y) + Math.abs(foot((at[0] + home.x) / 2, (at[1] + home.z) / 2, 0).y - home.y);
+          if (drop < least) [best, least] = [at, drop];
+        }
+        return best;
+      };
+      return { stops: [[home.x, home.z], spot(0.4), spot(2.5), spot(4.6)], foot, hide: 1.35 * size, size };
     });
   }
 
@@ -227,7 +242,7 @@ export class ForestScenery implements Scenery {
       const flower = (i * 0.754877) % 1 < BLOSSOMS;
       const colors = flower ? BLOSSOM_COLORS : CANOPY_COLORS;
       crowns.setColorAt(slot, color.set(colors[Math.floor(pick * colors.length)]));
-      if (kept && i < NEAR_TREES) this.tops.push(new THREE.Vector3(x, m.elements[13] + rise, z));
+      if (kept && i < NEAR_TREES) this.crowns.push({ top: new THREE.Vector3(x, m.elements[13] + rise, z), matrix: m.clone(), back: m.clone().invert(), size });
     }
     const parts: THREE.Object3D[] = [floor];
     for (const crowns of [near, far]) {
@@ -292,6 +307,30 @@ export class ForestScenery implements Scenery {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** How far from its home a squirrel runs, and how deep its feet are in the leaves. */
+const SCAMPER = 2.3;
+const SUNK = new THREE.Vector3(0, -0.12, 0);
+
+/** The lobes of a treetop: radius, across, back and height. */
+const LOBES = [[0.62, 0, 0, 1], [0.5, 0.55, 0.1, 0.72], [0.46, -0.32, 0.5, 0.66], [0.48, -0.25, -0.5, 0.7]];
+
+/** The top of the leaves at a spot, carried by its treetop's sway (the same sum as the shader's). */
+function leavesAt(crowns: { matrix: THREE.Matrix4; back: THREE.Matrix4 }[], x: number, z: number, seconds: number): THREE.Vector3 {
+  let best = new THREE.Vector3(x, -Infinity, z);
+  for (const { matrix, back } of crowns) {
+    const p = new THREE.Vector3(x, 0, z).applyMatrix4(back);
+    p.y = 0;
+    for (const [r, lx, lz, h] of LOBES) p.y = Math.max(p.y, h * Math.sqrt(Math.max(0, 1 - ((p.x - lx) ** 2 + (p.z - lz) ** 2) / r ** 2)));
+    const [rootX, rootZ, lift] = [matrix.elements[12], matrix.elements[14], p.y];
+    const phase = rootX * 0.31 + rootZ * 0.23;
+    p.x += Math.sin(seconds * 0.55 + phase) * SWAY * lift;
+    p.z += Math.cos(seconds * 0.43 + phase * 1.3) * SWAY * lift;
+    p.applyMatrix4(matrix);
+    if (p.y > best.y) best = p;
+  }
+  return best;
+}
+
 /** A rounded treetop: a tall central dome with lower lobes around it, about one unit high. */
 function crownGeometry(segments: number, rings: number): THREE.BufferGeometry {
   const lobe = (radius: number, x: number, z: number, height: number) => {
@@ -300,5 +339,5 @@ function crownGeometry(segments: number, rings: number): THREE.BufferGeometry {
     dome.translate(x, 0, z);
     return dome;
   };
-  return mergeGeometries([lobe(0.62, 0, 0, 1), lobe(0.5, 0.55, 0.1, 0.72), lobe(0.46, -0.32, 0.5, 0.66), lobe(0.48, -0.25, -0.5, 0.7)])!;
+  return mergeGeometries(LOBES.map(([radius, x, z, height]) => lobe(radius, x, z, height)))!;
 }

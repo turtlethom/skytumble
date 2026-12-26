@@ -1,3 +1,5 @@
+import { arrivalScene, setDrifting } from './arrivalscene';
+
 const FADE_IN_MS = 300;
 const HOLD_MS = 1400;
 /** The fade-out in style.css (0.5 s), plus a margin: the motifs keep drifting until it has finished. */
@@ -22,7 +24,14 @@ export class ChapterArrival {
    * as the title starts to fade away. Skipping resolves both at once.
    */
   play(name: string, theme: string): { covered: Promise<void>; lifted: Promise<void> } {
-    this.el.textContent = name;
+    const scene = arrivalScene(theme);
+    const title = document.createElement('span');
+    title.className = 'ar-name';
+    title.textContent = name;
+    this.el.innerHTML = scene && `${scene}<i class="ar-mark"></i>`;
+    this.el.append(title);
+    const painting = this.el.querySelector<SVGSVGElement>('.ar-scene');
+    if (painting) setDrifting(painting);
     this.el.dataset.theme = theme;
     // The motifs drift under the class `drift`, kept on through the fade-out: dropping it with `show`
     // stopped the animation mid-fade and snapped them back to where they started. Re-adding it after a
@@ -40,7 +49,9 @@ export class ChapterArrival {
         this.skip = null;
         this.el.classList.remove('show');
         window.setTimeout(() => {
-          if (play === this.plays) this.el.classList.remove('drift');
+          if (play !== this.plays) return;
+          this.el.classList.remove('drift');
+          this.el.querySelectorAll('.ar-scene').forEach((e) => e.remove());
         }, FADE_OUT_MS);
       });
     return { covered, lifted };

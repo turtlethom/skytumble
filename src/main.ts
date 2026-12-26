@@ -13,6 +13,7 @@ import { craterSheet, crystalSheet, hollowSheet, lagoonSheet, mineSheet, seedSam
 import { NEUTRAL, THEMES, Theme, themeForLevel } from './render/themes';
 import { World, ROLL_MS } from './render/world';
 import { ChapterArrival } from './ui/arrival';
+import { arrivalScene, setDrifting } from './ui/arrivalscene';
 import { Command, PHRASES, parseCommand, promptHelp } from './ui/commands';
 import { AheadMove, Route, aheadOf, routeOf } from './ui/dev';
 import { FrameReadout } from './ui/fps';
@@ -288,6 +289,7 @@ class Game {
     // Shader programs compiled so far, for finding what stalls a frame the first time it shows.
     (window as unknown as { skytumblePrograms: () => string[] }).skytumblePrograms = () => this.world.programs();
     (window as unknown as { skytumbleDraws: () => string[] }).skytumbleDraws = () => this.world.drawsBy();
+    Object.assign(window, { arrivalScene, setDrifting }); // for photographing every arrival at once
     (window as unknown as { skytumbleSounds: () => string[] }).skytumbleSounds = soundsReady;
     (window as unknown as { skytumbleBed: () => string | null }).skytumbleBed = bedPlaying;
     // The frame log names the game's own work between frames when it takes 2 ms or more (World.work).

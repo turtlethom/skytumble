@@ -231,9 +231,9 @@ export const GROVES: Grove[] = [
   { x: -2, z: 31, radius: 20, height: 8.5, clearing: 11, trees: [[3, 0, 0.38, 41, MEDIUM], [-6, 2, 0.35, 47, SIMPLE, 'blossom'], [8, -4, 0.3, 59, SIMPLE], [-1, -7, 0.26, 61, SIMPLE]] },
   { x: -31, z: -3, radius: 15, height: 9.5, clearing: 8.5, trees: [[0, 0, 0.48, 67, MEDIUM], [5.5, 2, 0.28, 73, SIMPLE, 'blossom']] },
   // Smaller ones further out, at the sides of the view.
-  { x: 34, z: -33, radius: 12, height: 7, clearing: 7, trees: [[0, 0, 0.38, 79, SIMPLE], [-4, 3, 0.28, 83, SIMPLE, 'blossom']] },
+  { x: 34, z: -33, radius: 12, height: 7, clearing: 7, trees: [[0, 0, 0.38, 79, SIMPLE], [-4, 3, 0.28, 83, SIMPLE]] },
   { x: 36, z: 35, radius: 11, height: 6.5, clearing: 6.5, trees: [[1, 0, 0.42, 89, SIMPLE]] },
-  { x: -35, z: 34, radius: 13, height: 7.5, clearing: 7.5, trees: [[-2, 0, 0.36, 97, SIMPLE], [3, -2, 0.32, 101, SIMPLE, 'blossom']] },
+  { x: -35, z: 34, radius: 13, height: 7.5, clearing: 7.5, trees: [[-2, 0, 0.36, 97, SIMPLE], [3, -2, 0.32, 101, SIMPLE]] },
   { x: -33, z: -36, radius: 10, height: 6, clearing: 6, trees: [[0, 0, 0.4, 103, SIMPLE]] },
 ];
 
