@@ -1,0 +1,296 @@
+import * as THREE from 'three';
+import { seeded } from './scenery';
+
+/**
+ * The block's dress in each world (2026-12-26, the user: every world's block should have the detail of Copperhill Mines' and
+ * Amethyst Spires'), as raw as nature left it. No symbols, borders or brackets: both tries at
+ * those read as man made ("a bit overdesigned"; corners "shouldn't look so mechanical").
+ *
+ * When a roll ends the block snaps back to its standard pose (`placeBlock`), the same shape turned. So an end has to look
+ * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
+ * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
+ */
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'plain';
+
+/** Pixels to a tile. An end is one tile square, a side one by two. */
+const U = 384;
+const TAU = Math.PI * 2;
+
+/** One face, drawn in tiles from its middle: `h` its half-length (0.5 an end, 1 a long side). */
+interface Face {
+  ctx: CanvasRenderingContext2D;
+  h: number;
+  rnd: () => number;
+}
+
+/** Draws once for each way round the face can come to rest: four on an end, two on a side. */
+function turned({ ctx, h }: Face, draw: () => void): void {
+  const ways = h === 0.5 ? 4 : 2;
+  for (let i = 0; i < ways; i++) {
+    ctx.save();
+    ctx.rotate((i / ways) * TAU);
+    draw();
+    ctx.restore();
+  }
+}
+
+/** The same at all four corners, each drawn as the top left one, reaching in to the right and down. */
+function corners({ ctx, h }: Face, draw: (i: number) => void): void {
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy], i) => {
+    ctx.save();
+    ctx.translate(sx * 0.5, sy * h);
+    ctx.scale(-sx, -sy);
+    draw(i);
+    ctx.restore();
+  });
+}
+
+function fill(ctx: CanvasRenderingContext2D, color: string | CanvasGradient, path: () => void): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  path();
+  ctx.fill();
+}
+
+function shape(ctx: CanvasRenderingContext2D, points: number[][]): void {
+  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+}
+
+/** Stone: soft lighter and darker patches, and fine flecks. */
+function stone(f: Face, base: string, dark: string, light: string): void {
+  const { ctx, h, rnd } = f;
+  ctx.fillStyle = base;
+  ctx.fillRect(-0.5, -h, 1, h * 2);
+  for (let i = 0; i < 14 * h; i++) {
+    const [x, y, r] = [rnd() - 0.5, (rnd() * 2 - 1) * h, 0.12 + rnd() * 0.16];
+    // Its turned copies would pile up into one stain in the middle.
+    if (Math.hypot(x, y) < r * 1.3) continue;
+    const color = i % 2 ? dark : light;
+    turned(f, () => {
+      const soft = ctx.createRadialGradient(x, y, 0, x, y, r);
+      soft.addColorStop(0, `${color}66`);
+      soft.addColorStop(1, `${color}00`);
+      fill(ctx, soft, () => ctx.arc(x, y, r, 0, TAU));
+    });
+  }
+  for (let i = 0; i < 90 * h; i++) {
+    const [x, y, r] = [rnd() - 0.5, (rnd() * 2 - 1) * h, 0.003 + rnd() * 0.005];
+    turned(f, () => fill(ctx, `${i % 3 ? dark : light}99`, () => ctx.arc(x, y, r, 0, TAU)));
+  }
+}
+
+/**
+ * What has gathered on a corner (ice, a darker crust), as an uneven patch creeping furthest along the edges: `shades` from its
+ * dark rim to its lit spots. `jagged` breaks it into flat pieces. Its own seed, so it meets itself where faces meet;
+ * the same across the corner's diagonal, or a quarter turn would show.
+ */
+function gathered(f: Face, shades: [string, string, string], reach: number, jagged = false): void {
+  const { ctx } = f;
+  corners(f, () => {
+    const rnd = seeded(43);
+    const STEPS = jagged ? 8 : 9;
+    const half = Array.from({ length: STEPS + 1 }, (_, i) => {
+      const a = (i / STEPS) * (Math.PI / 4);
+      // Ice grows in shards, long and short by turns; anything else creeps out in a soft, uneven edge.
+      const r = jagged
+        ? reach * (0.6 + 0.4 * Math.cos(2 * a) ** 2) * (i % 2 ? 0.5 + rnd() * 0.16 : i ? 0.8 + rnd() * 0.35 : 1)
+        : reach * (0.5 + 0.5 * Math.cos(2 * a) ** 2) * (i ? 0.84 + rnd() * 0.34 : 1);
+      return [Math.cos(a) * r, Math.sin(a) * r];
+    });
+    const rim = [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [y, x])];
+    const patch = (k: number) => {
+      const at = rim.map(([x, y]) => [x * k, y * k]);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(at[0][0], at[0][1]);
+      for (let i = 1; i < at.length; i++) {
+        if (jagged) ctx.lineTo(at[i][0], at[i][1]);
+        else ctx.quadraticCurveTo(at[i - 1][0], at[i - 1][1], (at[i - 1][0] + at[i][0]) / 2, (at[i - 1][1] + at[i][1]) / 2);
+      }
+      ctx.lineTo(at[at.length - 1][0], at[at.length - 1][1]);
+      ctx.closePath();
+    };
+    const pair = (x: number, y: number, draw: (x: number, y: number) => void) => (draw(x, y), draw(y, x));
+    fill(ctx, `${shades[0]}55`, () => patch(1.12));
+    fill(ctx, shades[0], () => patch(1));
+    fill(ctx, shades[1], () => patch(jagged ? 0.9 : 0.86));
+    if (jagged) {
+      // Flat pieces catching the light, from the corner out to the rim.
+      for (let i = 0; i < rim.length - 1; i++) {
+        if (Math.min(i, rim.length - 2 - i) % 2) continue;
+        fill(ctx, shades[2], () => shape(ctx, [[0, 0], rim[i].map((v) => v * 0.86), rim[i + 1].map((v) => v * 0.86)]));
+      }
+      return;
+    }
+    // Crumbs: lit and dark ones on it, and a few strays beyond its rim.
+    for (let i = 0; i < 26; i++) {
+      const a = rnd() * (Math.PI / 4);
+      const out = 0.1 + rnd() * 1.25;
+      const r = reach * (0.5 + 0.5 * Math.cos(2 * a) ** 2) * out;
+      const size = (0.006 + rnd() * 0.012) * (out > 0.95 ? 0.8 : 1);
+      pair(Math.cos(a) * r, Math.sin(a) * r, (x, y) => fill(ctx, out > 0.95 ? shades[1] : shades[i % 2 ? 2 : 0], () => ctx.arc(x, y, size, 0, TAU)));
+    }
+  });
+}
+
+/** Hairline cracks in from the edges, each wandering a little way and thinning out. */
+function cracks(f: Face, count: number, dark: string, light: string): void {
+  const { ctx, h, rnd } = f;
+  for (let i = 0; i < count; i++) {
+    // From a long edge, clear of the corners.
+    let [x, y] = [-0.5, (rnd() * 2 - 1) * (h - 0.32)];
+    const lean = (rnd() - 0.5) * 1.6;
+    const line = [[x, y]];
+    for (let k = 0; k < 5; k++) line.push([(x += 0.03 + rnd() * 0.04), (y += lean * 0.05 + (rnd() - 0.5) * 0.06)]);
+    turned(f, () => {
+      for (const [off, color] of [[0.007, light], [0, dark]] as const) {
+        for (let k = 1; k < line.length; k++) {
+          ctx.strokeStyle = color;
+          ctx.lineCap = 'round';
+          ctx.lineWidth = 0.011 * (1 - (k - 1) / line.length);
+          ctx.beginPath();
+          ctx.moveTo(line[k - 1][0], line[k - 1][1] + off);
+          ctx.lineTo(line[k][0], line[k][1] + off);
+          ctx.stroke();
+        }
+      }
+    });
+  }
+}
+
+/** One board lying along y, from its middle: its own tone, grain that parts round a knot if it has one, and a dark seam round it. */
+function board(f: Face, [x, y, w, l]: number[], tone: string, knot?: [number, number]): void {
+  const { ctx, rnd } = f;
+  const [dark, light, seam] = ['#94704c', '#e2c199', '#5e422b'];
+  const count = Math.round(w * 40);
+  const kr = 0.05;
+  const grain = Array.from({ length: count }, (_, i) => {
+    const x0 = -w / 2 + ((i + 0.2 + rnd() * 0.6) / count) * w;
+    const lean = rnd() * TAU;
+    const points = Array.from({ length: 41 }, (_, k) => {
+      const at = -l / 2 + (k / 40) * l;
+      let gx = x0 + 0.006 * Math.sin(at * 5 + x0 * 6) + 0.002 * Math.sin(at * 13 + lean);
+      if (knot) {
+        const [dx, dy] = [x0 - knot[0], (at - knot[1]) / 2.1];
+        gx += Math.sign(dx || 1) * kr * 1.1 * Math.exp(-(dy * dy) / (kr * kr)) * Math.exp(-Math.abs(dx) / (kr * 1.5));
+      }
+      return [gx, at];
+    });
+    return { points, color: i % 3 === 1 ? light : dark, width: 0.003 + rnd() * 0.006 };
+  });
+  turned(f, () => {
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.rect(-w / 2, -l / 2, w, l);
+    ctx.clip();
+    ctx.fillStyle = tone;
+    ctx.fillRect(-w / 2, -l / 2, w, l);
+    for (const { points, color, width } of grain) {
+      ctx.strokeStyle = `${color}b0`;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      points.forEach(([gx, gy], k) => (k ? ctx.lineTo(gx, gy) : ctx.moveTo(gx, gy)));
+      ctx.stroke();
+    }
+    if (knot) {
+      for (const [k, color] of [[1, '#7c593b'], [0.75, '#a67f58'], [0.4, '#7c593b']] as const) {
+        fill(ctx, color, () => ctx.ellipse(knot[0], knot[1], kr * 0.7 * k, kr * 1.1 * k, 0, 0, TAU));
+      }
+    }
+    // The worn edge catching the light, then the gap to the next board.
+    ctx.strokeStyle = '#efd3ae90';
+    ctx.lineWidth = 0.034;
+    ctx.strokeRect(-w / 2, -l / 2, w, l);
+    ctx.strokeStyle = seam;
+    ctx.lineWidth = 0.02;
+    ctx.strokeRect(-w / 2, -l / 2, w, l);
+  });
+}
+
+/** First Glade: wooden planks in the big trees' trunk colors (`BARK` in grove.ts), a shade brighter, no two boards quite the
+ *  same tone. Boards run the length of the sides, their joints staggered; on an end four of them go round a middle one's cut end. */
+function planks(f: Face): void {
+  const { ctx } = f;
+  if (f.h === 0.5) {
+    const third = 1 / 3;
+    board(f, [-third, -third / 2, third, 2 * third], '#c99f74');
+    fill(ctx, '#b88d62', () => ctx.rect(-third / 2, -third / 2, third, third));
+    ctx.strokeStyle = '#8c6744';
+    ctx.lineWidth = 0.008;
+    for (const r of [0.03, 0.062, 0.092, 0.125]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#5e422b';
+    ctx.lineWidth = 0.01;
+    ctx.strokeRect(-third / 2, -third / 2, third, third);
+    return;
+  }
+  // The left two boards, each in two lengths; half a turn makes the right two.
+  board(f, [-0.375, -0.675, 0.25, 0.65], '#b98e63');
+  board(f, [-0.375, 0.325, 0.25, 1.35], '#cda478');
+  board(f, [-0.125, -0.3, 0.25, 1.4], '#c2976c', [-0.02, -0.35]);
+  board(f, [-0.125, 0.7, 0.25, 0.6], '#d2aa7f');
+}
+
+/** Frost Isle: dark mountain stone, darker than the granite walls, with frost in its cracks and ice grown over its corners. */
+function icy(f: Face): void {
+  stone(f, '#3d4d6b', '#293650', '#5a6f94');
+  cracks(f, f.h === 0.5 ? 1 : 3, '#a9cdec', '#26324a');
+  gathered(f, ['#7fb0dc', '#b4d8f3', '#e6f5ff'], 0.31, true);
+}
+
+/** Windy Peaks: cracked stone in a cool, pale grey, its corners worn down to blue slate (greys turn brown in its warm light). */
+function windworn(f: Face): void {
+  stone(f, '#c9ced6', '#98a0ad', '#e8ecf1');
+  cracks(f, f.h === 0.5 ? 1 : 3, '#7c8492', '#eef1f5');
+  gathered(f, ['#2f4263', '#48618a', '#7390b8'], 0.25);
+}
+
+/** The Tutorial: the studio's plain slate, a little worn at the corners. */
+function plain(f: Face): void {
+  stone(f, '#3b4560', '#2f3850', '#4d5978');
+  gathered(f, ['#4a5675', '#5b688a', '#74819f'], 0.2);
+}
+
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, plain };
+const maps = new Map<BlockLook, THREE.CanvasTexture>();
+
+/** A look's faces in one picture, in full color: a long side below, an end on top (see `blockGeometry`). */
+export function blockMap(look: BlockLook): THREE.CanvasTexture {
+  const cached = maps.get(look);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = U;
+  canvas.height = U * 3;
+  const ctx = canvas.getContext('2d')!;
+  for (const [top, h] of [[0, 0.5], [1, 1]]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top * U, U, h * 2 * U);
+    ctx.clip();
+    ctx.translate(U / 2, (top + h) * U);
+    ctx.scale(U, U);
+    LOOKS[look]({ ctx, h, rnd: seeded(29) });
+    ctx.restore();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  maps.set(look, map);
+  return map;
+}
+
+/** The block standing, its ends and sides each taking their own part of `blockMap`'s picture, so nothing is stretched. */
+export function blockGeometry(): THREE.BoxGeometry {
+  const geom = new THREE.BoxGeometry(0.98, 1.96, 0.98);
+  const { uv, normal } = geom.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    const end = Math.abs(normal.getY(i)) > 0.5;
+    // Half a pixel in, so an end never picks up a line of the side.
+    const v = end ? 2 / 3 + (0.5 + uv.getY(i) * (U - 1)) / (3 * U) : (0.5 + uv.getY(i) * (2 * U - 1)) / (3 * U);
+    uv.setY(i, v);
+  }
+  return geom;
+}

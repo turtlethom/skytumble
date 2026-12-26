@@ -4,6 +4,7 @@ import { beltWay, hasPanes } from '../game/beams';
 import { LAVA_DRAIN, LAVA_TOP, LAVA_RIDE_MS_PER_TILE, VENT_DRAIN, LavaSide, SMOKE_MS, Smoke, lavaMaterials, makeFlames, makeLava, makeShore, makeSmoke, makeVent, playFlames, resetLava, updateLava } from './lava';
 import { Block, DIR_DELTA, DIRS, Dir, Level, Paint, State, Tile } from '../game/types';
 import { lampOf } from '../game/ascii';
+import { blockGeometry, blockMap } from './blocks';
 import { ForestScenery } from './forest';
 import { ShyAnimals } from './secret';
 import { FrostScenery } from './frost';
@@ -478,7 +479,7 @@ export class World {
   private stars: THREE.Points;
   private hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a7a66, 1.4);
   private clouds: THREE.Group[] = [];
-  private block: THREE.Mesh;
+  private block: THREE.Mesh<THREE.BufferGeometry>;
   private tiles = new Map<number, TileView>();
   private switches = new Map<number, THREE.Object3D>();
   /** Held switches by the same key as `switches`: sunk while something rests on them. */
@@ -538,6 +539,9 @@ export class World {
   private gemTiles = new Map<number, THREE.Mesh>();
   /** The solid block's face pattern, to go back to from clear crystal. */
   private solidMap: THREE.Texture | null = null;
+  /** The block's shape with one picture on every face, and with ends and sides of their own (blocks.ts). */
+  private plainBlock!: THREE.BufferGeometry;
+  private dressedBlock = blockGeometry();
   /**
    * The coats changing (`wearCoat`), by which cube, with a token that a newer change or a fresh placing bumps to
    * stop it; and the idle cube's ash, as shown.
@@ -672,7 +676,8 @@ export class World {
     this.scene.add(this.sheen, this.sheen.target);
 
     const geom = new THREE.BoxGeometry(0.98, 1.96, 0.98);
-    this.block = new THREE.Mesh(geom, this.blockMat);
+    this.plainBlock = geom;
+    this.block = new THREE.Mesh<THREE.BufferGeometry>(geom, this.blockMat);
     this.block.castShadow = true;
     this.block.add(new THREE.LineSegments(new THREE.EdgesGeometry(geom), this.blockEdgeMat));
     this.frames[0].add(this.block);
@@ -3514,11 +3519,11 @@ export class World {
     const turn = ++this.gemTurn;
     const m = this.blockMat;
     const show = (clear: boolean) => {
-      const { color, corners, facets } = this.theme.block;
+      const { color, corners, facets, look } = this.theme.block;
       const map = clear ? crystalBlockMap(GEM_FACETS, corners) : this.solidMap;
       if (m.map === map && m.transparent === clear) return;
       m.map = map;
-      m.color.set(clear || facets ? 0xffffff : color);
+      m.color.set(clear || facets || look ? 0xffffff : color);
       m.transparent = clear;
       m.opacity = clear ? GEM_OPACITY : 1;
       m.needsUpdate = true;
@@ -5625,9 +5630,10 @@ export class World {
     this.blockMat.roughness = theme.block.roughness ?? 0.55;
     // Wood grain over the block where the world asks for it (world 8's teak); the twin cube keeps it plain.
     // Cut crystal (world 11) carries its own colors.
-    const { facets } = theme.block;
-    if (facets) this.blockMat.color.set(0xffffff);
-    const grain = facets ? crystalBlockMap(facets, theme.block.corners) : theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
+    const { facets, look } = theme.block;
+    if (facets || look) this.blockMat.color.set(0xffffff);
+    this.block.geometry = look ? this.dressedBlock : this.plainBlock;
+    const grain = look ? blockMap(look) : facets ? crystalBlockMap(facets, theme.block.corners) : theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
     this.solidMap = grain;
     if (this.blockMat.map !== grain) {
       this.blockMat.map = grain;

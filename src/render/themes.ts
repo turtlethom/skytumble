@@ -1,3 +1,4 @@
+import type { BlockLook } from './blocks';
 /**
  * The look of a chapter's world. Themes only change how a level is drawn, never its rules.
  * The shared rules every theme follows are in DESIGN.md (*Chapter themes*).
@@ -16,8 +17,8 @@ export interface Theme {
   groupNames?: [string, string, string, string];
   hemi: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
-  /** `grain`: wood grain in this color over the block (world 8's teak); `corners`: iron brackets on every face's corners (world 10's tool chest); `facets`: an opaque cut crystal in these shades, darkest first, its `corners` in metal (world 11). */
-  block: { color: number; edge: number; roughness?: number; grain?: number; corners?: number; facets?: number[] };
+  /** `grain`: wood grain in this color over the block (world 8's teak); `corners`: iron brackets on every face's corners (world 10's tool chest); `facets`: an opaque cut crystal in these shades, darkest first, its `corners` in metal (world 11); `look`: dressed in full (blocks.ts), as every world's will be. */
+  block: { color: number; edge: number; roughness?: number; grain?: number; corners?: number; facets?: number[]; look?: BlockLook };
   /** Walkable ground. `detail` lists shades of one color, darkest first, painted over each tile: as soft blotches, as snow, as slate, or as holes in a pegboard, or as meadow grass (`volcanic` takes a fifth, an oxidised tint laid on in patches; `seam`, dark slate, takes a fifth and sixth, its copper and gold veins). */
   floor: { color: number; detail?: number[]; style?: 'snow' | 'slate' | 'pegboard' | 'meadow' | 'canvas' | 'flagstone' | 'sand' | 'volcanic' | 'seam' };
   /** Under the tiles: a block of soil, and rock spikes, a clump with dangling roots, icicles, jagged shards, dangling pegs, roots with glowing tips, or nothing more. */
@@ -113,7 +114,7 @@ const FOREST: Theme = {
   hemi: { sky: 0xe6f5ff, ground: 0x7d8f60, intensity: 1.5 },
   sun: { color: 0xfff0cf, intensity: 2.4 },
   // Pale, smooth stone: well above the walls' dirt-grey brick and clear of every switch color.
-  block: { color: 0xc4bfb2, edge: 0x5c584d },
+  block: { color: 0xc0966b, edge: 0x4f3a2c, roughness: 0.9, look: 'planks' },
   floor: { color: 0x5fa04a, detail: [0x4f8f3f, 0x5fa04a, 0x6cae55, 0x78b85f] },
   earth: { soil: 0x5d432e, hanging: 0x6d4c33, style: 'roots' },
   fragile: { light: 0xa89c86, dark: 0x857a68, weathered: true },
@@ -127,7 +128,7 @@ const FROST: Theme = {
   // Dusk, but the board stays bright: it's the ice that has to read (2026-12-26).
   hemi: { sky: 0xe4ecff, ground: 0xb4c0e6, intensity: 1.7 },
   sun: { color: 0xf4f1ff, intensity: 1.95 },
-  block: { color: 0xb9502f, edge: 0x6b2a17 },
+  block: { color: 0x3d4d6b, edge: 0x1f2a40, roughness: 0.6, look: 'icy' },
   // Shades well below white: this light would otherwise clip them all to one flat color.
   floor: { color: 0xeee7dc, detail: [0xdfd6cb, 0xeee7dc, 0xf6f0e7, 0xfefbf5], style: 'snow' },
   earth: { soil: 0x7f93ab, hanging: 0xb5d8ef, style: 'icicles' },
@@ -149,7 +150,7 @@ const PEAKS: Theme = {
   sky: 'peaks',
   hemi: { sky: 0xeef0f2, ground: 0x9a8f88, intensity: 1.6 },
   sun: { color: 0xfff0d6, intensity: 2.4 },
-  block: { color: 0xc8c5be, edge: 0x55534e },
+  block: { color: 0xc8c5be, edge: 0x55534e, roughness: 0.9, look: 'windworn' },
   floor: { color: 0x6a7c98, detail: [0x5b6d89, 0x6a7c98, 0x7789a5, 0x8799b4], style: 'slate' },
   earth: { soil: 0x525a6b, hanging: 0x5f6778, style: 'shards' },
   fragile: { light: 0xd2cec4, dark: 0xaeaaa0, weathered: true },
@@ -196,7 +197,7 @@ const STUDIO: Theme = {
   hemi: { sky: 0xe4e9f5, ground: 0x59627c, intensity: 1.7 },
   sun: { color: 0xf4f6fc, intensity: 1.8 },
   // A light edge, or the block's sides melt into the page at the board's edge.
-  block: { color: 0x3b4560, edge: 0xaab3c7 },
+  block: { color: 0x3b4560, edge: 0xaab3c7, look: 'plain' },
   floor: { color: 0x98a2b8 },
   earth: { soil: 0x4c5570, hanging: 0x4c5570, style: 'plain' },
   fragile: { light: 0xc99f63, dark: 0xa77f48 },
