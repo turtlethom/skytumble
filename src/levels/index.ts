@@ -28,7 +28,7 @@ import turnlab from './turnlab.txt?raw';
 import portallab from './portallab.txt?raw';
 import beltlab from './beltlab.txt?raw';
 import seedlab from './seedlab.txt?raw';
-import newglade from './newglade.txt?raw';
+import oldglade from './oldglade.txt?raw';
 import oldfrost from './oldfrost.txt?raw';
 import mine from './mine.txt?raw';
 import cinder from './cinder.txt?raw';
@@ -92,15 +92,14 @@ export const CHAPTERS: Chapter[] = [
   parseChapter('beltlab', beltlab),
   // Seedlings, for First Glade's reworks (2026-12-25).
   parseChapter('seedlab', seedlab),
-  // First Glade's reworks, each numbered for the slot it will take (2026-12-25).
-  parseChapter('newglade', newglade),
   // The Archive: levels a redesign replaces, word for word, each numbered as it was in its world (`oldfrost-13` was `frost-13`).
+  parseChapter('oldglade', oldglade),
   parseChapter('oldfrost', oldfrost),
 ];
 
-const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab', 'beltlab', 'seedlab', 'newglade']);
+const LAB_IDS = new Set(['lab', 'windlab', 'gravlab', 'shapelab', 'gladelab', 'frostlab', 'peakslab', 'starlab', 'toylab', 'splitlab', 'paintlab', 'chasmlab', 'tidelab', 'lavalab', 'minelab', 'crystallab', 'turnlab', 'portallab', 'beltlab', 'seedlab']);
 
-const ARCHIVE_IDS = new Set(['oldfrost']);
+const ARCHIVE_IDS = new Set(['oldglade', 'oldfrost']);
 
 /** Outside the story and off the sky map, opened from the main menu. */
 export const TUTORIAL: Chapter = CHAPTERS.find((c) => c.id === 'tutorial')!;

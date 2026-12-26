@@ -1,0 +1,90 @@
+title: First Glade, as it was
+
+=== oldglade-10
+par: 25
+name: Three Hedges
+idea: Three hedges, and each has exactly one job. Work out where each one has to land before you touch any of them.
+bridges-on: 0
+.....S.......
+.....#.......
+.....#.......
+...###.......
+.GH##&&..&#o#
+....#.....#..
+....##....#..
+....####00#..
+.............
+
+=== oldglade-12
+par: 28
+name: Soft Steps
+idea: Every touch of a round switch counts, and there are two on your way. Work out what each does to the walls before you commit to a lane.
+switches: 1 0 0 1
+............
+.x####I#i#S.
+....#..&..o.
+....i.....#.
+....#..#..#.
+....&..I..o.
+.......#..#.
+....G..xH##.
+............
+
+=== oldglade-15
+par: 31
+name: Last Clearing
+idea: Everything at once: three hedges, six switches and two colors. The last walls only open if you've pressed the right things the right number of times.
+switches: 0 1 1 1 1 1
+...............
+....##hS&.####.
+.o..#........#.
+.#..#..&.....i.
+.#o#o..x..G#H#.
+....#..........
+....#..&.......
+....#oix.......
+...............
+
+=== oldglade-16
+par: 30
+name: Upstream
+idea: Two colors, and the walls you need answer to switches you have to pass more than once. Count before you cross.
+switches: 1 0 0
+....S..#H##...
+....#..#..#...
+....#..i..H...
+.##o####..##HG
+.......h......
+.&.....#......
+.xo##.&#......
+..............
+
+=== oldglade-17
+par: 30
+name: Combination
+idea: Two colors, two heavy switches in one short lane and a round one beside each. Think of it as a combination lock: find the setting before you leave, because the walls at the end won't take any other.
+switches: 0 0 1 1
+#######......
+#.....#......
+#.....#......
+#..x#o#..G#I#
+#..#........#
+#..#........H
+S..x#o#&.#&.#
+.............
+
+=== oldglade-20
+par: 39
+name: The Hedge Maze
+idea: The low stone never moves, so you can always see over it. Only the tall walls and the hedges change anything, and nothing here can leave you stuck, so wander.
+switches: 0 1 0 1
+#KKSI##KK#KK#KKG
+KKK#KK#KKKKKKKK#
+KKK#KK#KKKKKKKKh
+#KKxI####xi#xKK#
+KKK#KK#KKhKKKKK#
+KKKHKK&KK#KKKKK#
+#KK#I######&#H##
+KKK&KK.KKoKK&KK#
+KKK.KK&KK#KK#KK#
+#KK####KK#I#####

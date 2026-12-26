@@ -23,7 +23,7 @@ export interface Progress {
 }
 
 /** Every rework so far. A new save starts on the new levels, so none apply to it. */
-export const ALL_REWORKS = ['frost-2026-12'] as const;
+export const ALL_REWORKS = ['frost-2026-12', 'glade-2026-12'] as const;
 
 const KEY = 'skytumble.progress';
 

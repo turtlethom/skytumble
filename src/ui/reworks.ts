@@ -1,4 +1,4 @@
-// Levels a redesign replaced (DESIGN.md *Frost Isle's reworks*): an old save's scores on them don't fit the new
+// Levels a redesign replaced (DESIGN.md *Frost Isle's reworks*, *First Glade's reworks go live*): an old save's scores on them don't fit the new
 // puzzles, so they're cleared once, and everything the player had open stays open (the user, 2026-12-25).
 import { CAMPAIGN } from '../levels';
 import { Progress } from './progress';
@@ -27,6 +27,18 @@ const REWORKS: Rework[] = [
       ['newfrost-17', 'frost-17'],
       ['newfrost-18', 'frost-18'],
     ],
+  },
+  {
+    id: 'glade-2026-12',
+    cleared: [
+      // New puzzles.
+      'glade-10', 'glade-12', 'glade-15', 'glade-16', 'glade-17', 'glade-20',
+      // Hedges topple only from right beside them now: these boards or their pars changed.
+      'glade-03', 'glade-04', 'glade-05', 'glade-08', 'glade-11', 'glade-19',
+      // Rebuilt in the labs after they were first played, so a score there may be another board's.
+      'newglade-10', 'newglade-12', 'newglade-15', 'newglade-16', 'newglade-17',
+    ],
+    carried: [['newglade-20', 'glade-20']],
   },
 ];
 

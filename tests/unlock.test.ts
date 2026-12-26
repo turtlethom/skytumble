@@ -69,7 +69,7 @@ describe('levels within a world', () => {
 });
 
 describe('a save from before Frost Isle\'s reworks', () => {
-  const old = (stars: Record<string, number>) => ({ ...save(stars), reworks: [] as string[] });
+  const old = (stars: Record<string, number>) => ({ ...save(stars), reworks: ['glade-2026-12'] });
 
   it('loses only the reworked levels\' scores, and Carousel keeps its own', () => {
     const p = applyReworks(old({ ...levels('glade', 20, 3), ...levels('frost', 20, 2), 'frost-19': 3, 'wind-01': 3 }));
@@ -109,10 +109,43 @@ describe('a save from before Frost Isle\'s reworks', () => {
   });
 });
 
+describe("a save from before First Glade's reworks", () => {
+  const old = (stars: Record<string, number>) => ({ ...save(stars), reworks: ['frost-2026-12'] });
+
+  it('loses the scores of new and changed levels, and keeps the rest', () => {
+    const p = applyReworks(old({ ...levels('glade', 20, 3), ...levels('frost', 20, 2) }));
+    for (const n of ['03', '04', '05', '08', '10', '11', '12', '15', '16', '17', '19', '20']) expect(p.best[`level:glade-${n}`]).toBeUndefined();
+    for (const n of ['01', '02', '06', '07', '09', '13', '14', '18']) expect(p.best[`level:glade-${n}`]).toBe(3);
+    expect(p.best['level:frost-06']).toBe(2);
+  });
+
+  it('keeps every world and level open that was', () => {
+    const q = applyReworks(old(levels('glade', 12, 3)));
+    expect(worldLock({ ...q, open: [] }, world('frost'))).not.toBeNull();
+    expect(worldLock(q, world('frost'))).toBeNull();
+    expect(clearFirst(q, 'glade-13')).toBeNull();
+    expect(clearFirst(q, 'glade-14')).not.toBeNull();
+  });
+
+  it("carries the maze's score from the labs, and no other: the rest were rebuilt there after being played", () => {
+    const p = applyReworks(old({ 'newglade-20': 3, 'newglade-16': 3 }));
+    expect(p.best['level:glade-20']).toBe(3);
+    expect(p.best['level:glade-12']).toBeUndefined();
+    expect(p.best['level:newglade-16']).toBeUndefined();
+  });
+
+  it('comes after an even older save has had Frost Isle\'s', () => {
+    const p = applyReworks({ ...save(levels('glade', 20, 3)), reworks: [] });
+    expect(p.reworks).toEqual(['frost-2026-12', 'glade-2026-12']);
+    expect(clearFirst(p, 'glade-20')).toBeNull();
+  });
+});
+
 describe("How To Play's groups", () => {
   const where = (id: string) => introducedIn(MECHANICS.find((m) => m.id === id)!, CAMPAIGN)?.id;
   it('file each entry under the first world that uses it', () => {
     expect(where('hedges')).toBe('glade');
+    expect(where('seedlings')).toBe('glade');
     expect(where('ice')).toBe('frost');
     expect(where('pads')).toBe('wind');
     expect(where('flips')).toBe('star');

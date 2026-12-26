@@ -212,7 +212,7 @@ The process that produced the Frost chapter:
    reach map, flip-tile cells never show `S` on their own floor: a block standing there flips.
    For hard switch and hedge puzzles, lay the level out as lanes one tile wide between junctions three
    tiles apart: the block can only go junction to junction, so par is routing. `lattice` searches for
-   these, counting a piece only if removing it changes the solution, and built `glade-12`...`20`. Read each
+   these, counting a piece only if removing it changes the solution, and built the first `glade-12`...`20` (six now in `oldglade`). Read each
    solution before keeping it, write the story from the trace, and check the opening view: if the block or
    a wall hides what matters, flip the board north to south, since nothing behind a tall piece shows.
 6. **Fix the ending.** Searches often leave 3–6 moves of shuffling around a cramped goal island.
