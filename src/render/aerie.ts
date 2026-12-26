@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { clothMaterial, HUB, kite, millSails, millTower, pennants, sailAngle, Wind } from './gale';
 import { seeded } from './scenery';
 
-/** Windy Peaks' landmarks: four different wind-carved rock structures, two with a nest, and the birds that fly between them. */
+/** Windy Peaks' landmarks: four different wind-carved rock structures, two with a nest, each with a windmill, pennants and a kite beside it, and the birds that fly between them. */
 
-const ROCK_LIGHT = new THREE.Color(0xa9adb3);
-const ROCK_DARK = new THREE.Color(0x6a6f77);
+const ROCK_LIGHT = new THREE.Color(0xd9b896);
+const ROCK_DARK = new THREE.Color(0x96705c);
 const HEATHER = [0xd98cc0, 0xc979b4, 0xe6a6cf, 0xb868a8];
 // Weathered, greyer than fresh wood, so a nest belongs to this stone.
 const STICKS = [0x7d6a55, 0x64513f, 0x8f7c63, 0x4f4033];
-const HAZE = 0xe2e7ea;
+const HAZE = 0xe9e8e2;
+/** Short alpine grass on whatever faces up. */
+const MEADOW = [new THREE.Color(0x9fb869), new THREE.Color(0x86a559)];
 
 /** The arch's size in its own units: span between its feet, height of its crown, and how far its legs run down. */
 const SPAN = 8;
@@ -269,13 +272,46 @@ function structureParts(kind: StructureKind, seed: number): { rock: THREE.Buffer
   }
 }
 
-/** One rock structure with its heather and any nest. `userData.fade` sets the two depths its legs thin away between. */
-export function makeStructure(kind: StructureKind, seed: number, haze = 0): THREE.Group {
+/** Grass over the tops, its edge ragged, so the rock shows on every side. */
+function growMeadow(rock: THREE.BufferGeometry): void {
+  const { position, normal, color } = rock.attributes;
+  const at = new THREE.Color();
+  const grass = new THREE.Color();
+  for (let v = 0; v < position.count; v++) {
+    const [x, z] = [position.getX(v), position.getZ(v)];
+    const ragged = 0.08 * Math.sin(x * 5.1 + z * 3.3) + 0.06 * Math.sin(z * 7.7 - x * 2.1);
+    const cover = THREE.MathUtils.smoothstep(normal.getY(v) + ragged, 0.6, 0.74);
+    if (!cover) continue;
+    grass.copy(MEADOW[0]).lerp(MEADOW[1], 0.5 + 0.5 * Math.sin(x * 2.3 + z * 1.9));
+    at.fromBufferAttribute(color as THREE.BufferAttribute, v).lerp(grass, cover);
+    color.setXYZ(v, at.r, at.g, at.b);
+  }
+}
+
+/** What stands beside each structure: a windmill on its own pillar, a kite tied to another, and pennants strung between. */
+const BESIDE: Record<StructureKind, { mill: Point; kite: Point; strings: [Point, Point, number][] }> = {
+  arch: { mill: [7.3, 2.5, 0.3], kite: [-7.4, 1.2, 0.2], strings: [[[7, 5, -0.4], [1.9, 5.3, -0.7], 0.7], [[3, 2.7, -0.6], [-2.8, 2.7, -0.6], 0.6]] },
+  stacks: { mill: [-6.9, 2.8, 0.3], kite: [6.8, 1.2, 0.2], strings: [[[-6.6, 5.3, -0.4], [-2.5, 6.4, -0.3], 0.8], [[-1.7, 5.6, -0.4], [0.2, 4.6, -0.9], 0.3]] },
+  tall: { mill: [6.4, 2.7, 0.3], kite: [-6.4, 1.4, 0.2], strings: [[[6.1, 5.2, -0.4], [1.4, 6.6, -0.7], 0.8]] },
+  stout: { mill: [-7.8, 1.4, 0.3], kite: [6, 1.4, 0.5], strings: [[[-7.5, 3.9, -0.4], [-2.6, 3.7, -0.9], 0.8]] },
+};
+const MILL_SIZE = 1.05;
+
+/** One rock structure with its heather and any nest, and what stands beside it. `wind` is the wind in its own space. `userData.fade` sets the two depths its legs thin away between. */
+export function makeStructure(kind: StructureKind, seed: number, haze = 0, time: Wind = { uTime: { value: 0 } }, wind = new THREE.Vector3(1, 0, 0)): THREE.Group {
   const g = new THREE.Group();
   const fade = new THREE.Vector2(1e4, 2e4);
   const material = rockMaterial(haze, fade);
   const { rock, nests } = structureParts(kind, seed);
-  const merged = mergeGeometries(rock.map((p) => (p.index ? p.toNonIndexed() : p)))!;
+  const beside = BESIDE[kind];
+  const plain = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
+  // Its height is the landmark's own, whatever stands beside it.
+  const own = plain(rock);
+  own.computeBoundingBox();
+  const flanks = [pillar(beside.mill[0], beside.mill[2], beside.mill[1], 1.45, seed + 21)];
+  if (kind !== 'stout') flanks.push(pillar(beside.kite[0], beside.kite[2], beside.kite[1], 0.8, seed + 22));
+  const merged = plain([own, ...flanks]);
+  growMeadow(merged);
   const shape = new THREE.Mesh(mergeGeometries([merged, heatherGeometry(merged, nests, seed + 7)])!, material);
   shape.castShadow = shape.receiveShadow = true;
   g.add(shape);
@@ -295,10 +331,32 @@ export function makeStructure(kind: StructureKind, seed: number, haze = 0): THRE
     }
     g.add(nest);
   });
-  merged.computeBoundingBox();
-  g.userData.top = merged.boundingBox!.max.y;
+  const mill = new THREE.Group();
+  mill.position.set(beside.mill[0], beside.mill[1] - 0.12, beside.mill[2]);
+  mill.scale.setScalar(MILL_SIZE);
+  const tower = new THREE.Mesh(shared('mill', millTower), material);
+  const sails = new THREE.Mesh(shared('sails', millSails), material);
+  sails.position.copy(HUB);
+  tower.castShadow = tower.receiveShadow = sails.castShadow = true;
+  mill.add(tower, sails);
+  const cloth = clothMaterial(time, wind, new THREE.Color(HAZE), haze * 0.6);
+  const strings = beside.strings.map(([a, b, sag]) => pennants(new THREE.Vector3(...a), new THREE.Vector3(...b), sag, 0.5));
+  const flying = new THREE.Mesh(kite(new THREE.Vector3((wind.x < -0.5 ? -1 : wind.x > 0.5 ? 1 : Math.sign(beside.kite[0])) * 2.1, 3.1, 0), 0.85, kind === 'arch' || kind === 'stout' ? 3 : 0), cloth);
+  flying.position.set(...beside.kite);
+  g.add(mill, new THREE.Mesh(mergeGeometries(strings)!, cloth), flying);
+  g.userData.sails = sails;
+  g.userData.kite = flying;
+  g.userData.top = own.boundingBox!.max.y;
   g.userData.fade = fade;
   return g;
+}
+
+/** Turn a structure's mill and let its kite wander on its cord. */
+export function blow(structure: THREE.Group, seconds: number, i: number): void {
+  (structure.userData.sails as THREE.Mesh).rotation.z = sailAngle(seconds, i);
+  const kiteMesh = structure.userData.kite as THREE.Mesh;
+  kiteMesh.rotation.z = 0.09 * Math.sin(seconds * 0.8 + i) + 0.05 * Math.sin(seconds * 1.9 + i * 2);
+  kiteMesh.rotation.x = 0.08 * Math.sin(seconds * 0.6 + i * 3);
 }
 
 const sharedParts = new Map<string, unknown>();
@@ -396,13 +454,16 @@ export function makeBird(): THREE.Group {
 const SIDES: StructureKind[] = ['stacks', 'tall', 'arch', 'stout'];
 
 /** `?sheet=peaks&aerie`: all four structures in a row, with birds, for approving before the rest is built. */
-export function makeAerieCloseUp(center: THREE.Vector3): { group: THREE.Group; birds: THREE.Group[] } {
+export function makeAerieCloseUp(center: THREE.Vector3): { group: THREE.Group; birds: THREE.Group[]; update: (seconds: number) => void } {
+  const time = { uTime: { value: 0 } };
+  const structures: THREE.Group[] = [];
   const group = new THREE.Group();
   const row: StructureKind[] = ['arch', 'stout', 'stacks', 'tall'];
   row.forEach((kind, i) => {
-    const s = makeStructure(kind, 3 + i * 9);
-    s.scale.setScalar(0.5);
-    s.position.set(center.x - 7.4 + i * 5, -2.7, center.z - 7);
+    const s = makeStructure(kind, 3 + i * 9, 0, time);
+    structures.push(s);
+    s.scale.setScalar(0.34);
+    s.position.set(center.x - 8.6 + i * 5.8, -2.7, center.z - 7);
     group.add(s);
   });
   const big = makeBird();
@@ -414,7 +475,11 @@ export function makeAerieCloseUp(center: THREE.Vector3): { group: THREE.Group; b
   real.position.set(center.x - 0.8, 1.2, center.z + 1.2);
   real.rotation.y = 2.4;
   group.add(big, real);
-  return { group, birds: [big, real] };
+  const update = (seconds: number) => {
+    time.uTime.value = seconds;
+    structures.forEach((s, i) => blow(s, seconds, i));
+  };
+  return { group, birds: [big, real], update };
 }
 
 /**
@@ -450,10 +515,12 @@ export class AerieRing {
   private away = new THREE.Vector2();
   private out = new THREE.Vector2();
 
-  constructor() {
+  constructor(time: Wind) {
     SIDES.forEach((kind, i) => {
-      const s = makeStructure(kind, 3 + i * 9, 0.24);
-      s.rotation.y = (i * Math.PI) / 2;
+      const a = (i * Math.PI) / 2;
+      // The wind blows along the world's +x: here, as each structure sees it.
+      const s = makeStructure(kind, 3 + i * 9, 0.14, time, new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+      s.rotation.y = a;
       const mats: THREE.Material[] = [];
       s.traverse((o) => {
         const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
@@ -494,7 +561,7 @@ export class AerieRing {
 
   update(seconds: number, camera: THREE.Camera): void {
     this.away.set(this.center.x - camera.position.x, this.center.z - camera.position.z).normalize();
-    for (const s of this.structures) {
+    this.structures.forEach((s, i) => {
       const facing = this.out.set(s.group.position.x, s.group.position.z).normalize().dot(this.away);
       const alpha = THREE.MathUtils.smoothstep(facing, 0.3, 0.85);
       s.group.visible = alpha > 0.005;
@@ -502,7 +569,8 @@ export class AerieRing {
         s.alpha = alpha;
         for (const mat of s.mats) mat.opacity = alpha;
       }
-    }
+      if (s.group.visible) blow(s.group, seconds, i);
+    });
     if (this.fresh) {
       this.fresh = false;
       this.nextFlight = seconds + FIRST_FLIGHT;

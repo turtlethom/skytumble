@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { AerieRing } from './aerie';
-import { Scenery, SceneryTiles, cloudTexture, intoTheSky, seeded, softDot } from './scenery';
+import { HUB, makePetals, millSails, millTower, sailAngle } from './gale';
+import { Scenery, SceneryTiles, cloudTexture, intoTheSky, seeded } from './scenery';
 
-/** The bright pale haze everything far below sinks into: it's what keeps this world of grey stone from feeling heavy. */
-const HAZE = 0xe2e7ea;
-const ROCK_LIGHT = 0xa9adb3;
-const ROCK_DARK = 0x6a6f77;
+/** The bright pale haze everything far below sinks into: it's what keeps this world of stone from feeling heavy. */
+const HAZE = 0xe9e8e2;
+/** Sandstone, with alpine grass on top. */
+const ROCK_LIGHT = 0xd9b896;
+const ROCK_DARK = 0x96705c;
+const GRASS = 0x9db765;
 const CLOUD = 0xffffff;
 
 /** Spires: how many, how far out, and where they stand. Their tops stop far under the board. */
@@ -17,8 +20,10 @@ const SPIRE_TOP_NEAR = -40;
 const SPIRE_TOP_FAR = -24;
 const CLOUD_LEVELS = [-62, -50];
 
-/** Motion, kept apart so it can be turned down. If it runs slowly, cut grit, then cloud streamers, then depth clouds, with gusts and birds last. */
-const GRIT = 90;
+/** Motion, kept apart so it can be turned down. If it runs slowly, cut cloud streamers, then depth clouds, with the mills, petals, gusts and birds last. */
+/** Windmills on the peaks below, and their size. */
+const MILLS = 9;
+const FAR_MILL = 1.9;
 const STREAMERS = 14;
 const STREAMER_SPEED = 0.1;
 const CLOUD_SPEED = 0.04;
@@ -26,8 +31,6 @@ const GUSTS = 12;
 const GUST_SECONDS = 1.7;
 /** A gust fades out this close to a pad, so it can't be mistaken for that pad's own wind streaks. */
 const PAD_CLEARANCE = 1.3;
-/** The wind blows this way in the world, along +x. */
-const WIND = 1.5;
 
 interface Gust {
   mesh: THREE.Mesh;
@@ -39,7 +42,7 @@ interface Gust {
   length: number;
 }
 
-/** Windy Peaks' surroundings: weathered grey spires in pale haze, wind-carved rock with nests and birds, racing cloud, streamers off the peaks, gusts and grit. */
+/** Windy Peaks' surroundings: sandstone peaks topped with grass in pale haze, windmills on them, wind-carved rock with nests, pennants, kites and birds, racing cloud, streamers off the peaks, gusts and heather petals. The wind blows along +x. */
 export class PeaksScenery implements Scenery {
   readonly group = new THREE.Group();
   private uniforms = {
@@ -48,21 +51,22 @@ export class PeaksScenery implements Scenery {
     uHaze: { value: new THREE.Color(HAZE) },
     uLight: { value: new THREE.Color(ROCK_LIGHT) },
     uDark: { value: new THREE.Color(ROCK_DARK) },
+    uGrass: { value: new THREE.Color(GRASS) },
+    uSpread: { value: 6 },
   };
   private clouds: THREE.CanvasTexture[] = [];
-  private grit: THREE.Points;
-  private gritDrift: { phase: number; speed: number }[] = [];
+  private farSails!: THREE.InstancedMesh;
+  private farMills: { at: THREE.Vector3; turn: THREE.Quaternion }[] = [];
   private gusts: Gust[] = [];
   private pads: { x: number; z: number }[] = [];
   private spread = 6;
   private streamerMap: THREE.CanvasTexture;
-  readonly aerie = new AerieRing();
+  readonly aerie = new AerieRing(this.uniforms);
 
   constructor() {
     this.streamerMap = cloudTexture(83);
     this.group.add(this.makeHazeFloor(), ...this.makeSpires(), ...this.makeClouds(), this.aerie.group);
-    this.grit = this.makeGrit();
-    this.group.add(this.grit);
+    this.group.add(makePetals(this.uniforms));
     this.makeGusts();
   }
 
@@ -71,19 +75,14 @@ export class PeaksScenery implements Scenery {
     this.spread = viewSize * 0.7;
     this.pads = pads.map((c) => ({ x: c.x - center.x, z: c.z - center.z }));
     this.aerie.place(center, viewSize);
-    const pos = this.grit.geometry.attributes.position;
-    const rnd = seeded(17);
-    for (let i = 0; i < pos.count; i++) {
-      pos.setXYZ(i, (rnd() * 2 - 1) * this.spread * 1.4, rnd() * 7 - 1.5, (rnd() * 2 - 1) * this.spread * 1.4);
-    }
-    pos.needsUpdate = true;
+    this.uniforms.uSpread.value = this.spread;
     this.gusts.forEach((g, i) => {
       g.mesh.visible = false;
       g.at = this.uniforms.uTime.value + 1.4 + i * 0.3;
     });
   }
 
-  update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void {
+  update(seconds: number, _dt: number, canvasHeight: number, camera: THREE.Camera): void {
     this.uniforms.uTime.value = seconds;
     this.uniforms.uHeight.value = canvasHeight;
     this.aerie.update(seconds, camera);
@@ -94,16 +93,8 @@ export class PeaksScenery implements Scenery {
       tex.offset.x = -seconds * CLOUD_SPEED * (i ? 1.4 : 1);
     });
 
-    const pos = this.grit.geometry.attributes.position;
-    const edge = this.spread * 1.4;
-    for (let i = 0; i < pos.count; i++) {
-      const { phase, speed } = this.gritDrift[i];
-      let x = pos.getX(i) + speed * WIND * dt;
-      const y = pos.getY(i) + Math.sin(seconds * 0.6 + phase) * 0.12 * dt;
-      if (x > edge) x = -edge;
-      pos.setXY(i, x, y);
-    }
-    pos.needsUpdate = true;
+    this.farMills.forEach((mill, i) => this.farSails.setMatrixAt(i, sailMatrix(mill, sailAngle(seconds, i))));
+    this.farSails.instanceMatrix.needsUpdate = true;
 
     for (const g of this.gusts) {
       const t = (seconds - g.at) / GUST_SECONDS;
@@ -169,7 +160,7 @@ export class PeaksScenery implements Scenery {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nuniform vec3 uLight;\nuniform vec3 uDark;\nvarying vec3 vLocal;',
+          '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;\nuniform vec3 uLight;\nuniform vec3 uDark;\nuniform vec3 uGrass;\nvarying vec3 vLocal;',
         )
         .replace(
           '#include <color_fragment>',
@@ -177,7 +168,11 @@ export class PeaksScenery implements Scenery {
           // Layers of rock: soft bands of two widths, slightly tilted so they don't look ruled.
           float strata = vLocal.y * 34.0 + vLocal.x * 2.5;
           float bands = 0.5 + 0.3 * sin(strata) + 0.2 * sin(strata * 2.7 + 1.3);
-          diffuseColor.rgb = mix(uDark, uLight, smoothstep(0.25, 0.75, bands));`,
+          diffuseColor.rgb = mix(uDark, uLight, smoothstep(0.25, 0.75, bands));
+          // Grass over the top, hanging a little way down in ragged tongues.
+          float around = atan(vLocal.z, vLocal.x);
+          float hem = 0.952 + 0.005 * sin(around * 3.0 + vLocal.y * 9.0) + 0.0035 * sin(around * 8.0 + 2.0) + 0.002 * sin(around * 19.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.92 + 0.1 * sin(vLocal.x * 23.0) * sin(vLocal.z * 19.0)), smoothstep(hem, hem + 0.005, vLocal.y));`,
         )
         .replace(
           '#include <opaque_fragment>',
@@ -197,6 +192,7 @@ export class PeaksScenery implements Scenery {
     const GOLDEN = Math.PI * (3 - Math.sqrt(5));
     const count = perShape * SPIRE_SHAPES;
     const peakTops: THREE.Vector3[] = [];
+    const millTops: THREE.Vector3[] = [];
     for (let i = 0; i < count; i++) {
       // None directly under the board's middle, where a pillar would sit behind the gaps at its largest.
       const r = 12 + (FIELD_RADIUS - 12) * ((i + 0.5) / count) ** 0.7;
@@ -212,8 +208,9 @@ export class PeaksScenery implements Scenery {
       );
       meshes[i % SPIRE_SHAPES].setMatrixAt(Math.floor(i / SPIRE_SHAPES), m);
       if (peakTops.length < STREAMERS && reach > 0.03 && reach < 0.4 && i % 2 === 0) peakTops.push(new THREE.Vector3(x, top, z));
+      if (millTops.length < MILLS && reach > 0.02 && reach < 0.5 && i % 4 === 3) millTops.push(new THREE.Vector3(x, top - 0.5, z));
     }
-    const parts: THREE.Object3D[] = [this.makeStreamers(peakTops)];
+    const parts: THREE.Object3D[] = [this.makeStreamers(peakTops), ...this.makeMills(millTops)];
     for (const mesh of meshes) {
       const depth = new THREE.InstancedMesh(mesh.geometry, depthOnly, mesh.count);
       depth.instanceMatrix = mesh.instanceMatrix;
@@ -223,6 +220,33 @@ export class PeaksScenery implements Scenery {
       parts.push(depth, mesh);
     }
     return parts;
+  }
+
+  /** Windmills standing on the peaks below, each turned a little its own way. */
+  private makeMills(tops: THREE.Vector3[]): THREE.InstancedMesh[] {
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;')
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${intoTheSky(0.05, 0.8)}`);
+    };
+    const towers = new THREE.InstancedMesh(millTower(), mat, tops.length);
+    this.farSails = new THREE.InstancedMesh(millSails(), mat, tops.length);
+    const rnd = seeded(53);
+    const size = new THREE.Vector3(FAR_MILL, FAR_MILL, FAR_MILL);
+    tops.forEach((at, i) => {
+      // Mostly facing back toward the board, so their sails show.
+      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(at.x, at.z) + (rnd() - 0.5) * 0.9);
+      this.farMills.push({ at, turn });
+      towers.setMatrixAt(i, new THREE.Matrix4().compose(at, turn, size));
+      this.farSails.setMatrixAt(i, sailMatrix({ at, turn }, 0));
+    });
+    for (const mesh of [towers, this.farSails]) {
+      mesh.frustumCulled = false;
+      mesh.renderOrder = -3.5;
+    }
+    return [towers, this.farSails];
   }
 
   /** Long tails of white cloud pouring off the peak tops, downwind: the wind you can see from far away. */
@@ -290,19 +314,6 @@ export class PeaksScenery implements Scenery {
     });
   }
 
-  private makeGrit(): THREE.Points {
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(GRIT * 3), 3));
-    const rnd = seeded(13);
-    for (let i = 0; i < GRIT; i++) this.gritDrift.push({ phase: rnd() * 6.28, speed: 0.6 + rnd() * 0.9 });
-    const points = new THREE.Points(
-      geom,
-      new THREE.PointsMaterial({ color: 0xf2f4f6, map: softDot(), size: 0.13, transparent: true, opacity: 0.9, depthWrite: false }),
-    );
-    points.frustumCulled = false;
-    return points;
-  }
-
   /** Thin flat white streaks tapered at both ends. They fade near pads, so they can't pass for a pad's own wind lines. */
   private makeGusts(): void {
     const shape = new THREE.Shape();
@@ -319,6 +330,18 @@ export class PeaksScenery implements Scenery {
       this.gusts.push({ mesh, at: 0, z: 0, y: 1, from: -10, length: 3 });
     }
   }
+}
+
+const spin = new THREE.Quaternion();
+const hub = new THREE.Vector3();
+const sailSize = new THREE.Vector3(FAR_MILL, FAR_MILL, FAR_MILL);
+const sailAt = new THREE.Matrix4();
+const FORWARD = new THREE.Vector3(0, 0, 1);
+
+/** A far mill's sails, turned round its hub. The matrix is reused. */
+function sailMatrix({ at, turn }: { at: THREE.Vector3; turn: THREE.Quaternion }, angle: number): THREE.Matrix4 {
+  hub.copy(HUB).multiplyScalar(FAR_MILL).applyQuaternion(turn).add(at);
+  return sailAt.compose(hub, spin.setFromAxisAngle(FORWARD, angle).premultiply(turn), sailSize);
 }
 
 /** A weathered pillar, one unit wide and high: ledges and hollows down its length, and a rounded top. */

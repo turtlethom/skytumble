@@ -15,7 +15,7 @@ import { Progress } from './progress';
 import { WorldLock, lockText } from './unlock';
 
 /** Each world's island colors on the picker (classes in style.css); labs and unknown chapters look like labs. */
-const ISLAND: Record<string, string> = {
+export const ISLAND: Record<string, string> = {
   glade: 'glade',
   frost: 'frost',
   wind: 'peaks',
@@ -601,14 +601,12 @@ export class SkyMap {
       </section>`;
   }
 
-  /** A world's crest on the journey bar, ringed in gold as its levels are solved. */
+  /** A world's emblem (the one set under its island) on the journey bar, ringed in gold once every level is solved. */
   private pipHtml(c: Chapter, i: number): string {
     const { done, total } = this.counts(c);
     const theme = CHAPTER_THEMES[c.id]?.id ?? '';
-    const share = total ? (done / total) * 100 : 0;
     const state = this.lockOf(c) ? ' locked' : total && done === total ? ' done' : done ? ' started' : '';
-    return `<button class="sm-pip theme-of${state}" data-theme="${theme}" data-pip="${i}" style="--p:${share.toFixed(1)}%"
-      title="${esc(`World ${i + 1} · ${title(c)} · ${this.lockOf(c) ? 'locked' : `${done}/${total} solved`}`)}"><i></i></button>`;
+    return `<button class="sm-pip theme-of${state}" data-theme="${theme}" data-pip="${i}" title="${esc(`World ${i + 1} · ${title(c)} · ${this.lockOf(c) ? 'locked' : `${done}/${total} solved`}`)}"></button>`;
   }
 
   private teaserPip(): string {

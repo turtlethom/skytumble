@@ -476,17 +476,55 @@ function nest(x: number, y: number, k: number): string {
     `<path fill="none" stroke="#8f7c63" stroke-width="${r1(2.2 * k)}" stroke-linecap="round" d="M${r1(x - 22 * k)} ${r1(y - 2 * k)}L${r1(x + 16 * k)} ${r1(y + 3 * k)}M${r1(x - 14 * k)} ${r1(y + 4 * k)}L${r1(x + 22 * k)} ${r1(y - 3 * k)}M${r1(x - 18 * k)} ${r1(y - 4 * k)}L${r1(x + 6 * k)} ${r1(y - 6 * k)}"/>`;
 }
 
+/** Alpine grass over a rock's top, hanging a little way down it. */
+function meadow(x: number, y: number, w: number): string {
+  const h = Math.min(w * 0.2, 16);
+  let d = `M${r1(x - w / 2)} ${r1(y + h)}Q${r1(x - w * 0.42)} ${r1(y - h * 0.6)} ${r1(x)} ${r1(y - h * 0.8)}Q${r1(x + w * 0.42)} ${r1(y - h * 0.6)} ${r1(x + w / 2)} ${r1(y + h)}`;
+  const n = Math.max(3, Math.round(w / 22));
+  for (let i = 0; i < n; i++) d += `q${r1(-w / n / 2)} ${r1(h * (i % 2 ? 0.7 : 1.1))} ${r1(-w / n)} 0`;
+  return `<path fill="#9db765" d="${d}Z"/>`;
+}
+
+/** A windmill standing at (x, y), its sails turning once every `seconds`. */
+function windmill(x: number, y: number, k: number, seconds: number): string {
+  const sail = (a: number) =>
+    `<g transform="rotate(${a})"><path stroke="#6b4630" stroke-width="4" d="M0 0V-72"/><path fill="${a % 180 ? '#fff4de' : '#e0665a'}" stroke="#6b4630" stroke-width="2" d="M2 -20H18V-70H2ZM2 -37H18M2 -54H18"/></g>`;
+  return `<g transform="translate(${r1(x)} ${r1(y)}) scale(${k})"><path fill="#faf1df" d="M-26 4L-16 -84H16L26 4Z"/><path fill="#dccbb4" d="M6 4L5 -84H16L26 4Z"/><path fill="#c2553f" d="M-22 -82Q-14 -106 0 -112Q14 -106 22 -82Z"/><path fill="#7a4a30" d="M-7 4V-14a7 7 0 0 1 14 0V4Z"/><circle fill="#5b4a4a" cx="0" cy="-46" r="5"/>` +
+    `<g transform="translate(0 -84)"><g class="bd-spin" style="--dur:${seconds}s">${[0, 90, 180, 270].map(sail).join('')}</g><circle fill="#6b4630" r="5"/></g></g>`;
+}
+
+/** A sagging cord hung with pennants. */
+function bunting(x0: number, y0: number, x1: number, y1: number, sag: number): string {
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2 + sag * 2];
+  const at = (t: number) => [(1 - t) ** 2 * x0 + 2 * t * (1 - t) * cx + t * t * x1, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * cy + t * t * y1];
+  const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / 30));
+  let out = `<path fill="none" stroke="#7a5a44" stroke-width="2.5" d="M${x0} ${y0}Q${r1(cx)} ${r1(cy)} ${x1} ${y1}"/>`;
+  for (let i = 0; i < n; i++) {
+    const [[ax, ay], [bx, by]] = [at((i + 0.15) / n), at((i + 0.85) / n)];
+    out += `<path fill="${['#e0564b', '#f2c14e', '#fff4de', '#5a9e93'][i % 4]}" d="M${r1(ax)} ${r1(ay)}L${r1(bx)} ${r1(by)}L${r1((ax + bx) / 2 + 7)} ${r1((ay + by) / 2 + 24)}Z"/>`;
+  }
+  return out;
+}
+
+/** A kite on its cord from the origin, downwind, with a tail of bows. */
+function kiteShape(): string {
+  let tail = '';
+  for (let i = 1; i <= 5; i++) tail += `<path fill="${['#e0564b', '#f2c14e', '#5a9e93'][i % 3]}" d="M${66 - i * 7} ${-216 + i * 20}l-9 -5v10zl9 -5v10z"/>`;
+  return `<path fill="none" stroke="#7a5a44" stroke-width="2" d="M0 0Q50 -120 78 -262"/><path fill="none" stroke="#7a5a44" stroke-width="2" d="M66 -216Q50 -160 30 -112"/>${tail}` +
+    '<path fill="#5a9e93" d="M94 -316L46 -282L78 -262Z"/><path fill="#e0564b" d="M94 -316L112 -262L78 -262Z"/><path fill="#e0564b" d="M46 -282L66 -216L78 -262Z"/><path fill="#5a9e93" d="M112 -262L66 -216L78 -262Z"/>';
+}
+
 function peaksBackdrop(): string {
   const rand = seeded(3);
   let spires = '';
   for (let i = 0; i < 24; i++) {
     const x = -380 + i * 100 + rand() * 50;
-    spires += spire(x, 420 + rand() * 180, 780, 44 + rand() * 40, (rand() - 0.5) * 24, rand, '#c6cbd2', '#b2b8c0');
+    spires += spire(x, 420 + rand() * 180, 780, 44 + rand() * 40, (rand() - 0.5) * 24, rand, '#e3d3c2', '#d2bfae');
   }
   let nearSpires = '';
   for (let i = 0; i < 12; i++) {
     const x = -380 + i * 210 + rand() * 90;
-    nearSpires += spire(x, 560 + rand() * 120, 900, 60 + rand() * 40, (rand() - 0.5) * 20, rand, '#b7bcc4', '#a1a7b0');
+    nearSpires += spire(x, 560 + rand() * 120, 900, 60 + rand() * 40, (rand() - 0.5) * 20, rand, '#d3b499', '#b7947c');
   }
   // Cloud streamers pulled long by the wind.
   const streamers = (y0: number, n: number, opacity: number) => {
@@ -499,16 +537,22 @@ function peaksBackdrop(): string {
   for (let i = 0; i < 5; i++) {
     gusts += `<path class="bd-drift bd-gust" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.8" d="M0 0q60 -14 120 -2q40 8 70 -6" style="--x:-260px;--y:${r1(140 + rand() * 520)}px;--delay:${r1(-rand() * 24)}s;--dur:${r1(9 + rand() * 7)}s"/>`;
   }
-  const light = '#a9adb3';
-  const dark = '#6a6f77';
+  // Heather petals on the wind, with the gusts.
+  let petals = '';
+  for (let i = 0; i < 16; i++) {
+    const k = 4 + rand() * 4;
+    petals += `<path class="bd-drift bd-gust" fill="${['#e58fc2', '#f3b4d8', '#d070ae'][i % 3]}" d="M${r1(-k)} 0Q0 ${r1(-k)} ${r1(k)} 0Q0 ${r1(k)} ${r1(-k)} 0Z" style="--x:-60px;--y:${r1(120 + rand() * 640)}px;--delay:${r1(-rand() * 20)}s;--dur:${r1(9 + rand() * 9)}s"/>`;
+  }
+  const light = '#c9a383';
+  const dark = '#96705c';
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-peaks-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#6ea7e0"/><stop offset="0.2" stop-color="#a4c6e3"/><stop offset="0.45" stop-color="#d6e2e9"/><stop offset="0.75" stop-color="#e2e7ea"/><stop offset="1" stop-color="#e9ecee"/>
+        <stop offset="0" stop-color="#4d9be6"/><stop offset="0.2" stop-color="#8cc0ea"/><stop offset="0.45" stop-color="#cfe3ea"/><stop offset="0.75" stop-color="#e9e8e2"/><stop offset="1" stop-color="#f1ebdf"/>
       </linearGradient>
       <linearGradient id="bd-peaks-haze" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#e2e7ea" stop-opacity="0"/><stop offset="1" stop-color="#e2e7ea"/>
+        <stop offset="0" stop-color="#e9e8e2" stop-opacity="0"/><stop offset="1" stop-color="#e9e8e2"/>
       </linearGradient>
     </defs>
     <rect width="1600" height="900" fill="url(#bd-peaks-sky)"/>
@@ -518,22 +562,28 @@ function peaksBackdrop(): string {
     <g class="bd-layer" data-depth="0.14">
       ${spires}
       <rect x="-400" y="540" width="2400" height="240" fill="url(#bd-peaks-haze)"/>
-      <rect x="-400" y="776" width="2400" height="200" fill="#e2e7ea"/>
+      <rect x="-400" y="776" width="2400" height="200" fill="#e9e8e2"/>
       ${streamers(580, 8, 0.8)}
     </g>
     <g class="bd-layer" data-depth="0.3">
       ${nearSpires}
+      ${stack(520, 560, 900, 120, 4, '#d3b499', '#b7947c')}${meadow(524, 566, 84)}${windmill(524, 560, 0.62, 15)}
+      ${stack(1030, 520, 900, 130, -5, '#d3b499', '#b7947c')}${meadow(1025, 527, 92)}${windmill(1025, 520, 0.72, 13)}
       <rect x="-400" y="700" width="2400" height="200" fill="url(#bd-peaks-haze)"/>
     </g>
     <g class="bd-layer" data-depth="0.45">
       ${arch(-10, 400, 430, 980, 92, 58, -0.6, light, dark)}
-      ${heather(150, 434, 120, rand)}${nest(300, 452, 1.15)}
+      ${meadow(150, 412, 230)}${meadow(1236, 478, 56)}${meadow(1344, 396, 68)}${meadow(1448, 526, 48)}
+      ${bunting(330, 470, 700, 640, 60)}${stack(700, 640, 980, 110, 6, light, dark)}${meadow(706, 646, 78)}${windmill(706, 640, 1, 11)}
+      ${bunting(1344, 396, 1236, 480, 22)}
+      <g transform="translate(1160 640)"><g class="bd-sway">${kiteShape()}</g></g>${stack(1160, 650, 980, 60, 3, light, dark)}${meadow(1163, 654, 42)}
+      ${heather(150, 434, 120, rand)}${nest(246, 436, 1.15)}
       ${stack(1240, 470, 980, 80, -6, light, dark)}${stack(1340, 390, 980, 96, 4, light, dark)}${stack(1440, 520, 980, 70, 8, light, dark)}
       ${heather(1342, 392, 56, rand)}${nest(1443, 518, 1)}
       <rect x="-400" y="780" width="2400" height="140" fill="url(#bd-peaks-haze)"/>
       ${streamers(830, 6, 0.9)}
     </g>
-    ${gusts}
+    ${gusts}${petals}
   </svg>`;
 }
 

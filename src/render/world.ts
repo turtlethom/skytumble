@@ -1038,9 +1038,10 @@ export class World {
 
   /** Windy Peaks' structures and birds close up on a strip of floor, for `?sheet=peaks&aerie`, without the ones around the board. */
   showAerie(): void {
-    const { group, birds } = makeAerieCloseUp(this.center);
+    const { group, birds, update } = makeAerieCloseUp(this.center);
     this.layerGroups[0].add(group);
     this.sampleBirds = birds;
+    this.sampleUpdate = update;
     if (this.scenery instanceof PeaksScenery) this.scenery.aerie.group.visible = false;
   }
 

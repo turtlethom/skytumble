@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 274 114">
+<defs><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46524f"/><stop offset="1" stop-color="#121717"/></linearGradient><clipPath id="k"><path d="M0 0H274L262 14 230 40 206 50 181 65 160 82 142 98 126 82 110 67 78 58 49 46 14 16z"/></clipPath><radialGradient id="g"><stop offset="0" stop-color="#5fd2c4" stop-opacity="0.8"/><stop offset="1" stop-color="#5fd2c4" stop-opacity="0"/></radialGradient></defs>
+<path fill="url(#c)" d="M0 0H274L262 14 230 40 206 50 181 65 160 82 142 98 126 82 110 67 78 58 49 46 14 16z"/>
+<g clip-path="url(#k)">
+<g fill="none" stroke="#5f6f6b" stroke-width="1.4" opacity=".8"><path d="M20 26h50M30 38h34M206 28h48M214 40h30M80 24v14M196 24v14M52 26v12M226 28v12M78 50h24M174 52h24M90 50v12M186 52v14"/></g><ellipse cx="137" cy="46" rx="48" ry="38" fill="url(#g)"/>
+<g><ellipse cx="60" cy="33" rx="13" ry="11" fill="url(#g)"/><ellipse cx="216" cy="35" rx="13" ry="11" fill="url(#g)"/><path fill="#c8fff2" d="M57 39v-9q3-5 6 0v9zM213 41v-9q3-5 6 0v9z"/></g>
+</g>
+
+</svg>
