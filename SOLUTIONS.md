@@ -4020,6 +4020,28 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 26-28  → → →✔
 ```
 
+## `newglade-10` Room to Grow
+
+```
+ 1- 5  ← ↓ ↓ ← →
+ 6-10  → → ↑ ← ←
+11-15  ↓ → ↑ ← ↓
+16-20  → ↑● ↓ ↓ ←
+21-25  ↑ → ↓ → →
+26-27  ↓ →✔
+```
+
+## `newglade-12` Mind Your Step
+
+```
+ 1- 5  ↓ ← ← ← ←
+ 6-10  ← ← ↓ ← ↓
+11-15  → ↑ ↑ → →
+16-20  → ↓ → ← ↓
+21-25  → → → →● ←
+26-29  ↑ → ↑ ↑✔
+```
+
 ## `oldfrost-06` Heavy Footing
 
 ```

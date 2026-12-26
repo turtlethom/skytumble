@@ -19,6 +19,7 @@ import { plateLint, plateText, plateUses } from './plates';
 import { beltLint, beltUses } from './belts';
 import { portalLint, portalUses } from './portals';
 import { seedLint, seedUses } from './seeds';
+import { luckText } from './luck';
 import { build, describeMotions, designBlock, loadDesigns, paintText, stoneText, textRow, touched } from './lib';
 
 const env = (k: string) => process.env[k] === '1';
@@ -153,6 +154,7 @@ for (const arg of process.argv.slice(2)) {
         `uses [${[...u.uses, ...pads].join(', ')}]  pushes ${u.pushes}  presses [${pressed.join(' ')}]  ` +
         `| specials→floor par: ${plain ? plain.moves.length : 'unsolvable'}${heldText}${ashText}${mineText}${backstopText}${stoneText_}${archText}${beltText}${swapText}`,
     );
+    console.log(luckText(level, sol.moves.length));
     const seen = touched(level, sol.steps);
     console.log(rows.map((r, y) => [...r].map((c, x) => ('.-`'.includes(c) || seen.has(`${x},${y}`) ? c : '*')).join('')).join('\n'));
     // Special pieces the solution never touches read as clutter (toy-17's stray cube switch). Raised walls

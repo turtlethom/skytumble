@@ -5,6 +5,7 @@ import { Dir, Level, State, Tile } from '../src/game/types';
 import { findLevel } from '../src/levels';
 import { seedErrors } from '../src/levels/validate';
 import { parUnplanted, seedUses } from '../scripts/design/seeds';
+import { LUCKY, forks, luck } from '../scripts/design/luck';
 
 const make = (rows: string[], light: string, switches: number[] = []) => lightLevel(parseLevel(rows, switches), light);
 const D: Record<string, Dir> = { U: 'up', D: 'down', L: 'left', R: 'right' };
@@ -79,9 +80,19 @@ describe('seedlings', () => {
   });
 
   it('matter in every lab level: as plain floor, each changes par', () => {
-    for (const id of ['seedlab-01', 'seedlab-02', 'seedlab-03']) {
+    for (const id of ['seedlab-01', 'seedlab-02', 'seedlab-03', 'newglade-10', 'newglade-12']) {
       const h = findLevel(id)!;
       for (const c of h.level.hedgeCells!) expect(parUnplanted(h.level, c.x, c.y)).not.toBe(h.par);
+    }
+  });
+
+  it("don't leave a rework that solves itself: Last One Out did, and played as a straight line", () => {
+    const lanes = make(['...............', '....G00#######.', '.......#.....#.', '.......#.....#.', '.##I####.....o.', '.#.....#.....#.', '.#.....#.....#.', '.##o#``S##`###.', '...............'], 's s s', [1, 0]);
+    expect(luck(lanes, 30)).toBeGreaterThan(LUCKY);
+    for (const id of ['newglade-10', 'newglade-12']) {
+      const h = findLevel(id)!;
+      expect(luck(h.level, h.par!)).toBeLessThan(LUCKY / 2);
+      expect(forks(h.level)).toBeGreaterThan(h.par! * 0.35);
     }
   });
 });

@@ -1,0 +1,30 @@
+title: First Glade Reworks (prototypes)
+
+=== newglade-10
+par: 27
+name: Room to Grow
+idea: The switch is right beside you, but there isn't room to line up for it, or a way across to the goal. Two seedlings and two gaps: each hedge you grow can become the floor you're missing.
+switches: 0
+light: s s
+...........
+..##S......
+..#x#......
+.##`.###...
+..#`..#0G..
+...........
+
+=== newglade-12
+par: 29
+name: Mind Your Step
+idea: The X switch is right beside you, but there's only room to line up for it across the seedlings. Cross lying down and you'll wake some, so mind which: you have to push your way back through whatever has grown.
+switches: 0
+light: s s s s
+...........
+.........G.
+.........0.
+.........S.
+...#`##`##.
+...###``#x.
+.###.......
+.###.......
+...........
