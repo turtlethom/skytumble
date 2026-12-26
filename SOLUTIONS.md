@@ -4038,12 +4038,13 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 ## `newglade-12` Mind Your Step
 
 ```
- 1- 5  ↓ ← ← ← ←
- 6-10  ← ← ↓ ← ↓
-11-15  → ↑ ↑ → →
-16-20  → ↓ → ← ↓
-21-25  → → → →● ←
-26-29  ↑ → ↑ ↑✔
+ 1- 5  ↑ ↑ ↑ ↓ ↓
+ 6-10  ↓ ← ↑● → ↑
+11-15  ↑ ↑ ←● → ←●
+16-20  ↑ → ← → →
+21-25  →● ← ← ← ←
+26-30  ↓● ↑ ↓● → ↓
+31-35  ↓ → → ↑ ↑✔
 ```
 
 ## `newglade-15` Let It Sleep
