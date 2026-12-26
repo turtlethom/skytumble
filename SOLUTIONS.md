@@ -4042,6 +4042,17 @@ Before a move: ↹ press Tab first, to move the other cube (a swap is free; it n
 26-29  ↑ → ↑ ↑✔
 ```
 
+## `newglade-16` Pay the Toll
+
+```
+ 1- 5  ← ↓ ← ←● ↑
+ 6-10  ← → → → ↓
+11-15  → ↑ ← ↓ ←●
+16-20  → → ↑ ← ↓
+21-25  ↓● ↑ → → ↓
+26-26  →✔
+```
+
 ## `oldfrost-06` Heavy Footing
 
 ```

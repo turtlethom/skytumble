@@ -80,7 +80,7 @@ describe('seedlings', () => {
   });
 
   it('matter in every lab level: as plain floor, each changes par', () => {
-    for (const id of ['seedlab-01', 'seedlab-02', 'seedlab-03', 'newglade-10', 'newglade-12']) {
+    for (const id of ['seedlab-01', 'seedlab-02', 'seedlab-03', 'newglade-10', 'newglade-12', 'newglade-16']) {
       const h = findLevel(id)!;
       for (const c of h.level.hedgeCells!) expect(parUnplanted(h.level, c.x, c.y)).not.toBe(h.par);
     }
@@ -89,7 +89,7 @@ describe('seedlings', () => {
   it("don't leave a rework that solves itself: Last One Out did, and played as a straight line", () => {
     const lanes = make(['...............', '....G00#######.', '.......#.....#.', '.......#.....#.', '.##I####.....o.', '.#.....#.....#.', '.#.....#.....#.', '.##o#``S##`###.', '...............'], 's s s', [1, 0]);
     expect(luck(lanes, 30)).toBeGreaterThan(LUCKY);
-    for (const id of ['newglade-10', 'newglade-12']) {
+    for (const id of ['newglade-10', 'newglade-12', 'newglade-16']) {
       const h = findLevel(id)!;
       expect(luck(h.level, h.par!)).toBeLessThan(LUCKY / 2);
       expect(forks(h.level)).toBeGreaterThan(h.par! * 0.35);
