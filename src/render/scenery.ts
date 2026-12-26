@@ -19,8 +19,11 @@ export interface Scenery {
    * beside the board from any turn, instead of hiding while the view turns.
    */
   frame?(views: THREE.PerspectiveCamera[], board: THREE.Vector3[]): void;
-  /** Set by the world: call it as something on screen makes its sound (a world sound marked `cue`). */
-  cue?: (sound: string) => void;
+  /**
+   * Set by the world: call it as something on screen makes its sound (a world sound marked `cue`), `into` seconds of it
+   * already past. False if it couldn't be heard now (no key pressed yet, a menu open): a long one can try again.
+   */
+  cue?: (sound: string, into?: number) => boolean;
 }
 
 /**

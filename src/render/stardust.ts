@@ -12,7 +12,7 @@ const SIZE = 0.2;
 export class Stardust {
   readonly points: THREE.Points;
   private next = 0;
-  private uniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uLife: { value: LIFE }, uSize: { value: SIZE } };
+  private uniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uLife: { value: LIFE }, uSize: { value: SIZE }, uColor: { value: new THREE.Color(0xdbccff) } };
 
   constructor() {
     const geom = new THREE.BufferGeometry();
@@ -48,14 +48,20 @@ export class Stardust {
           }`,
         fragmentShader: `
           varying float vFade;
+          uniform vec3 uColor;
           void main() {
             float round = 1.0 - smoothstep(0.1, 0.5, length(gl_PointCoord - 0.5));
-            gl_FragColor = vec4(vec3(0.86, 0.8, 1.0), round * vFade);
+            gl_FragColor = vec4(uColor, round * vFade);
           }`,
       }),
     );
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
+  }
+
+  /** The color of the motes, paled: they last about a second, so one flip's never mix with the next's. */
+  tint(color: number): void {
+    this.uniforms.uColor.value.setHex(color, THREE.LinearSRGBColorSpace).lerp(new THREE.Color(1, 1, 1), 0.35);
   }
 
   /** Release a mote at a point, drifting at a velocity. */

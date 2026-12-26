@@ -17,7 +17,8 @@ describe('sounds', () => {
       // World sounds can run longer, but stay well short of the gap between them.
       for (const d of ambience) {
         expect(d.parts.length, d.id).toBeGreaterThan(0);
-        expect(d.seconds, d.id).toBeLessThanOrEqual(5);
+        // One cued by the screen lasts as long as what it follows (the asteroid crossing), and never comes at random.
+        expect(d.seconds, d.id).toBeLessThanOrEqual(d.cue ? 15 : 5);
         expect(d.loop, d.id).toBeUndefined();
       }
     }

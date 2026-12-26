@@ -10,7 +10,7 @@ import { seeded } from './scenery';
  * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
  * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
  */
-export type BlockLook = 'planks' | 'icy' | 'windworn' | 'plain';
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain';
 
 /** Pixels to a tile. An end is one tile square, a side one by two. */
 const U = 384;
@@ -248,13 +248,42 @@ function windworn(f: Face): void {
   gathered(f, ['#2f4263', '#48618a', '#7390b8'], 0.25);
 }
 
+/** Starfall: a piece of the moon overhead, pale and dusty, with a few worn craters. Their rims are bright all round: no lit side. */
+function moonrock(f: Face): void {
+  const { ctx, h, rnd } = f;
+  stone(f, '#d3d5e0', '#9095ad', '#f2f3f8');
+  const pits = h === 0.5
+    ? [[-0.25, -0.16, 0.115], [-0.06, -0.4, 0.035]]
+    : [[-0.17, -0.56, 0.18], [0.3, -0.8, 0.06], [0.27, -0.2, 0.1], [-0.38, -0.12, 0.045], [0.1, -0.33, 0.025], [-0.36, -0.88, 0.03]];
+  for (const [x, y, r] of pits) {
+    // Worn out of round: three slow waves round the edge.
+    const [a1, a2, a3] = [rnd() * TAU, rnd() * TAU, rnd() * TAU];
+    const edge = (k: number) => {
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * TAU;
+        const out = r * k * (1 + 0.07 * Math.sin(2 * a + a1) + 0.05 * Math.sin(3 * a + a2) + 0.03 * Math.sin(7 * a + a3));
+        if (i) ctx.lineTo(x + Math.cos(a) * out, y + Math.sin(a) * out);
+        else ctx.moveTo(x + Math.cos(a) * out, y + Math.sin(a) * out);
+      }
+    };
+    turned(f, () => {
+      // Dust thrown out round it, the rim, then the bowl deepening in steps.
+      const dust = ctx.createRadialGradient(x, y, r, x, y, r * 1.7);
+      dust.addColorStop(0, '#f4f5fab0');
+      dust.addColorStop(1, '#f4f5fa00');
+      fill(ctx, dust, () => ctx.arc(x, y, r * 1.7, 0, TAU));
+      for (const [k, color] of [[1.08, '#eceef5'], [1, '#b4b8cb'], [0.86, '#a4a8be'], [0.6, '#999db5']] as const) fill(ctx, color, () => edge(k));
+    });
+  }
+}
+
 /** The Tutorial: the studio's plain slate, a little worn at the corners. */
 function plain(f: Face): void {
   stone(f, '#3b4560', '#2f3850', '#4d5978');
   gathered(f, ['#4a5675', '#5b688a', '#74819f'], 0.2);
 }
 
-const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, plain };
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain };
 const maps = new Map<BlockLook, THREE.CanvasTexture>();
 
 /** A look's faces in one picture, in full color: a long side below, an end on top (see `blockGeometry`). */

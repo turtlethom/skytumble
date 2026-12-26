@@ -45,8 +45,8 @@ export interface Theme {
   stone?: number;
   /** Where a pad flight lands, if this floor needs a color other than the usual deep blue. */
   landingMark?: number;
-  /** Where a flip lands, if this floor needs a color other than the usual violet. */
-  flipMark?: number;
+  /** Where a flip lands, sent from the ground and from the ceiling, if this floor needs other colors than the usual. */
+  flipMark?: readonly [number, number];
 }
 
 export interface WallStone {
@@ -88,7 +88,7 @@ const NIGHT: Theme = {
   sky: 'stars',
   hemi: { sky: 0xd6dcf5, ground: 0x8f93bd, intensity: 1.7 },
   sun: { color: 0xf1f2fb, intensity: 2 },
-  block: { color: 0xeceef4, edge: 0x5d6284, roughness: 0.4 },
+  block: { color: 0xdfe1ec, edge: 0x5d6284, roughness: 0.9, look: 'moonrock' },
   floor: { color: 0x8e9ae0, detail: [0x7884d2, 0x8e9ae0, 0xa0acea, 0xb4bef2], style: 'meadow' },
   earth: { soil: 0x2b2f66, hanging: 0x8fa6e8, style: 'glowroots' },
   fragile: { light: 0x1f6f78, dark: 0x185a62, weathered: true },
@@ -103,8 +103,8 @@ const NIGHT: Theme = {
     deck: 0xb0aeb8,
     flecks: ['#25252f', '#c4c8b8'],
   },
-  // The usual violet nearly matches this grass.
-  flipMark: 0x3c1a9e,
+  // Deeper than the usual, to hold up on this grass.
+  flipMark: [0x7a1496, 0x0a5f66],
 };
 
 /** First Glade: a sunny storybook forest. */

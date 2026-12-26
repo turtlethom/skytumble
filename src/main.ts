@@ -314,7 +314,7 @@ class Game {
       quietAmbience(asleep);
     };
     this.world.sound = (id, delay, rate) => this.sound(id, delay, rate);
-    this.world.cue = (id) => void (this.audible && cueAmbience(id));
+    this.world.cue = (id, into) => this.audible && cueAmbience(id, into);
     const params = new URLSearchParams(location.search);
     this.themeOverride = THEMES[params.get('theme') ?? params.get('sheet') ?? ''] ?? null;
     if (params.has('fps')) this.readout.toggle();

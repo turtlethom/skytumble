@@ -12,6 +12,7 @@ import { CONVEYOR_COLORS, cssColor } from './palette';
 import { PeaksScenery } from './peaks';
 import { Scenery, softDot } from './scenery';
 import { makeAerieCloseUp } from './aerie';
+import { FLIP_COLORS, FLIP_MARKS, makeFlipArrows, moveFlipArrows } from './fliparrows';
 import { Stardust } from './stardust';
 import { ReindeerCloseUp } from './ridge';
 import { StarfallScenery } from './starfall';
@@ -51,12 +52,9 @@ const COLORS = {
   wind: 0x5cc8ff,
   /** Landing marks: a deeper blue of the same hue, so they hold up on grass. */
   mark: 0x1f8fe0,
-  /** Gravity: flip tiles glow violet; markers say whether the other side holds you. */
-  flipStone: 0x3a3160,
-  flip: 0xb48cff,
-  /** Flip landing marks: the flip tiles' violet, deep enough to hold up on grass. */
-  flipMark: 0x8a5cf0,
-  /** A locked flip ring: its violet gone dull, with no glow. */
+  /** A flip tile's dark stone; its glow is its floor's color (fliparrows.ts). */
+  flipStone: 0x2c2650,
+  /** A locked flip ring: gone dull, with no glow and no arrows. */
   flipLocked: 0x4c4766,
   /** The padlock's shackle, and a lock for a ring under low stone that never moves. */
   lockMetal: 0xcfd3df,
@@ -455,11 +453,11 @@ export class World {
   private earths: THREE.Object3D[][] = [[], []];
   private flipGlows: THREE.MeshStandardMaterial[] = [];
   /**
-   * Every flip ring, with its padlock (if a switch can lock it) and the violet landing mark over it on
-   * the other floor. Locked, a ring has no glow, shows its padlock and loses its mark.
+   * Every flip ring, with its padlock (if a switch can lock it) and the landing mark over it on
+   * the other floor. Locked, a ring has no glow and no arrows, shows its padlock and loses its mark.
    */
   private lockAt = new THREE.Vector3();
-  private rings: { layer: number; x: number; y: number; glow: THREE.MeshStandardMaterial; lock: THREE.Object3D | null; mark: THREE.Object3D | null; locked: boolean }[] = [];
+  private rings: { layer: number; x: number; y: number; glow: THREE.MeshStandardMaterial; shine: THREE.Object3D[]; lock: THREE.Object3D | null; mark: THREE.Object3D | null; locked: boolean }[] = [];
   private hasCeiling = false;
   /** The layer the block is on, and the one being looked at (differs while peeking). */
   private layer = 0;
@@ -619,7 +617,7 @@ export class World {
   /** Sounds a mechanic makes as its animation starts (the game decides whether they're heard: scenes are silent). */
   sound: (id: SoundId, delay?: number, rate?: number) => StopSound = () => () => {};
   /** Something in the scenery made its sound (the whale's breath); set by the game. */
-  cue: (sound: string) => void = () => {};
+  cue: (sound: string, into?: number) => boolean = () => true;
   /** The launch pad's air while the block flies. */
   private flightSound: StopSound = () => {};
   /**
@@ -658,6 +656,8 @@ export class World {
     this.scene.add(this.moonlight, this.moonlight.target);
     this.stars = makeStars();
     this.stars.visible = false;
+    // Behind Starfall's planets.
+    this.stars.renderOrder = -9;
     this.scene.add(this.stars);
     this.layerGroups[1].position.y = CEIL_H;
     this.layerGroups[1].scale.y = -1;
@@ -782,7 +782,7 @@ export class World {
       for (const parent of [this.blueprints[this.layer], this.layerGroups[1 - this.layer]]) {
         const n = blockLength(b);
         // Your own floor's copy lies on the dark flip tiles, which need the pale violet.
-        const color = parent === this.blueprints[this.layer] ? COLORS.preview : this.theme.flipMark ?? COLORS.preview;
+        const color = parent === this.blueprints[this.layer] ? COLORS.preview : (this.theme.flipMark ?? FLIP_MARKS)[this.layer];
         const footprint = makeFootprint(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
         setFootprint(footprint, b.o === 'X' ? n : 1, b.o === 'Y' ? n : 1);
         const center = blockPosition(b);
@@ -944,14 +944,14 @@ export class World {
       this.tiles.set(-1 - layer, { obj: mass, baseY: 0 });
     }
     // Landing marks ride on their tiles, so they rise in with the island and fall with a broken tile:
-    // blue where a pad flight can land, violet where a flip lands (on the other floor, over the flip tile).
+    // blue where a pad flight can land, the flip tile's own color where a flip lands (on the other floor, over it).
     const tileAt = (layer: number, x: number, y: number) => this.tiles.get(this.cellKey(layer, x, y, level.width, level.height));
     for (const layer of layers) {
       const view = layerView(level, layer);
       view.tiles.forEach((t, i) => {
         if (t !== Tile.Flip && t !== Tile.FlipLocked) return;
         const [x, y] = [i % level.width, Math.floor(i / level.width)];
-        const mark = makeLandingMark(theme.flipMark ?? COLORS.flipMark);
+        const mark = makeLandingMark((theme.flipMark ?? FLIP_MARKS)[layer]);
         tileAt(1 - layer, x, y)?.obj.add(mark);
         const ring = this.rings.find((r) => r.layer === layer && r.x === x && r.y === y);
         if (ring) ring.mark = mark;
@@ -1734,14 +1734,15 @@ export class World {
           g.add(edge);
         }
       }
-      // A glowing ring with a bright core: "gravity turns here".
-      const glow = new THREE.MeshStandardMaterial({ color: COLORS.flip, emissive: COLORS.flip, emissiveIntensity: 0.8 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 8, 32), glow);
+      // A glowing ring with light welling up in it, and arrows shooting off to the other floor: "gravity turns here".
+      const glow = new THREE.MeshStandardMaterial({ color: FLIP_COLORS[layer], emissive: FLIP_COLORS[layer], emissiveIntensity: 0.8 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.04, 8, 36), glow);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = 0.03;
-      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.02, 20), glow);
-      core.position.y = 0.02;
-      g.add(ring, core);
+      const well = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: footGlowTexture(), color: FLIP_COLORS[layer], transparent: true, opacity: 0.9, depthWrite: false }));
+      well.position.y = 0.012;
+      const arrows = makeFlipArrows(FLIP_COLORS[layer]);
+      g.add(ring, well, arrows);
       this.flipGlows.push(glow);
       // Locked, it shows a padlock in its switch's color.
       const lock = lockColor === null ? null : makePadlock(lockColor);
@@ -1751,7 +1752,7 @@ export class World {
         lock.visible = false;
         g.add(lock);
       }
-      this.rings.push({ layer, x, y, glow, lock, mark: null, locked: false });
+      this.rings.push({ layer, x, y, glow, shine: [well, arrows], lock, mark: null, locked: false });
       return g;
     }
 
@@ -2576,9 +2577,10 @@ export class World {
       r.locked = locked;
       if (r.lock) r.lock.visible = r.locked;
       if (r.mark) r.mark.visible = !r.locked;
-      const color = r.locked ? COLORS.flipLocked : COLORS.flip;
+      for (const o of r.shine) o.visible = !r.locked;
+      const color = r.locked ? COLORS.flipLocked : FLIP_COLORS[r.layer];
       r.glow.color.set(color);
-      r.glow.emissive.set(r.locked ? 0x000000 : COLORS.flip);
+      r.glow.emissive.set(r.locked ? 0x000000 : FLIP_COLORS[r.layer]);
     }
     return changed;
   }
@@ -4160,10 +4162,11 @@ export class World {
   /** A ring of light thrown out from each flip tile under the block, with a scatter of sparks. */
   private flipBurst(block: Block, layer: number): void {
     const now = performance.now() / 1000;
+    this.stardust.tint(FLIP_COLORS[layer]);
     for (const [x, y] of blockCells(block)) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.34, 0.5, 40).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: COLORS.flip, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: FLIP_COLORS[layer], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
       );
       ring.position.set(x, 0.09, y);
       this.frames[layer].add(ring);
@@ -4184,7 +4187,7 @@ export class World {
     }
   }
 
-  /** A soft violet flash spreading from under the block, so you see at once where you landed. */
+  /** A soft flash in the color of the flip tile that sent it, spreading from under the block, so you see at once where you landed. */
   private landingPulse(block: Block): void {
     const level = this.level;
     if (!level) return;
@@ -4192,7 +4195,7 @@ export class World {
     const n = blockLength(block);
     const onTile = blockCells(block).some(([cx, cy]) => cx >= 0 && cy >= 0 && cx < level.width && cy < level.height && this.tiles.has(this.cellKey(this.layer, cx, cy, level.width, level.height)));
     if (!onTile) return;
-    const material = () => new THREE.MeshBasicMaterial({ color: COLORS.flip, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const material = () => new THREE.MeshBasicMaterial({ color: FLIP_COLORS[1 - this.layer], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const [fill, edge] = [material(), material()];
     const pulse = makeFootprint(fill, edge);
     const [w, d] = [block.o === 'X' ? n : 1, block.o === 'Y' ? n : 1];
@@ -5338,6 +5341,7 @@ export class World {
     this.applyLayerAlpha();
     this.updatePeekGhost(k);
     this.updatePeekOutline(now);
+    moveFlipArrows((now / 1000) % 3600);
     for (const g of this.flipGlows) g.emissiveIntensity += (0.8 + Math.sin(now / 400) * 0.25 - g.emissiveIntensity) * 0.1;
     // Ring padlocks turn to face the camera, so they read as padlocks from every side and from below.
     for (const r of this.rings) {
@@ -5662,7 +5666,7 @@ export class World {
     // (which mirrors itself when the camera looks up at the ceiling) are built for that.
     this.scenery = this.hasCeiling && theme.sky !== 'stars' && theme.sky !== 'hollow' ? null : this.sceneryFor(theme.sky);
     if (this.scenery) this.scenery.group.visible = true;
-    if (this.scenery) this.scenery.cue = (id) => this.cue(id);
+    if (this.scenery) this.scenery.cue = (id, into) => this.cue(id, into);
   }
 
   /** For each 90° camera position, the closest distance that keeps the whole island on screen. */

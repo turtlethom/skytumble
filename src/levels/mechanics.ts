@@ -136,7 +136,7 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'flips',
     name: 'Flip rings',
-    text: 'Stand on a ring, or lie fully on two, and the block flips to the other floor, directly above or below, in the same pose. With nothing on the other side, it falls into the sky. Hold [Space] to look at the other floor.',
+    text: 'Arrows shoot off a flip ring toward the other floor: pink on the ground, green on the ceiling. Stand on one, or lie fully on two, and the block flips to the other floor, directly above or below, in the same pose. With nothing on the other side, it falls into the sky. Hold [Space] to look at the other floor.',
     basic: false,
     // Up standing on one ring, back down lying on two.
     level: parseLevel(['S##+##G', '---', '...#++']),
@@ -145,7 +145,7 @@ export const MECHANICS: Mechanic[] = [
   {
     id: 'lockedRings',
     name: 'Locked rings',
-    text: 'A ring with a thin line of a switch\'s color around it can be locked: dull, with a padlock, it won\'t flip you, and you rest on it like floor. Every press of its color opens or locks it, along with that color\'s walls and bridges. A wall never stands over or under a ring.',
+    text: 'A ring with a thin line of a switch\'s color around it can be locked: dull, with a padlock and no arrows, it won\'t flip you, and you rest on it like floor. Every press of its color opens or locks it, along with that color\'s walls and bridges. A wall never stands over or under a ring.',
     basic: false,
     // Onto the locked ring: the padlock pops and nothing happens. One press opens it, and back on it, up you go.
     level: parseLevel(['S##M#o', '---', '...###G'], [0]),

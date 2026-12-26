@@ -10,7 +10,7 @@ export const ARRIVAL_SHOTS: Partial<Record<Theme['id'], { world: string; frame: 
   forest: { world: 'glade', frame: [100, 15, 1400] },
   frost: { world: 'frost', frame: [200, 75, 1200] },
   peaks: { world: 'wind', frame: [100, 5, 1400] },
-  night: { world: 'star', frame: [100, 60, 1400] },
+  night: { world: 'star', frame: [100, 14, 1400] },
   toybox: { world: 'toy', frame: [100, 90, 1400] },
   splatter: { world: 'paint', frame: [100, 60, 1400] },
   hollow: { world: 'hollow', frame: [100, 60, 1400] },

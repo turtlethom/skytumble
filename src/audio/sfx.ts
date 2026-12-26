@@ -48,7 +48,7 @@ export const SOUND_SETS: Record<string, { sounds: SoundDef[]; ambience: SoundDef
   glade: { sounds: GLADE_BLOCK, ambience: GLADE_AMBIENCE, bed: GLADE_BED, gap: [3, 6] },
   frost: { sounds: FROST_BLOCK, ambience: FROST_AMBIENCE, bed: FROST_BED, gap: [6, 12] },
   wind: { sounds: PEAKS_BLOCK, ambience: PEAKS_AMBIENCE, bed: PEAKS_BED, gap: [8, 16] },
-  star: { sounds: STAR_BLOCK, ambience: STAR_AMBIENCE, bed: STAR_BED, gap: [2.5, 6] },
+  star: { sounds: STAR_BLOCK, ambience: STAR_AMBIENCE, bed: STAR_BED, gap: [5, 10] },
   toy: { sounds: TOY_BLOCK, ambience: TOY_AMBIENCE, bed: TOY_BED, gap: [20, 40] },
   paint: { sounds: [...SPLATTER_BLOCK, ...SPLATTER_TUBES], ambience: SPLATTER_AMBIENCE, bed: SPLATTER_BED, gap: [8, 16] },
   hollow: { sounds: HOLLOW_BLOCK, ambience: HOLLOW_AMBIENCE, bed: HOLLOW_BED, gap: [10, 20] },
@@ -297,10 +297,13 @@ function playAmbient(): void {
   scheduleAmbience();
 }
 
-/** Something in the world's scenery made its sound (the whale's breath, as her dust goes up): heard like its other world sounds. */
-export function cueAmbience(id: string): void {
-  if (!world || paused || quiet || preview !== undefined || document.hidden || !ambience || volume.ambience === 0) return;
-  if (SOUND_SETS[world].ambience.some((d) => d.cue && d.id === id)) cuePlaying = start(`${world}:${id}`, ambience, 0);
+/** Something in the world's scenery made its sound (the whale's breath, as her dust goes up): heard like its other world sounds. `into` joins it that many seconds in. False if it couldn't be heard now. */
+export function cueAmbience(id: string, into = 0): boolean {
+  if (!world || paused || quiet || preview !== undefined || document.hidden || !ambience || volume.ambience === 0) return false;
+  const key = `${world}:${id}`;
+  if (ctx?.state !== 'running' || !clips.has(key) || !SOUND_SETS[world].ambience.some((d) => d.cue && d.id === id)) return false;
+  cuePlaying = start(key, ambience, 0, 1, 1, into);
+  return true;
 }
 
 /**
@@ -319,7 +322,7 @@ export function sfx(id: SoundId, delay = 0, rate = 1, gain = 1): StopSound {
 }
 
 /** `rate` plays a clip faster and higher (a chain of mines going off a step higher each). */
-function start(key: string, bus: GainNode, delay: number, rate = 1, gain = 1): StopSound {
+function start(key: string, bus: GainNode, delay: number, rate = 1, gain = 1, into = 0): StopSound {
   const set = clips.get(key);
   if (!ctx || ctx.state !== 'running' || !set) return () => {};
   let pick = Math.floor(Math.random() * set.length);
@@ -330,8 +333,13 @@ function start(key: string, bus: GainNode, delay: number, rate = 1, gain = 1): S
   src.playbackRate.value = rate;
   const level = ctx.createGain();
   level.gain.value = gain;
+  if (into > 0) {
+    // Joined part way through, it eases in rather than clicking.
+    level.gain.setValueAtTime(0, ctx.currentTime);
+    level.gain.linearRampToValueAtTime(gain, ctx.currentTime + 0.6);
+  }
   src.connect(level).connect(bus);
-  src.start(ctx.currentTime + delay);
+  src.start(ctx.currentTime + delay, into);
   return (fade = 0) => {
     if (!ctx) return;
     const now = ctx.currentTime;

@@ -708,85 +708,221 @@ function peaksBackdrop(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Starfall: the home world's curved horizon below with its city lights, the picture-book moon above,
-// a satellite on its orbit, shooting stars (render/starfall.ts).
+// Starfall: a far star system (render/starfall.ts): streams of glowing gas wound into a black hole, planets near and
+// far, a green ocean world rising in the corner, an asteroid drifting by, shooting stars.
+
+type StarPlanet = { base: string; shade: string; air: string; ring?: string[]; surface: (r: number, rand: () => number) => string };
+
+/** An uneven round patch: land, lava rock, a cloud when it's `flat`. */
+function starPatch(x: number, y: number, r: number, flat: number, rand: () => number): string {
+  const waves = [2, 3, 5].map((n) => [n, rand() * 7, 0.34 / n] as const);
+  const pts = Array.from({ length: 36 }, (_, i) => {
+    const a = (i / 36) * Math.PI * 2;
+    const out = r * waves.reduce((sum, [n, at, size]) => sum + size * Math.sin(n * a + at), 1);
+    return `${r1(x + Math.cos(a) * out)} ${r1(y + Math.sin(a) * out * flat)}`;
+  });
+  return `M${pts.join('L')}Z`;
+}
+
+/** Wavy bands, top to bottom. */
+const starBands = (colors: string[]) => (r: number, rand: () => number) =>
+  colors.map((color, i) => {
+    const y = -r + (i * 2 * r) / colors.length;
+    const a = rand() * 7;
+    const top = Array.from({ length: 41 }, (_, k) => `${r1((k / 20 - 1) * r)} ${r1(i ? y + r * (0.045 * Math.sin(k * 0.24 + a) + 0.02 * Math.sin(k * 0.6 + a)) : -r)}`);
+    return `<path fill="${color}" d="M${top.join('L')}L${r} ${r}H${-r}Z"/>`;
+  }).join('');
+
+/** Cracks that fork as they run, each color a thinner line over the last. */
+const starCracks = (count: number, lines: [string, number][]) => (r: number, rand: () => number) => {
+  let d = '';
+  const grow = (x: number, y: number, a: number, left: number) => {
+    d += `M${r1(x)} ${r1(y)}`;
+    for (let i = 0; i < left; i++) {
+      a += (rand() - 0.5) * 1.3;
+      x += Math.cos(a) * r * 0.17;
+      y += Math.sin(a) * r * 0.17;
+      d += `L${r1(x)} ${r1(y)}`;
+      if (left > 3 && rand() < 0.3) {
+        grow(x, y, a + (rand() < 0.5 ? 0.9 : -0.9), left - 3);
+        d += `M${r1(x)} ${r1(y)}`;
+      }
+    }
+  };
+  for (let i = 0; i < count; i++) grow((rand() * 2 - 1) * r * 0.8, (rand() * 2 - 1) * r * 0.8, rand() * 7, 7);
+  return lines.map(([color, w]) => `<path fill="none" stroke="${color}" stroke-width="${r1(r * w)}" stroke-linejoin="round" stroke-linecap="round" d="${d}"/>`).join('');
+};
+
+const starCraters = (floor: string, rim: string) => (r: number, rand: () => number) => {
+  let out = '';
+  for (let i = 0; i < 9; i++) {
+    const [x, y, c] = [(rand() * 2 - 1) * r * 0.8, (rand() * 2 - 1) * r * 0.8, r * (0.07 + rand() ** 2 * 0.16)];
+    out += `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(c * 1.2)}" fill="${rim}"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(c)}" fill="${floor}"/>`;
+  }
+  return out;
+};
+
+/** The levels' own planets (render/planets.ts), in the same colors. */
+const STAR_PLANETS: Record<string, StarPlanet> = {
+  giant: { base: '#f3b38a', shade: '#4a1f5e', air: '#ffc9a0', ring: ['#e8a07a', '#ffe0b0', '#f2b8c6', '#b48ad8'], surface: starBands(['#ffd9ac', '#f6a97c', '#ffe7c4', '#ec8a6e', '#fcc795', '#e0766e', '#c9647a']) },
+  dusk: { base: '#8f7be0', shade: '#1d1550', air: '#b7a6ff', ring: ['#9fd8f0', '#d9c8ff'], surface: starBands(['#c9b8ff', '#8f7be0', '#a99af0', '#6a5cc8', '#8fb4ee', '#5546ac']) },
+  lava: { base: '#5a2338', shade: '#220a24', air: '#ff8a4a', surface: starCracks(7, [['#ff5a2a66', 0.1], ['#ff7a35', 0.045], ['#ffd76a', 0.018]]) },
+  ice: {
+    base: '#a8ddf2', shade: '#254a94', air: '#d4f4ff',
+    surface: (r, rand) =>
+      `<path fill="#c8ecf8" d="${starPatch(-r * 0.3, 0, r * 0.4, 0.5, rand)}${starPatch(r * 0.4, r * 0.3, r * 0.3, 0.5, rand)}"/>${starCracks(3, [['#6fb4dc', 0.03]])(r, rand)}` +
+      `<path fill="#ffffff" d="${starPatch(0, -r * 0.98, r * 0.62, 0.6, rand)}"/>`,
+  },
+  ocean: {
+    base: '#2fb8a0', shade: '#0d3a66', air: '#a4ffdc',
+    surface: (r, rand) => {
+      const lands = [[-0.5, -0.42, 0.24], [0.02, -0.68, 0.2], [-0.12, -0.12, 0.27], [-0.72, 0.1, 0.2], [0.45, -0.35, 0.26], [-0.3, 0.45, 0.25], [0.4, 0.3, 0.3]];
+      const seeds = lands.map(() => 1 + Math.floor(rand() * 900));
+      const coast = (grown: number) => lands.map(([x, y, k], i) => starPatch(x * r, y * r, k * r * grown, 0.75, seeded(seeds[i]))).join('');
+      let clouds = '';
+      for (const [x, y, k] of [[-0.35, -0.62, 0.2], [0.2, -0.3, 0.16], [-0.62, -0.14, 0.15], [0, 0.2, 0.2], [0.5, 0, 0.18]]) clouds += starPatch(x * r, y * r, k * r, 0.2, rand);
+      return `<path fill="#5ad8b4" d="${coast(1.25)}"/><path fill="#c8e070" d="${coast(1)}"/><path fill="#8cc255" d="${coast(0.6)}"/><path fill="#ffffff" fill-opacity="0.8" d="${clouds}"/>`;
+    },
+  },
+  rose: { base: '#f29ab4', shade: '#582060', air: '#ffc4d6', surface: starCraters('#d9708f', '#ffbccd') },
+  teal: { base: '#7fd8d0', shade: '#1a3f74', air: '#c4fff4', surface: starCraters('#4fb0b4', '#a8f0e4') },
+};
+
+/** A planet: its glow and far rings, the globe lit from the upper left with its shade in two steps, its near rings. */
+function starPlanet(name: string, x: number, y: number, r: number): string {
+  const { base, shade, air, ring, surface } = STAR_PLANETS[name];
+  const id = `bd-star-${name}`;
+  // The whole ring behind the globe, its near half again before it, so no seam shows at the ends.
+  const rings = (near: boolean) => {
+    const wide = (r * 0.72) / (ring?.length ?? 1);
+    const arcs = (ring ?? []).map((color, i) => {
+      const out = r1(r * 1.32 + wide * (i + 0.5));
+      return `<path stroke="${color}" d="M${-out} 0A${out} ${r1(out * 0.26)} 0 0 0 ${out} 0${near ? '' : `A${out} ${r1(out * 0.26)} 0 0 0 ${-out} 0Z`}"/>`;
+    });
+    return ring ? `<g transform="rotate(-17)" fill="none" stroke-width="${r1(wide * 0.8)}">${arcs.join('')}</g>` : '';
+  };
+  const dusk = (at: number, size: number, strength: number) =>
+    `<path fill="${shade}" fill-opacity="${strength}" fill-rule="evenodd" d="M${-3 * r} ${-3 * r}H${3 * r}V${3 * r}H${-3 * r}ZM${r1(-r * at - r * size)} ${r1(-r * at)}a${r1(r * size)} ${r1(r * size)} 0 1 0 ${r1(2 * r * size)} 0a${r1(r * size)} ${r1(r * size)} 0 1 0 ${r1(-2 * r * size)} 0Z"/>`;
+  return `<g transform="translate(${x} ${y})">
+    <defs><radialGradient id="${id}-air"><stop offset="0.72" stop-color="${air}" stop-opacity="0.45"/><stop offset="0.82" stop-color="${air}" stop-opacity="0.16"/><stop offset="1" stop-color="${air}" stop-opacity="0"/></radialGradient><clipPath id="${id}-disc"><circle r="${r}"/></clipPath></defs>
+    <circle r="${r1(r * 1.36)}" fill="url(#${id}-air)"/>${rings(false)}
+    <g clip-path="url(#${id}-disc)"><circle r="${r}" fill="${base}"/>${surface(r, seeded(name.length * 31 + 5))}${dusk(0.42, 1.24, 0.5)}${dusk(0.72, 1.24, 0.6)}<circle r="${r}" fill="none" stroke="${air}" stroke-opacity="0.55" stroke-width="${r1(r * 0.05)}"/></g>
+    ${rings(true)}</g>`;
+}
+
+/** A stream of gas along `spine` ([x, y, half its width]), in layers, each narrower and brighter than the one under it. */
+function starGas(spine: [number, number, number][], colors: string[], rand: () => number): string {
+  const n = 140;
+  const at = (t: number) => {
+    const s = t * (spine.length - 1);
+    const i = Math.min(Math.floor(s), spine.length - 2);
+    const f = s - i;
+    const [a, b, c, d] = [i - 1, i, i + 1, i + 2].map((k) => spine[Math.max(0, Math.min(k, spine.length - 1))]);
+    return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f ** 3));
+  };
+  const waves = [0, 1].map(() => [1.6, 3.1, 5.3, 8.7].map((k) => [k, rand() * 7, 0.5 / k ** 0.75] as const));
+  return colors.map((color, layer) => {
+    const share = [1, 0.62, 0.33, 0.13][layer];
+    const edge = (side: 0 | 1) => Array.from({ length: n + 1 }, (_, i) => {
+      const t = i / n;
+      const [x, y, w] = at(t);
+      const [x2, y2] = at(Math.min(t + 0.01, 1));
+      const [x0, y0] = at(Math.max(t - 0.01, 0));
+      const long = Math.hypot(x2 - x0, y2 - y0) || 1;
+      const rough = waves[side].reduce((sum, [k, a, size]) => sum + size * Math.sin(k * t * 6.3 + a + layer * 0.5), 1);
+      const out = w * share * Math.max(rough, 0.05) * (side ? 1 : -1);
+      return `${r1(x - ((y2 - y0) / long) * out)} ${r1(y + ((x2 - x0) / long) * out)}`;
+    });
+    return `<path fill="${color}" fill-opacity="${[0.6, 0.62, 0.7, 0.75][layer]}" d="M${edge(0).join('L')}L${edge(1).reverse().join('L')}Z"/>`;
+  }).join('');
+}
+
+/** The gas round the black hole: many thin arms, each wound tighter toward the middle, turning slowly. */
+function starSwirl(R: number, rand: () => number): string {
+  let out = '';
+  for (const [color, count, wide, reach] of [['#4d2280', 6, 0.5, 1.15], ['#7a2f8c', 8, 0.24, 1.05], ['#b8438a', 8, 0.15, 0.92], ['#e8697f', 7, 0.1, 0.76], ['#ffa86e', 7, 0.075, 0.62], ['#ffe0b0', 5, 0.04, 0.5]] as const) {
+    for (let n = 0; n < count; n++) {
+      const start = ((n + rand() * 0.7) / count) * Math.PI * 2;
+      const far = R * reach * (0.8 + rand() * 0.35);
+      const thick = wide * (0.6 + rand() * 0.8);
+      const edge = (side: number) => Array.from({ length: 49 }, (_, i) => {
+        const t = i / 48;
+        const r = far * (1 - t) + R * 0.12 * t;
+        const a = start + 2.7 * Math.log(R / r) + side * thick * Math.sin(Math.PI * t ** 0.7);
+        return `${r1(Math.cos(a) * r)} ${r1(Math.sin(a) * r)}`;
+      });
+      out += `<path fill="${color}" fill-opacity="0.6" d="M${edge(1).join('L')}L${edge(-1).reverse().join('L')}Z"/>`;
+    }
+  }
+  return out;
+}
+
+/** The black hole: a tilted disc of light, its far half behind the dark heart and its near half before it. */
+function starHole(R: number): string {
+  const h = R * 0.17;
+  const disc = (sweep: 0 | 1) => [['#c8407f', 3.1, 0.55], ['#ff9a4c', 2.5, 0.85], ['#ffe9bc', 1.85, 1]].map(([color, out, o]) => {
+    const [a, b] = [h * +out, h * +out * 0.27];
+    const inner = h * 1.42;
+    return `<path fill="${color}" fill-opacity="${o}" d="M${r1(-a)} 0A${r1(a)} ${r1(b)} 0 0 ${sweep} ${r1(a)} 0H${r1(inner)}A${r1(inner)} ${r1(inner * 0.27)} 0 0 ${1 - sweep} ${r1(-inner)} 0Z"/>`;
+  }).join('');
+  return `<circle r="${r1(R * 0.5)}" fill="url(#bd-star-heat)"/>
+    <g transform="rotate(-20)">${disc(1)}<circle r="${r1(h * 1.16)}" fill="#ffd9a0"/><circle r="${r1(h)}" fill="#05020e"/>${disc(0)}</g>`;
+}
+
+/** The asteroid: a lumpy rock, lit from the upper left, craters in it and chunks trailing behind. */
+function starAsteroid(k: number): string {
+  const crater = (x: number, y: number, r: number) =>
+    `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r1(r * 0.82)}" fill="#d9bba8"/><ellipse cx="${x + r * 0.08}" cy="${y + r * 0.1}" rx="${r1(r * 0.8)}" ry="${r1(r * 0.64)}" fill="#6d5260"/>`;
+  return `<g transform="scale(${k})"><path fill="#b0917f" d="M-52 -8L-40 -32L-12 -42L20 -38L46 -20L54 6L40 30L10 40L-24 36L-46 18Z"/>
+    <path fill="#7f6166" d="M54 6L40 30L10 40L-24 36L-46 18L-20 22L14 20L38 4L46 -20Z"/><path fill="#cdae98" d="M-52 -8L-40 -32L-12 -42L20 -38L-4 -30L-30 -20Z"/>
+    ${crater(-20, -10, 13)}${crater(16, -18, 9)}${crater(14, 10, 11)}${crater(-8, 22, 6)}${crater(36, -4, 6)}
+    <g fill="#9a7c74"><path d="M-84 -20l12 -6 8 8 -6 10 -12 -2z"/><path d="M-104 6l8 -3 4 6 -6 5z"/><path d="M-78 24l7 -4 6 5 -5 6z"/><path d="M-126 -10l5 -3 4 4 -4 4z"/></g></g>`;
+}
 
 function starfallBackdrop(): string {
   const rand = seeded(21);
   let stars = '';
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 190; i++) {
     const big = rand() < 0.12;
-    stars += `<circle cx="${r1(-400 + rand() * 2400)}" cy="${r1(rand() * 640)}" r="${r1(big ? 1.8 + rand() * 1.2 : 0.7 + rand() * 0.9)}" opacity="${r1(0.4 + rand() * 0.6)}"/>`;
+    const color = ['#eef0ff', '#eef0ff', '#ffe3b8', '#ffc4d6', '#b8f0ff'][Math.floor(rand() * 5)];
+    stars += `<circle fill="${color}" cx="${r1(-400 + rand() * 2400)}" cy="${r1(rand() * 900)}" r="${r1(big ? 1.8 + rand() * 1.2 : 0.7 + rand() * 0.9)}" opacity="${r1(0.4 + rand() * 0.6)}"/>`;
   }
-  // The home world: a huge sphere whose top shows as the horizon, land and sea, cloud, and towns' lights.
-  const R = 1500;
-  const cx = 800;
-  const cy = 600 + R;
-  const onWorld = (x: number, y: number) => Math.hypot(x - cx, y - cy) < R - 6;
-  let land = '';
-  for (let i = 0; i < 7; i++) {
-    const x = -300 + i * 340 + rand() * 120;
-    const y = 650 + rand() * 160;
-    const w = 160 + rand() * 180;
-    land += `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(w)}" ry="${r1(w * 0.18)}" transform="rotate(${r1((rand() - 0.5) * 8)} ${r1(x)} ${r1(y)})"/>`;
+  // The biggest ones, four-pointed.
+  for (const [x, y, k, color] of [[655, 235, 11, '#ffe3b8'], [905, 95, 9, '#ffffff'], [215, 420, 10, '#b8f0ff'], [1395, 420, 12, '#ffc4d6'], [760, 700, 9, '#b8f0ff'], [1130, 610, 10, '#ffe3b8'], [360, 640, 8, '#ffffff'], [60, 110, 9, '#ffc4d6'], [1530, 90, 10, '#b8f0ff']] as const)
+    stars += `<path fill="${color}" d="M${x} ${y - k}Q${x + 1} ${y - 1} ${x + k} ${y}Q${x + 1} ${y + 1} ${x} ${y + k}Q${x - 1} ${y + 1} ${x - k} ${y}Q${x - 1} ${y - 1} ${x} ${y - k}Z"/>`;
+  const [hx, hy] = [1170, 225];
+  // Rose and gold above, as under the levels' ground floor; teal below, as over their ceiling.
+  const warm = ['#3b1f72', '#7a2f8c', '#d4547f', '#ffa86e'];
+  const gas =
+    starGas([[-460, 180, 150], [-80, 380, 170], [220, 330, 120], [520, 440, 105], [800, 350, 85], [1010, 390, 55], [hx - 20, hy + 90, 22]], warm, rand) +
+    starGas([[2060, 260, 170], [1720, 480, 150], [1480, 310, 100], [1330, 390, 50], [hx + 70, hy + 60, 18]], warm, rand);
+  const cool = starGas([[-460, 800, 150], [40, 860, 120], [420, 770, 120], [820, 880, 110], [1240, 800, 120], [2060, 820, 170]], ['#163a7c', '#1c6a9e', '#35b3b4', '#a6f0d0'], rand);
+  let falling = '';
+  for (const [x, y, delay, dur] of [[0, 0, -3, 11], [520, -40, -7, 13], [900, 40, -1.5, 9], [1180, -60, -5, 12], [260, 60, -9, 14]]) {
+    falling += `<g data-drift="shoot" class="bd-drift bd-shoot" style="--x:${200 + x}px;--y:${80 + y}px;--delay:${delay}s;--dur:${dur}s">
+      <path d="M0 0L-120 -40" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
+    </g>`;
   }
-  let lights = '';
-  for (let c = 0; c < 22; c++) {
-    const x = -300 + rand() * 2200;
-    const y = 620 + rand() * 240;
-    for (let i = 0; i < 6; i++) {
-      const [px, py] = [x + (rand() - 0.5) * 40, y + (rand() - 0.5) * 8];
-      if (onWorld(px, py)) lights += `<circle cx="${r1(px)}" cy="${r1(py)}" r="${r1(1.2 + rand() * 1.3)}"/>`;
-    }
-  }
-  let clouds = '';
-  for (let i = 0; i < 9; i++) clouds += `<ellipse cx="${r1(-300 + rand() * 2200)}" cy="${r1(630 + rand() * 160)}" rx="${r1(90 + rand() * 140)}" ry="${r1(5 + rand() * 6)}"/>`;
-  // The moon: muted silver, soft darker seas, round craters with a lit rim.
-  const mx = 420;
-  const my = 150;
-  const mr = 104;
-  let craters = '';
-  for (const [dx, dy, r] of [[-40, -30, 18], [30, 40, 14], [55, -20, 10], [-20, 55, 9], [-65, 20, 8], [10, -65, 7]]) {
-    craters += `<circle cx="${mx + dx}" cy="${my + dy}" r="${r}" fill="#b4b8cf"/><path fill="none" stroke="#f1f2f8" stroke-width="2" d="M${mx + dx - r * 0.8} ${my + dy + r * 0.5}A${r} ${r} 0 0 0 ${mx + dx + r * 0.5} ${my + dy + r * 0.85}"/>`;
-  }
-  const satellite = (x: number, y: number) =>
-    `<g transform="translate(${x} ${y}) rotate(-18)"><rect x="-26" y="-4" width="20" height="8" fill="#4f7fe8"/><rect x="6" y="-4" width="20" height="8" fill="#4f7fe8"/><rect x="-6" y="-1" width="12" height="2" fill="#c9cee0"/><rect x="-5" y="-5" width="10" height="10" fill="#e9c46a"/><path d="M0 -5l-3 -6h6z" fill="#eef0f7"/></g>`;
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-star-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#0b1035"/><stop offset="0.45" stop-color="#1a2157"/><stop offset="0.8" stop-color="#2c2f76"/><stop offset="1" stop-color="#232b6b"/>
+        <stop offset="0" stop-color="#1a1147"/><stop offset="0.55" stop-color="#17134a"/><stop offset="1" stop-color="#0a1a48"/>
       </linearGradient>
-      <radialGradient id="bd-star-shine" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0.6" stop-color="#c9d2ee" stop-opacity="0.35"/><stop offset="1" stop-color="#c9d2ee" stop-opacity="0"/>
-      </radialGradient>
-      <linearGradient id="bd-star-world" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#2a4f8c"/><stop offset="0.12" stop-color="#1b3466"/><stop offset="1" stop-color="#101d40"/>
-      </linearGradient>
-      <clipPath id="bd-star-clip"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath>
+      <radialGradient id="bd-star-pull"><stop offset="0.3" stop-color="#a03c94" stop-opacity="0.75"/><stop offset="1" stop-color="#5a2784" stop-opacity="0"/></radialGradient>
+      <radialGradient id="bd-star-heat"><stop offset="0.25" stop-color="#ffb070" stop-opacity="0.9"/><stop offset="1" stop-color="#ff7a6a" stop-opacity="0"/></radialGradient>
     </defs>
     <rect width="1600" height="900" fill="url(#bd-star-sky)"/>
-    <g class="bd-layer" data-depth="0.04" fill="#eef0ff">${stars}</g>
-    <g class="bd-layer" data-depth="0.12">
-      <circle cx="${mx}" cy="${my}" r="${mr * 1.7}" fill="url(#bd-star-shine)"/>
-      <circle cx="${mx}" cy="${my}" r="${mr}" fill="#d9dceb"/>
-      <g fill="#c2c6da"><ellipse cx="${mx - 30}" cy="${my + 10}" rx="46" ry="32"/><ellipse cx="${mx + 40}" cy="${my - 40}" rx="30" ry="22"/></g>
-      ${craters}
-    </g>
-    <g class="bd-layer" data-depth="0.22" data-drift="swim">${satellite(1250, 210)}</g>
-    <g class="bd-layer" data-depth="0.4">
-      <circle cx="${cx}" cy="${cy}" r="${R + 26}" fill="none" stroke="#7fb6ff" stroke-opacity="0.18" stroke-width="40"/>
-      <circle cx="${cx}" cy="${cy}" r="${R + 6}" fill="none" stroke="#7fb6ff" stroke-opacity="0.5" stroke-width="10"/>
-      <circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#bd-star-world)"/>
-      <g clip-path="url(#bd-star-clip)">
-        <g fill="#24474a">${land}</g>
-        <g fill="#ffffff" opacity="0.16">${clouds}</g>
-        <g fill="#ffd28a">${lights}</g>
-      </g>
-    </g>
-    <g data-drift="shoot" class="bd-drift bd-shoot" style="--x:200px;--y:80px;--delay:-3s;--dur:11s">
-      <path d="M0 0L-120 -40" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
-    </g>
+    <g class="bd-layer" data-depth="0.03">${gas}${cool}</g>
+    <g class="bd-layer" data-depth="0.05">${stars}</g>
+    <g class="bd-layer" data-depth="0.08"><g transform="translate(${hx} ${hy})"><circle r="250" fill="url(#bd-star-pull)"/><g data-live="1.6" class="bd-spin" style="--dur:80s">${starSwirl(200, rand)}</g></g></g>
+    <g class="bd-layer" data-depth="0.08"><g transform="translate(${hx} ${hy})">${starHole(200)}</g></g>
+    <g class="bd-layer" data-depth="0.12">${starPlanet('dusk', 760, 128, 34)}${starPlanet('teal', 610, 92, 15)}${starPlanet('ice', 560, 760, 46)}${starPlanet('rose', 1010, 705, 24)}</g>
+    <g class="bd-layer" data-depth="0.18">${starPlanet('giant', 360, 190, 104)}</g>
+    <g class="bd-layer" data-depth="0.24"><g data-live="2 0.24" class="bd-drift bd-swim" style="--x:-420px;--y:470px;--dur:75s;--delay:-14s">${starAsteroid(0.9)}</g></g>
+    <g class="bd-layer" data-depth="0.32">${starPlanet('lava', 130, 690, 135)}</g>
+    <g class="bd-layer" data-depth="0.42">${starPlanet('ocean', 1470, 760, 250)}${starPlanet('rose', 1165, 800, 20).replace(/bd-star-rose/g, 'bd-star-moon')}</g>
+    ${falling}
   </svg>`;
 }
 

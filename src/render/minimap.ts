@@ -16,7 +16,7 @@ const FILL: Partial<Record<Tile, string>> = {
   [Tile.Ice]: '#bfe6ff',
   [Tile.Conveyor]: '#4a5266',
   [Tile.Pad]: '#dfe5ec',
-  [Tile.Flip]: '#b48cff',
+  [Tile.Flip]: '#d57cf5',
   [Tile.FlipLocked]: '#6a6188',
   [Tile.Door]: '#2457c5',
   [Tile.ShapeSwitch]: '#f6f1e6',

@@ -1,6 +1,6 @@
 // Starfall's sounds (*Sound* in DESIGN.md): the flip, rings locking and opening, and the Space-bar peek, which
 // every later world with two floors starts from; the block on the meadow; and the world around the board: a faint
-// hum under near silence, radar pings, the satellite and a town bell from the world below.
+// hum under near silence, radar pings, the black hole and the asteroid rumbling by.
 
 import { DROP_PARTS, dropIn, knock } from './shared';
 import { METAL, STONE, air, bar, far, filtered, gainTo, hum, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
@@ -214,11 +214,8 @@ function held(k: Kit, freq: number, seconds: number, gain: (s: number) => number
 /**
  * Starfall's bed: space is nearly silent (the user, 2026-12-19, of a first bed with a seashell's hush over the hum:
  * "space is more silent ... this just sounds like windy peaks, but in space"). Only a deep, warm hum, faint, with no
- * air in it; the world is told by its radar and satellite sounds instead.
+ * air in it; the world is told by its radar, its black hole and its asteroid instead.
  */
-/** The beacon's level in the bed. */
-const BEACON_GAIN = 0.8;
-
 export const STAR_BED: SoundDef = {
   id: 'space',
   name: 'The hum of space (the bed)',
@@ -227,8 +224,7 @@ export const STAR_BED: SoundDef = {
   loop: 20,
   parts: [
     'Nearly silence: two soft low tones a fifth apart (110 and 165 Hz) with their octaves faint above, each paired with a twin a fraction of a hertz off (110.4, 165.25), so they drift in and out of step every few seconds, a slow warm beating, swelling a little over 20 seconds. No noise and no air: the first bed\'s seashell hush sounded like wind.',
-    'A beacon over it (added 2026-12-19: "a somewhat high frequency beep that occurs every second or two"): a soft blip every 1.67 seconds, twelve to a loop, like a far transmitter: a sine at 1.75 kHz with a 4 ms start, gone in 60 ms, its octave faint, and a short echo. Every third one a touch higher (2.1 kHz), so the pattern has a shape.',
-    'Its tones are tuned to repeat exactly in 20 seconds, and the beeps fall evenly in them, so the loop has no seam.',
+    'Its tones are tuned to repeat exactly in 20 seconds, so the loop has no seam. A beacon\'s beep every 1.67 seconds sat over it until 2026-12-26: it was the satellite\'s voice, and with it there the new sky sounded no different ("everything still sounds like it normally did").',
   ],
   recipe: (k) => {
     const L = 20;
@@ -237,13 +233,6 @@ export const STAR_BED: SoundDef = {
     const swell = (s: number) => 0.8 + 0.2 * Math.sin((2 * Math.PI * s) / L + e);
     // Every frequency here repeats a whole number of times in L (a multiple of 1 / L), so the hum loops seamlessly.
     for (const [f, g] of [[110, 0.16], [110.4, 0.16], [165, 0.09], [165.25, 0.09], [220, 0.035], [330, 0.02]] as const) held(k, f, L, (s) => g * swell(s), out);
-    const beacon = far({ ...k, out: gainTo(k.ctx, k.out, BEACON_GAIN) }, { tone: 5000, mix: 0.35, seconds: 0.6 });
-    for (let i = 0; i < 12; i++) {
-      const f = i % 3 === 2 ? 2100 : 1750;
-      const t = (i * L) / 12 + 0.01;
-      tone(k, { freq: f, t, attack: 0.004, decay: 0.06, gain: 0.1 }, beacon);
-      tone(k, { freq: f * 2, t, attack: 0.004, decay: 0.03, gain: 0.008 }, beacon);
-    }
   },
 };
 
@@ -254,9 +243,9 @@ export const STAR_AMBIENCE: SoundDef[] = [
     group: 'Starfall: world sounds',
     seconds: 4,
     variants: 4,
-    weight: 3,
+    weight: 0.7,
     parts: [
-      'A ground station on the world below sweeping the sky: a soft, round ping (a sine around 1 kHz with a 5 ms start, dying over 0.4 s, its octave faint) and its echo coming back off something far out, twice, fainter and darker each time.',
+      'Now and then (a third as often since 2026-12-26). Someone far off sweeping the sky: a soft, round ping (a sine around 1 kHz with a 5 ms start, dying over 0.4 s, its octave faint) and its echo coming back off something far out, twice, fainter and darker each time.',
       'Sometimes a second ping 1.5 s later, a touch lower.',
     ],
     recipe: (k) => {
@@ -274,67 +263,49 @@ export const STAR_AMBIENCE: SoundDef[] = [
     },
   },
   {
-    id: 'satellite',
-    name: 'The satellite\'s bleeps',
-    group: 'Starfall: world sounds',
-    seconds: 2,
-    variants: 4,
-    weight: 3,
-    parts: [
-      'Two or three soft, rounded bleeps far off, like a storybook radio: sines around 700 to 950 Hz with a slow 15 ms start and a short fade (no hard edge), 150 ms apart, the last one sometimes higher.',
-      'Through a lowpass and a long echo, so they come from somewhere out past the moon.',
-    ],
-    recipe: (k) => {
-      const out = far(k, { tone: 3000, mix: 0.5, seconds: 1.4 });
-      const count = 2 + Math.floor(k.rand() * 2);
-      const base = vary(k.rand, 760, 0.06);
-      for (let i = 0; i < count; i++) {
-        const f = i === count - 1 && k.rand() < 0.6 ? base * 1.25 : base;
-        tone(k, { freq: f, t: 0.05 + i * 0.15, attack: 0.015, decay: 0.09, gain: 0.14 }, out);
-        tone(k, { freq: f * 2, t: 0.05 + i * 0.15, attack: 0.015, decay: 0.05, gain: 0.012 }, out);
-      }
-    },
-  },
-  {
-    id: 'telemetry',
-    name: 'The satellite sending home',
-    group: 'Starfall: world sounds',
-    seconds: 2.2,
-    variants: 4,
-    weight: 3,
-    parts: [
-      'A burst of telemetry from the satellite: eight to twelve tiny rounded blips 55 ms apart, hopping between two or three pitches (600 to 1100 Hz) like a modem talking under its breath, each with a soft start so none clicks.',
-      'Far off, lowpassed and quiet, with a short echo.',
-    ],
-    recipe: (k) => {
-      const out = far(k, { tone: 3000, mix: 0.4, seconds: 0.8 });
-      const pitches = [vary(k.rand, 640, 0.05), vary(k.rand, 860, 0.05), vary(k.rand, 1080, 0.05)];
-      const n = 8 + Math.floor(k.rand() * 5);
-      for (let i = 0; i < n; i++) {
-        const f = pitches[Math.floor(k.rand() * pitches.length)];
-        tone(k, { freq: f, t: 0.05 + i * 0.055, attack: 0.006, decay: 0.035, gain: 0.22 * (0.8 + 0.2 * k.rand()) }, out);
-      }
-    },
-  },
-  {
-    id: 'townBell',
-    name: 'A town bell from the world below',
+    id: 'blackHole',
+    name: 'The black hole drawing in the gas',
     group: 'Starfall: world sounds',
     seconds: 5,
-    variants: 3,
-    weight: 1,
+    variants: 4,
+    weight: 3,
     parts: [
-      'A church bell in one of the lit towns on the world below, heard from very far: a bell\'s partials (a hum an octave down, the strike, a minor third, a fifth and an octave above, each ringing one and a half to three seconds), one or two strokes 1.6 s apart.',
-      'Heavily muffled (a lowpass at 900 Hz) and mostly echo, and quiet: you only just catch it.',
+      'In place of the satellite\'s bleeps (2026-12-26, with the new sky; its first version, a hum at 98 Hz, was lost in the bed\'s own). A long, soft tone that swells and slides down an octave over four seconds, as if falling in: from about 330 Hz to 165, with its fifth above and its octave below.',
+      'Each note has a twin a hair off, so it shimmers, and a slow throb that gets slower as it sinks. Through a lowpass at 1.4 kHz and a long echo; no noise in it.',
     ],
     recipe: (k) => {
-      const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.36) }, { tone: 900, mix: 0.6, seconds: 2.5 });
-      const f = vary(k.rand, 330, 0.05);
-      const strokes = 1 + Math.floor(k.rand() * 2);
-      for (let i = 0; i < strokes; i++) {
-        const t = 0.05 + i * 1.6;
-        for (const [r, g, d] of [[0.5, 0.25, 3], [1, 0.3, 2.2], [1.19, 0.16, 1.8], [1.5, 0.1, 1.5], [2, 0.12, 1.2]] as const) tone(k, { freq: f * r, t, attack: 0.004, decay: d, gain: g * 0.5 * (i ? 0.85 : 1) }, out);
-      }
+      const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.42) }, { tone: 1400, mix: 0.55, seconds: 2.2 });
+      const f = vary(k.rand, 330, 0.12);
+      const L = 4.1;
+      for (const [r, g] of [[0.5, 0.16], [1, 0.16], [1.008, 0.16], [1.5, 0.07], [1.51, 0.07], [2, 0.03]] as const)
+        hum(k, {
+          t: 0.05, seconds: L, type: 'sine', tone: 1600,
+          freq: (s) => f * r * 2 ** -((s / L) ** 1.6),
+          gain: (s) => g * Math.sin(Math.PI * Math.min(1, s / L) ** 0.7) ** 2 * (0.75 + 0.25 * Math.cos(2 * Math.PI * (3.2 * s - 0.28 * s * s))),
+        }, out);
+    },
+  },
+  {
+    id: 'asteroid',
+    name: 'The asteroid rumbling by',
+    group: 'Starfall: world sounds',
+    seconds: 15,
+    variants: 2,
+    cue: true,
+    parts: [
+      'Played as the asteroid crosses behind the board, never at random (2026-12-26). A low, smooth rumble that grows for seven seconds, is fullest as it passes the middle, and dies away: soft low noise under 420 Hz, no grain in it.',
+      'Under it low tones (70 to 280 Hz, so small speakers carry it) rolling slowly in level as the rock tumbles, once every two seconds, sinking in pitch as it goes by.',
+      'If sound only starts once it\'s already in view (a browser is silent until the first key), it joins part way.',
+    ],
+    recipe: (k) => {
+      const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.95) }, { tone: 1100, mix: 0.35, seconds: 1.6 });
+      const L = 13.5;
+      const near = (s: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, s / L))) ** 2;
+      const roll = k.rand() * 6;
+      const tumble = (s: number) => 0.7 + 0.3 * Math.sin((s / 2) * Math.PI * 2 + roll);
+      const by = (s: number) => 1.08 - 0.18 / (1 + Math.exp(-(s - L / 2) * 1.2));
+      air(k, { t: 0.05, seconds: L, filter: 'lowpass', q: 0.5, freq: (s) => 150 + 270 * near(s), gain: (s) => 0.5 * near(s) * tumble(s) }, out);
+      for (const [f, g] of [[70, 0.13], [105, 0.1], [140, 0.08], [210, 0.06], [280, 0.035]] as const) hum(k, { t: 0.05, seconds: L, type: 'sine', freq: (s) => f * by(s), gain: (s) => g * near(s) * tumble(s + 0.4), tone: 900 }, out);
     },
   },
 ];
