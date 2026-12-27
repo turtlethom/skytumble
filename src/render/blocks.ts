@@ -10,10 +10,10 @@ import { seeded } from './scenery';
  * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
  * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
  */
-export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster' | 'limestone' | 'driftwood' | 'scoria';
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster' | 'limestone' | 'driftwood' | 'molten';
 
 /** Looks for worlds whose block changes length: they draw a side for each, one to three cubes long (the others only the normal block's). */
-const GROWS: BlockLook[] = ['bricks', 'plaster', 'limestone', 'driftwood', 'scoria'];
+const GROWS: BlockLook[] = ['bricks', 'plaster', 'limestone', 'driftwood', 'molten'];
 
 /** Pixels to a tile. An end is one tile square, a side one by two. */
 const U = 384;
@@ -501,26 +501,63 @@ function driftwood(f: Face): void {
 }
 
 /**
- * Cinderfall: red scoria, the cinder a volcano throws out, rusted by its own steam. One clear red, a few gas bubbles, corners
- * worn pale. The only red thing in the crater, so it's never lost against dark rock, grey floor or orange lava.
+ * Cinderfall: Frost Isle's block with fire for ice (the user, 2026-12-27). Dark stone, molten at its corners, where it glows
+ * from red to yellow, and a few simple cracks with lava showing in them.
  */
-function scoria(f: Face): void {
+function molten(f: Face): void {
   const { ctx, h, rnd } = f;
-  stone(f, '#d6453c', '#bd3833', '#e4584b');
-  const taken: number[][] = [];
-  for (let tries = 0; taken.length < 9 * h * 2 && tries < 300; tries++) {
-    const [x, y, r] = [rnd() * 0.84 - 0.42, (rnd() * 2 - 1) * (h - 0.08), 0.012 + rnd() ** 2 * 0.026];
-    if (Math.hypot(x, y) < 0.08 || taken.some(([a, b, c]) => Math.hypot(a - x, b - y) < c + r + 0.07)) continue;
-    taken.push([x, y, r]);
+  stone(f, '#5c5962', '#403d46', '#7d7984');
+  // Each crack runs in from an edge, thinning out: scorched stone, then red, orange and a thread of yellow.
+  for (const [from, lean] of h === 0.5 ? [[0.02, 0.5]] : [[-h * 0.42, 0.7], [h * 0.12, -0.5]]) {
+    let [x, y] = [-0.5, from];
+    const line = [[x, y]];
+    for (let k = 0; k < 5; k++) line.push([(x += 0.055 + rnd() * 0.03), (y += lean * 0.05 + (k % 2 ? 1 : -1) * (0.025 + rnd() * 0.03))]);
+    const [bx, by] = line[2];
+    const branch = [line[2], [bx + 0.05, by + Math.sign(lean) * 0.075], [bx + 0.075, by + Math.sign(lean) * 0.15]];
     turned(f, () => {
-      fill(ctx, '#e06a58', () => ctx.arc(x, y + r * 0.22, r * 1.12, 0, TAU));
-      fill(ctx, '#6e1d20', () => ctx.arc(x, y, r, 0, TAU));
+      ctx.lineCap = ctx.lineJoin = 'round';
+      for (const [wide, color] of [[0.062, '#231c1b'], [0.042, '#d8380e'], [0.026, '#ff8420'], [0.011, '#ffd257']] as const)
+        for (const [path, size] of [[line, 1], [branch, 0.7]] as const)
+          for (let k = 1; k < path.length; k++) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = wide * size * (1 - ((k - 1) / path.length) * 0.75);
+            ctx.beginPath();
+            ctx.moveTo(path[k - 1][0], path[k - 1][1]);
+            ctx.lineTo(path[k][0], path[k][1]);
+            ctx.stroke();
+          }
     });
   }
-  gathered(f, ['#9e2c2c', '#ea6d5b', '#f7a08a'], 0.15, true);
+  // Melted back from each corner, hotter toward its tip: rounds reaching along both edges, the same across the diagonal.
+  corners(f, () => {
+    const reach = (a: number) => 0.185 * (0.74 + 0.26 * Math.cos(2 * a) ** 2) * (1 + 0.1 * Math.cos(8 * a) + 0.05 * Math.cos(16 * a + 1.2 * Math.cos(4 * a)));
+    const melt = (k: number) => () => {
+      ctx.moveTo(0, 0);
+      for (let i = 0; i <= 40; i++) {
+        const a = (i / 40) * (Math.PI / 2);
+        ctx.lineTo(Math.cos(a) * reach(a) * k, Math.sin(a) * reach(a) * k);
+      }
+    };
+    fill(ctx, '#231c1b', melt(1.14));
+    const heat = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.2);
+    for (const [at, color] of [[0, '#ffdf78'], [0.3, '#ffb63c'], [0.62, '#ff7a1a'], [0.88, '#d8380e'], [1, '#b0260a']] as const) heat.addColorStop(at, color);
+    fill(ctx, heat, melt(1));
+  });
 }
 
-const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster, limestone, driftwood, scoria };
+/** Lava in a block's dress gives its own light, or its shaded sides would look cold: how strongly, 0 in every other world. */
+export const blockGlow = { value: 0 };
+/** Light up whatever is hot-colored in a block material's picture. */
+export function selfLit(mat: THREE.MeshStandardMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGlow = blockGlow;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform float uGlow;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.25, 0.7, diffuseColor.r - diffuseColor.b) * uGlow;');
+  };
+}
+
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster, limestone, driftwood, molten };
 const maps = new Map<BlockLook, THREE.CanvasTexture>();
 
 /** Where a look's faces lie in its picture, in tiles from the top: an end, then its sides by the cubes in them. */

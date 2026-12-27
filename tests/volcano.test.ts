@@ -87,6 +87,6 @@ describe("Cinderfall's waking volcano", () => {
   });
 
   it('gives a split cube and a tall block sides of their own', () => {
-    expect(new Set([1, 2, 3].map((n) => blockGeometry('scoria', n))).size).toBe(3);
+    expect(new Set([1, 2, 3].map((n) => blockGeometry('molten', n))).size).toBe(3);
   });
 });
