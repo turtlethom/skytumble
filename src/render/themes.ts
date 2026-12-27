@@ -206,17 +206,17 @@ const STUDIO: Theme = {
 };
 
 /**
- * Splatter Studio: a painter's studio on a lamp-lit evening (look session 2026-11-20). Stretched canvas
+ * Splatter Studio: a painter's atelier at golden hour (look session 2026-11-20; the room, 2026-12-26). Stretched canvas
  * floors on wooden frames, paint dripping down the sides and from underneath in off-palette browns,
- * ochres, creams and greys, and a mid-grey plaster block. The room is warm; the board is lit near-neutral
- * so paint reads true. The tile sheet stage: no room, light or cat yet.
+ * ochres, creams and greys, and a carved plaster block. The room is warm; the board is lit near-neutral
+ * so paint reads true.
  */
 const SPLATTER: Theme = {
   id: 'splatter',
   sky: 'splatter',
   hemi: { sky: 0xf4efe6, ground: 0x8c7b67, intensity: 1.05 },
   sun: { color: 0xfff7ec, intensity: 1.9 },
-  block: { color: 0x9b9893, edge: 0x4e4c48, roughness: 0.95 },
+  block: { color: 0x9b9893, edge: 0x4e4c48, roughness: 0.95, look: 'plaster' },
   floor: { color: 0xeee5d1, detail: [0xd6c9ae, 0xe6dcc6, 0xf3ecdc], style: 'canvas' },
   earth: { soil: 0x8f6c47, hanging: 0x7b6650, style: 'drips' },
   fragile: { light: 0xcfae80, dark: 0xa8865a },

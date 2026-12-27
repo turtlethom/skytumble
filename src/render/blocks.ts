@@ -10,10 +10,10 @@ import { seeded } from './scenery';
  * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
  * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
  */
-export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks';
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster';
 
 /** Looks for worlds whose block changes length: they draw a side for each, one to three cubes long (the others only the normal block's). */
-const GROWS: BlockLook[] = ['bricks'];
+const GROWS: BlockLook[] = ['bricks', 'plaster'];
 
 /** Pixels to a tile. An end is one tile square, a side one by two. */
 const U = 384;
@@ -339,7 +339,47 @@ function bricks(f: Face): void {
   for (let y = -h + 1; y < h - 0.5; y++) fill(ctx, '#8a5c04', () => ctx.rect(-0.5, y - 0.011, 1, 0.022));
 }
 
-const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks };
+/**
+ * Splatter Studio: sculptor's plaster, still rough from the chisel, its corners knocked off, with a few old dribbles dried on.
+ * All greys and creams: wet paint goes over it in the block's coats, and has to look like the only color there.
+ */
+function plaster(f: Face): void {
+  const { ctx, h, rnd } = f;
+  stone(f, '#c0bcb4', '#a09b92', '#dcd8d0');
+  // A toothed chisel leaves short combs of grooves, each stroke its own way.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 16 * h; i++) {
+    const [x, y, a, l] = [rnd() * 0.84 - 0.42, (rnd() * 2 - 1) * (h - 0.1), 0.5 + rnd() * 0.9, 0.09 + rnd() * 0.08];
+    const teeth = 4 + Math.floor(rnd() * 2);
+    const bend = (rnd() - 0.5) * 0.05;
+    turned(f, () => {
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      for (const [off, color] of [[0.006, '#e6e2dab0'], [0, '#8f8a81b0']] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 0.007;
+        for (let k = 0; k < teeth; k++) {
+          const at = (k - (teeth - 1) / 2) * 0.021 + off;
+          ctx.beginPath();
+          ctx.moveTo(-l, at);
+          ctx.quadraticCurveTo(0, at + bend, l * (0.8 + 0.2 * Math.cos(k * 2)), at);
+          ctx.stroke();
+        }
+      }
+    });
+  }
+  // Old spatters: a ragged spot with a few flecks flung out one way.
+  for (const [x, y, r, away, color] of [[0.22, -h + 0.27, 0.032, 0.7, '#ece4cf'], [-0.29, h === 0.5 ? 0.12 : 0.2, 0.024, 2.6, '#bd9c62']] as [number, number, number, number, string][]) {
+    const flecks = Array.from({ length: 7 }, () => [away + (rnd() - 0.5) * 1.5, r * (1.6 + rnd() * 3), r * (0.12 + rnd() * 0.22)]);
+    const lumps = Array.from({ length: 5 }, (_, i) => [(i / 5) * TAU + rnd(), r * (0.45 + rnd() * 0.3), r * (0.45 + rnd() * 0.25)]);
+    turned(f, () => {
+      for (const [a, out, size] of [[0, 0, r * 0.85], ...lumps, ...flecks]) fill(ctx, color, () => ctx.arc(x + Math.cos(a) * out, y + Math.sin(a) * out, size, 0, TAU));
+    });
+  }
+  gathered(f, ['#8b857a', '#a49e93', '#dcd7cd'], 0.22, true);
+}
+
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster };
 const maps = new Map<BlockLook, THREE.CanvasTexture>();
 
 /** Where a look's faces lie in its picture, in tiles from the top: an end, then its sides by the cubes in them. */

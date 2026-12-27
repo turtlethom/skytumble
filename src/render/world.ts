@@ -5628,7 +5628,7 @@ export class World {
     this.theme = theme;
     document.body.dataset.theme = theme.id;
     this.blockMat.color.set(theme.block.color);
-    this.twinMat.color.set(theme.block.color).multiplyScalar(0.42);
+    this.twinMat.color.set(theme.block.look ? 0xffffff : theme.block.color).multiplyScalar(0.42);
     this.twinMat.roughness = theme.block.roughness ?? 0.55;
     this.blockEdgeMat.color.set(theme.block.edge);
     this.blockMat.roughness = theme.block.roughness ?? 0.55;
@@ -5639,6 +5639,10 @@ export class World {
     this.dressBlock();
     const grain = look ? blockMap(look) : facets ? crystalBlockMap(facets, theme.block.corners) : theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
     this.solidMap = grain;
+    // A split block's idle half wears the same dress, darkened.
+    this.twin.geometry = look ? blockGeometry(look, 1) : this.plainBlock;
+    this.twinMat.map = look ? grain : null;
+    this.twinMat.needsUpdate = true;
     if (this.blockMat.map !== grain) {
       this.blockMat.map = grain;
       this.blockMat.needsUpdate = true;

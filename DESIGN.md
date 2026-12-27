@@ -314,10 +314,10 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 **Pick up here** (2026-12-26, **stopping point**: "let's commit this and pick this up at another time"). Eleven worlds are live with their levels and sounds; Amethyst Spires (world 11) went live today (`74ff5af`, the last push).
 
 - **Where we are:** the labs after Amethyst Spires (*After World 10*). Three are built, played, liked and committed on `main`: turntables (`turnlab`, `c70db9d`), portals (`portallab`, `bcee729`) and belts that switches turn (`beltlab`). **None of these, nor Frost Isle's and First Glade's reworks, nor the theme pass, are pushed**: ask before pushing. The belts' rules are frozen (2026-12-25); the turntables' and portals' aren't.
-- **To resume:** `git status` (clean), `npm test` (1041 pass), then start on Toybox (*The next step*).
+- **To resume:** `git status` (clean), `npm test` (1054 pass), then start on Toybox (*The next step*).
 - **The theme pass** (talked over 2026-12-26; the user: "let's go with your picks, start with frost isle"). Scenery, color and light only, never tiles, blocks or switches; each world keeps its identity and best piece; one world at a time, played before the next. What the strong worlds share: bold color, something near the board, a light source, something to spot. In order: **Frost Isle**, dusk in the far north (built and liked 2026-12-26; *Frost Isle at dusk*); **First Glade**, a forest with a secret (built and liked 2026-12-26, `a00e20e`; *First Glade's secret*); **Windy Peaks**, the wind made visible (built and liked 2026-12-26; *Windy Peaks, the wind made visible*); **Starfall**, a far star system (built and liked 2026-12-26, block, map, transition, sounds and flip arrows with it; *Starfall, a far star system*).
-- **Under way:** Toybox's level backdrop and block are built and liked (*Toybox, the toy fairground*); its world map painting and arrival are repainted to match, liked and committed, with two fixes to earlier worlds (First Glade's trees rooted, Windy Peaks' sails clear of their towers). After that: Splatter Studio, pitched first.
-- **The next step:** after Toybox, the same (pitched first) for Splatter Studio, The Hollow Deep, Coral Cay and Cinderfall, one world at a time (*The block's dress*). After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
+- **Under way:** Toybox's level backdrop and block are built and liked (*Toybox, the toy fairground*); its world map painting and arrival are repainted to match, liked and committed, with two fixes to earlier worlds (First Glade's trees rooted, Windy Peaks' sails clear of their towers). **Splatter Studio's** level backdrop and block are built and liked (*Splatter Studio, the grand atelier*); its map painting and arrival are next, repainted to match.
+- **The next step:** after Splatter Studio, the same (pitched first) for The Hollow Deep, Coral Cay and Cinderfall, one world at a time (*The block's dress*). After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
 - **Still open from the belt lab** (the user liked it as a whole and didn't answer these one by one): whether it's clear which belts a switch turns; whether pushing against Rush Hour's bottom line is fun or tedious; whether Lane Change wants a bigger rink; whether the reworks should use one switch for belts and a wall or bridge of its color.
 - **Not before its time:** World 12 isn't pitched until every queued idea has had its lab; hardcore levels wait for the user to raise them, after all 20 worlds.
 
@@ -456,7 +456,8 @@ sparkles), so those stay open if they come up in play.
 | Windy Peaks | Cracked stone in a pale, cool grey, its corners worn to blue slate (no gold; a plain grey turned brown in that world's warm light, too like First Glade's) |
 | Starfall | Moon rock (kept for now under the new sky): pale, dusty, a few worn craters with a bright rim all round |
 | Toybox | Glossy yellow building bricks, one to a cube, a dark join between them and a peg's round on each end, so a shape switch visibly adds or takes a brick (built and liked 2026-12-26). A look listed in `GROWS` (blocks.ts) draws a side for each length, one to three cubes; `dressBlock` in world.ts picks it as the block changes |
-| Still to do | Splatter Studio, The Hollow Deep, Coral Cay and Cinderfall, each with its backdrop. Worlds with cubes or tall blocks go in `GROWS`, or the pattern squashes |
+| Splatter Studio | Sculptor's plaster (built and committed 2026-12-26): pale grey, combed all over by a toothed chisel, corners knocked off, a few old cream and ochre spatters. No hues, since wet paint goes over it and has to be the only color there. In `GROWS`, and the idle cube of a split wears it too, darkened |
+| Still to do | The Hollow Deep, Coral Cay and Cinderfall, each with its backdrop. Worlds with cubes or tall blocks go in `GROWS`, or the pattern squashes |
 
 A face has to look the same after a quarter turn (an end) or a half turn (a side), since the block snaps to its standard pose when a roll ends.
 
@@ -555,6 +556,17 @@ first build taught:
 - **Cost:** about 320k to 355k triangles a frame, against 206k in Windy Peaks, 348k in Frost Isle and 582k in
   First Glade. The sea uses a cheap highlight rather than true reflections. The user reported no slowdown,
   but the frame rate on their laptop hasn't been read off (F in the game).
+
+**Splatter Studio, the grand atelier** (2026-12-26, the theme pass; `atelier.ts`, `atelierart.ts` and `splatter.ts`; the user: "let's go with the grand atelier and the carved plaster block"). The room was one murky brown (its floor always sat under 62% haze), its splats plain ovals, and three of the four turns showed bare wall. Tiles, the board's near-neutral light and the cat's design are unchanged. It replaces the lamp-lit evening of the first look session.
+
+| Area | As built |
+|---|---|
+| Light | Golden hour: warm plaster walls, tall arched windows, and the sun in the east ones laying their panes long across the floorboards. The pendant lamps are gone; their cords crossed the board |
+| A landmark to each wall | **North** (the opening view): the living corner, with the cat's sofa, rug, bookcase, gramophone and pictures. **West**: the long worktable under a wall of paint tins sorted by color. **South**: a mural of floating islands, painted on the left and only charcoal on the right, behind its scaffold and ladder. **East**: pottery shelves, the wheel, plaster busts against the sun. Easels between them |
+| Paint | Real splats with fingers, beads and spray, running down the walls; thickest where people paint, and calm under the board |
+| Moving | A pot turning on the wheel, hoops of hanging paint drops, a tipped tin dripping off the scaffold, dust in the sunbeams, and the cat's long stretch every 44 seconds |
+| Cost | Everything standing in the room is one mesh (78,000 triangles, a test holds it under 80,000); walls and floor are painted textures; nothing but the dust is see-through |
+| If it runs slowly | Cut the dust, then the mobiles |
 
 **Toybox, the toy fairground** (2026-12-26, the theme pass; `src/render/fairground.ts` with `toybox.ts`; the user: "let's go with your picks and build the toy fairground"). The pale haze had washed out the most colorful world, and its toy sea was scatter with nothing to find in it. Tiles, switches, train, tops and wallpaper pattern are unchanged.
 
@@ -1750,6 +1762,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-26, Splatter Studio's atelier, first build.** Pitched, with backdrops and blocks to choose from → "let's go with the grand atelier and the carved plaster block" → the level's backdrop and the plaster block built (*Splatter Studio, the grand atelier*). Played: "this level backdrop is probably the most amazingly designed backdrop you have created. definitely commit this" → committed. Next: its map painting and arrival.
 
 **2026-12-26, Toybox's map and arrival.** "honestly it is perfect, let's commit and start on the map and the arrival" → the level's fairground committed (`2ade8d7`); the map painting and the arrival repainted to match (*Toybox, the toy fairground*). Then, "i am happy with everything in toybox, but i'd like to get rid of the big bricks in the bottom left and bottom right corners of the world map backdrop and the transition backdrop" → the corner heaps are gone (their layer with them); the small loose toys stay. "in first glade, i've noticed the trees in the level backdrop aren't even connecting the ground" → each trunk was set at the height of the grass under its middle, so on a slope its low side hung 1 to 5 units in the air, on every hill: roots now run down to the grass all round (`plantTree` in grove.ts), a hill holds up under a tree near its rim, and a slit up each trunk is closed (tests/grove.test.ts). "the windmill's bottom fan while rotating phases through the actual windmill structure itself" → the hub sits further out on a longer axle, clear of the tower's foot and door (`HUB` in gale.ts; tests/mills.test.ts).
 

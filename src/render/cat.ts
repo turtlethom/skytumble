@@ -1,5 +1,16 @@
 import * as THREE from 'three';
 
+/** Seconds between the cat's stretches, when in that time one starts, and how long it lasts. */
+const [STRETCH_EVERY, STRETCH_AT, STRETCH] = [44, 12, 4.6];
+
+/** How far into a stretch the cat is, 0 (curled up) to 1 (all the way out): slowly out, held, and back. */
+export function stretchAt(seconds: number): number {
+  const t = ((seconds % STRETCH_EVERY) - STRETCH_AT) / STRETCH;
+  if (t <= 0 || t >= 1) return 0;
+  const ease = (k: number) => k * k * (3 - 2 * k);
+  return ease(Math.min(1, t / 0.35, (1 - t) / 0.3));
+}
+
 /**
  * Splatter Studio's cat (look session 2026-11-20: the world's mascot, capped at four tries, then a
  * simpler blocky cat). A black-and-white tuxedo cat lying in a loaf, head up, tail wrapped round its side:
@@ -7,11 +18,12 @@ import * as THREE from 'three';
  * the body is one smooth loaf with a fuller rump and thighs, instead of an egg; smooth flattened ears; a
  * tapered tail lying along the body with a white tip; a white blaze up the face and bigger eyes, so the
  * face reads from the board. Its tail tip flicks, its head turns slowly to look about, an ear twitches
- * now and then, and it breathes. Built at about 6 units long, facing +x; the caller scales it.
+ * now and then, it breathes, and every so often it has a long stretch. Built at about 6 units long, facing +x; the caller scales it.
  */
 export class StudioCat {
   readonly group = new THREE.Group();
   private head = new THREE.Group();
+  private paws: THREE.Mesh[] = [];
   private ears: THREE.Object3D[] = [];
   private body = new THREE.Group();
   private tail: THREE.Mesh;
@@ -53,7 +65,7 @@ export class StudioCat {
     this.body.add(new THREE.Mesh(loaf, black));
     for (const z of [-1, 1]) blob(black, [-1.15, 0.72, z * 1.02], [1.1, 0.72, 0.5], this.body);
     blob(white, [1.98, 1.0, 0], [0.62, 0.86, 0.85], this.body);
-    for (const z of [-0.4, 0.4]) blob(white, [2.4, 0.25, z], [0.46, 0.24, 0.34], this.group);
+    for (const z of [-0.4, 0.4]) this.paws.push(blob(white, [2.4, 0.25, z], [0.46, 0.24, 0.34], this.group));
 
     // The head: round with full cheeks, a white muzzle, chin and blaze, smooth ears, big green eyes.
     blob(black, [0, 0, 0], [0.95, 0.86, 1], this.head);
@@ -136,10 +148,18 @@ export class StudioCat {
   update(seconds: number): void {
     // Breathing.
     const breath = 1 + 0.025 * Math.sin(seconds * 1.6);
-    this.body.scale.set(1, breath, breath);
+    // Every so often a long stretch: paws out in front, chest down, nose up.
+    const s = stretchAt(seconds);
+    this.body.scale.set(1 + 0.09 * s, breath * (1 - 0.06 * s), breath);
+    this.body.rotation.z = -0.09 * s;
+    this.head.position.set(2.2 + 0.55 * s, 2.32 - 0.62 * s, 0);
+    for (const paw of this.paws) {
+      paw.position.x = 2.4 + 0.85 * s;
+      paw.scale.x = 0.46 + 0.6 * s;
+    }
     // The head looks about slowly, and now and then tips a little.
-    this.head.rotation.y = 0.5 * Math.sin(seconds * 0.23) + 0.2 * Math.sin(seconds * 0.61);
-    this.head.rotation.z = 0.08 * Math.sin(seconds * 0.4);
+    this.head.rotation.y = (0.5 * Math.sin(seconds * 0.23) + 0.2 * Math.sin(seconds * 0.61)) * (1 - s);
+    this.head.rotation.z = 0.08 * Math.sin(seconds * 0.4) + 0.34 * s;
     // The tail tip lifts and sways; the rest of the tail lies still.
     const pos = this.tail.geometry.attributes.position as THREE.BufferAttribute;
     const arr = pos.array as Float32Array;

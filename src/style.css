@@ -389,11 +389,18 @@ body[data-theme='splatter'],
   --btn: #fffaf0;
   --btn-edge: #d4bf98;
   --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='11.5' cy='12.5' r='6'/%3E%3Ccircle cx='6.4' cy='8.6' r='3.4'/%3E%3Ccircle cx='17.2' cy='10.5' r='2.4'/%3E%3Ccircle cx='15.8' cy='17.4' r='3.6'/%3E%3Ccircle cx='7.2' cy='17' r='2.2'/%3E%3Ccircle cx='12.8' cy='6.6' r='2'/%3E%3Cg fill-opacity='.6'%3E%3Ccircle cx='19.5' cy='5' r='1.9'/%3E%3Ccircle cx='3.6' cy='20' r='1.7'/%3E%3C/g%3E%3C/svg%3E");
-  background: radial-gradient(ellipse at 50% 70%, #d9a46a 0%, #9c6a43 34%, #5b3d2a 68%, #33241b 100%);
+  background: linear-gradient(180deg, #c2a27c 0%, #b48c66 45%, #8a6040 100%);
 }
 
 body[data-theme='splatter'] .brand h1 {
-  color: #fbe9cf;
+  color: #fff4e0;
+  text-shadow: 0 2px 0 #a34a35, 0 4px 14px rgba(60, 30, 14, 0.55);
+}
+
+/* Lit floorboards and thrown paint behind the controls' line. */
+body[data-theme='splatter'] .help {
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgba(50, 26, 12, 0.95), 0 0 5px rgba(50, 26, 12, 0.7);
 }
 
 /* Paintings on the far walls can hang behind the level's text: a dark warm panel keeps it readable. */
