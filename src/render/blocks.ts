@@ -10,10 +10,10 @@ import { seeded } from './scenery';
  * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
  * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
  */
-export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster' | 'limestone';
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster' | 'limestone' | 'driftwood';
 
 /** Looks for worlds whose block changes length: they draw a side for each, one to three cubes long (the others only the normal block's). */
-const GROWS: BlockLook[] = ['bricks', 'plaster', 'limestone'];
+const GROWS: BlockLook[] = ['bricks', 'plaster', 'limestone', 'driftwood'];
 
 /** Pixels to a tile. An end is one tile square, a side one by two. */
 const U = 384;
@@ -412,7 +412,95 @@ function limestone(f: Face): void {
   gathered(f, ['#94886f', '#b8ac94', '#e6ddc9'], 0.2, true);
 }
 
-const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster, limestone };
+/**
+ * Coral Cay: a baulk of driftwood, bleached pale by salt and sun. Its grain stands up in long weathered ridges, split along
+ * them, with a knot or two; its corners are worn round, and a few barnacles hold on. Warm, so grey stays the stones' color.
+ */
+function driftwood(f: Face): void {
+  const { ctx, h, side, rnd } = f;
+  ctx.fillStyle = '#efe4cf';
+  ctx.fillRect(-0.5, -h, 1, h * 2);
+  ctx.lineCap = 'round';
+  if (!side) {
+    // The cut end: rings, a little square as the baulk is, and splits running out from the heart.
+    for (let i = 0; i < 17; i++) {
+      const r = 0.03 + i * 0.034 + rnd() * 0.012;
+      ctx.strokeStyle = i % 3 ? '#cdb892c0' : '#a3865ad0';
+      ctx.lineWidth = 0.005 + rnd() * 0.009;
+      ctx.beginPath();
+      for (let k = 0; k <= 96; k++) {
+        const a = (k / 96) * TAU;
+        const out = r * (1 + 0.035 * Math.cos(a * 4) + 0.02 * Math.cos(a * 8 + i));
+        ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a) * out, Math.sin(a) * out);
+      }
+      ctx.stroke();
+    }
+    for (const [a, from, to, w] of [[0.5, 0.05, 0.43, 0.02], [1.2, 0.16, 0.36, 0.011]]) {
+      turned(f, () => {
+        ctx.rotate(a);
+        fill(ctx, '#6d5a43', () => shape(ctx, [[from, 0], [(from + to) / 2, -w / 2], [to, -0.004], [(from + to) / 2 + 0.03, w / 2]]));
+      });
+    }
+  } else {
+    // The grain bends round its knots; half the lines drawn, half a turn makes the rest.
+    const knots: [number, number, number][] = h > 0.6 ? [[-0.2, -h * 0.42, 0.055]] : [];
+    const bend = (x: number, y: number) => {
+      let out = x + 0.012 * Math.sin(y * 3.1 + x * 9);
+      for (const [kx, ky, r] of knots) {
+        const [dx, dy] = [x - kx, (y - ky) / 2.4];
+        out += (dx < 0 ? -1 : 1) * r * 1.25 * Math.exp(-(dx * dx + dy * dy) / (r * r * 2.6));
+      }
+      return out;
+    };
+    const ridge = (x: number, y0: number, y1: number, w: number, color: string) =>
+      turned(f, () => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (let k = 0; k <= 40; k++) {
+          const y = y0 + ((y1 - y0) * k) / 40;
+          ctx[k ? 'lineTo' : 'moveTo'](bend(x, y), y);
+        }
+        ctx.stroke();
+      });
+    // Broad bands of tone first, then the ridges, each dark with a lit lip.
+    for (let i = 0; i < 9; i++) ridge(-0.5 + rnd() * 0.5, -h, h, 0.03 + rnd() * 0.05, i % 2 ? '#d8c6a448' : '#fbf5e870');
+    for (let i = 0; i < 15; i++) {
+      const x = -0.49 + (i / 15) * 0.5 + rnd() * 0.02;
+      const whole = i % 3 === 0;
+      const y0 = whole ? -h : -h + rnd() * h * 1.4;
+      const y1 = whole ? h : Math.min(h, y0 + (0.35 + rnd() * 0.7) * h);
+      const w = 0.004 + rnd() * 0.007;
+      ridge(x + w, y0, y1, w, '#fffaf0a0');
+      ridge(x, y0, y1, w, i % 4 ? '#c0aa86b0' : '#94794f98');
+    }
+    // Splits where it dried: dark, thin at both ends.
+    for (const [x, y, l, w] of [[-0.36, h * 0.3, h * 0.5, 0.02], [-0.08, -h * 0.25, h * 0.42, 0.014]] as const) {
+      const at = (k: number, s: number) => [bend(x, y + (k - 0.5) * l) + (s * w * Math.sin(k * Math.PI)) / 2, y + (k - 0.5) * l];
+      turned(f, () => {
+        fill(ctx, '#f5eddc', () => shape(ctx, [...[0, 0.25, 0.5, 0.75, 1].map((k) => at(k, 1)), ...[1, 0.75, 0.5, 0.25, 0].map((k) => at(k, -1))].map(([px, py]) => [px + 0.007, py])));
+        fill(ctx, '#6b5236', () => shape(ctx, [...[0, 0.25, 0.5, 0.75, 1].map((k) => at(k, 1)), ...[1, 0.75, 0.5, 0.25, 0].map((k) => at(k, -1))]));
+      });
+    }
+    for (const [x, y, r] of knots)
+      turned(f, () => {
+        for (const [k, color] of [[1, '#8d7657'], [0.74, '#b59d7b'], [0.5, '#846c4e'], [0.24, '#594631']] as const) fill(ctx, color, () => ctx.ellipse(x, y, r * 0.72 * k, r * 1.25 * k, 0, 0, TAU));
+      });
+    // Barnacles: a small colony by one edge, each a pale cone with a dark mouth.
+    const colony = Array.from({ length: 11 }, (_, i) => [0.36 + Math.cos(i * 2.4) * 0.028 * Math.sqrt(i) , -h * 0.62 + Math.sin(i * 2.4) * 0.045 * Math.sqrt(i), 0.013 + rnd() * 0.014]);
+    turned(f, () => {
+      for (const [x, y, r] of colony) {
+        fill(ctx, '#8f8068', () => ctx.arc(x, y, r * 1.18, 0, TAU));
+        fill(ctx, '#f6f1e6', () => ctx.arc(x, y, r, 0, TAU));
+        fill(ctx, '#cfc4b0', () => ctx.arc(x, y, r * 0.62, 0, TAU));
+        fill(ctx, '#54483a', () => ctx.ellipse(x, y, r * 0.24, r * 0.4, x * 40, 0, TAU));
+      }
+    });
+  }
+  gathered(f, ['#b79f78', '#d2bd98', '#f7efdd'], 0.17);
+}
+
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster, limestone, driftwood };
 const maps = new Map<BlockLook, THREE.CanvasTexture>();
 
 /** Where a look's faces lie in its picture, in tiles from the top: an end, then its sides by the cubes in them. */

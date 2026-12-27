@@ -397,6 +397,12 @@ body[data-theme='splatter'] .brand h1 {
   text-shadow: 0 2px 0 #a34a35, 0 4px 14px rgba(60, 30, 14, 0.55);
 }
 
+/* Coral Cay's reef runs behind the controls' line. */
+body[data-theme='lagoon'] .help {
+  color: #f4fffd;
+  text-shadow: 0 1px 2px rgba(4, 40, 66, 0.95), 0 0 5px rgba(4, 40, 66, 0.7);
+}
+
 /* Lit floorboards and thrown paint behind the controls' line. */
 body[data-theme='splatter'] .help {
   color: #fff6e6;

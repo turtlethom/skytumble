@@ -32,15 +32,19 @@ describe("Coral Cay's surroundings", () => {
         ...routes.flatMap((s, i) => (s ? [{ x: s.x, y: input.seaY, z: s.z, r: input.routes[i] }] : [])),
       ];
       for (const cam of input.views) {
-        const on = input.board.map((c) => c.clone().project(cam));
-        const [x0, x1] = [Math.min(...on.map((p) => p.x)), Math.max(...on.map((p) => p.x))];
-        const [y0, y1] = [Math.min(...on.map((p) => p.y)), Math.max(...on.map((p) => p.y))];
+        // The board's faces on screen: a point is off it when it's off all of them.
+        const c = input.board.map((b) => b.clone().project(cam));
+        const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]].map((f) => f.map((n) => c[n]));
+        const onFace = (f: THREE.Vector3[], p: THREE.Vector3) => {
+          const turns = f.map((a, n) => (f[(n + 1) % 4].x - a.x) * (p.y - a.y) - (f[(n + 1) % 4].y - a.y) * (p.x - a.x));
+          return turns.every((t) => t > 0) || turns.every((t) => t < 0);
+        };
         for (const l of loops) {
           for (let k = 0; k < 12; k++) {
             const a = (k / 12) * Math.PI * 2;
             const p = screen(cam, l.x + Math.cos(a) * l.r, l.y, l.z + Math.sin(a) * l.r);
             if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue;
-            expect(p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1).toBe(true);
+            expect(faces.some((f) => onFace(f, p))).toBe(false);
           }
         }
       }

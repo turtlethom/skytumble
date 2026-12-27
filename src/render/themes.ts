@@ -259,7 +259,7 @@ const HOLLOW: Theme = {
 
 /**
  * Coral Cay, world 8, the water world (grilling 2026-11-27, session 2): sunny lagoon islands floating high
- * over a bright sea. Golden sand, darker than Frost's snow; a dark teak block; turquoise raised water in gray
+ * over a bright sea. Golden sand, darker than Frost's snow; a driftwood block (dark teak until 2026-12-26); turquoise raised water in gray
  * stone banks; every wall a weathered timber pier, so gray on the sand is only ever a pushable stone or the
  * water's stonework (the user, 2026-11-27: "go with piers"). The tile sheet stage: no palms, waterfalls or
  * sea life yet.
@@ -269,7 +269,7 @@ const LAGOON: Theme = {
   sky: 'lagoon',
   hemi: { sky: 0xe4f6ff, ground: 0x9c8a62, intensity: 1.45 },
   sun: { color: 0xfff0d4, intensity: 2.25 },
-  block: { color: 0x5a3820, edge: 0x2a190c, roughness: 0.7, grain: 0x3f2614 },
+  block: { color: 0xefe4cf, edge: 0x5d4326, roughness: 0.9, look: 'driftwood' },
   floor: { color: 0xdfb874, detail: [0xbf9150, 0xcfa564, 0xdfb874, 0xecca8c], style: 'sand' },
   earth: { soil: 0xb98a58, hanging: 0xa27548, style: 'rock' },
   fragile: { light: 0xcdb48c, dark: 0x9d8660, weathered: true },

@@ -24,6 +24,11 @@ const SEA_DISTS = [80, 92, 104, 118, 132, 148, 165];
 /** How much of the drop to the sea a waterfall may pour, longest first, and the least it may. */
 const FALL_REACH = [1, 0.7, 0.5, 0.35, 0.25];
 const MIN_FALL = 6;
+/** Islands that are plenty for one turn: past this none is added for it. */
+const ENOUGH = 2;
+/** How many of the 12 points round its sand may hide behind the board, where a turn has no room for a whole one. */
+const TUCK = 5;
+const TUCK_SIZES = [...SIZES, 0.32];
 /** Up to where on screen (NDC) the sea is solid, before it fades into the sky (makeSea fades from 0.9 of the height). */
 const SEA_SOLID = 0.72;
 /** How far from the board's outline on screen anything keeps, in screen halves (NDC). */
@@ -74,6 +79,30 @@ const BODY = SHAPE + 22;
 const unit = (n: number) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * Math.PI * 2), Math.sin((i / n) * Math.PI * 2)]);
 const RINGS = { 4: unit(4), 6: unit(6), 8: unit(8), 12: unit(12) };
 
+/** The edges of the smallest convex shape round some points, facing out. */
+function outline(points: number[][]): number[][] {
+  const sorted = points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (ps: number[][]) => {
+    const out: number[][] = [];
+    for (const p of ps) {
+      while (out.length > 1) {
+        const [a, b] = [out[out.length - 2], out[out.length - 1]];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 1e-9) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  const round = [...half(sorted), ...half([...sorted].reverse())];
+  return round.map((a, i) => {
+    const b = round[(i + 1) % round.length];
+    const [nx, ny] = [b[1] - a[1], a[0] - b[0]];
+    const long = Math.sqrt(nx * nx + ny * ny) || 1;
+    return [nx / long, ny / long, (nx * a[0] + ny * a[1]) / long];
+  });
+}
+
 const meets = (a: Box, b: Box, pad: number) => a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.y0 < b.y1 + pad && a.y1 > b.y0 - pad;
 
 /**
@@ -83,17 +112,10 @@ const meets = (a: Box, b: Box, pad: number) => a.x0 < b.x1 + pad && a.x1 > b.x0 
 export function settle(input: SettleInput): { islands: (IslandSpot | null)[]; routes: ({ x: number; z: number } | null)[] } {
   const { views, board, center, scale, seaY, hud } = input;
   const probe = new THREE.Vector3();
-  const rects = views.map((cam) => {
-    const r = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
-    for (const c of board) {
-      const p = probe.copy(c).project(cam);
-      r.x0 = Math.min(r.x0, p.x);
-      r.x1 = Math.max(r.x1, p.x);
-      r.y0 = Math.min(r.y0, p.y);
-      r.y1 = Math.max(r.y1, p.y);
-    }
-    return r;
-  });
+  // The board's outline on screen at each turn, as its edges: [nx, ny, d], a point's distance outside one being nx x + ny y - d.
+  // The outline itself, not the box round it: a wide board narrows into the distance, and its box left no room for an
+  // island in the opening view of eight levels (2026-12-27).
+  const edges = views.map((cam) => outline(board.map((c) => probe.copy(c).project(cam).toArray())));
   // How deep the board's far side lies from each turn (NDC depth), for islands that may stand behind it.
   const farSide = views.map((cam) => Math.max(...board.map((c) => probe.copy(c).project(cam).z)));
   // Each turn's matrices, unpacked: into the camera's space, then onto the screen (a perspective matrix is mostly
@@ -132,15 +154,33 @@ export function settle(input: SettleInput): { islands: (IslandSpot | null)[]; ro
   const offScreen = () => at[2] > 1 || Math.abs(at[0]) > 1 || Math.abs(at[1]) > 1;
   /** Whether the last point projected keeps this far off the board's outline at this turn. */
   const offBoard = (v: number, margin: number) => {
-    const r = rects[v];
-    return at[0] < r.x0 - margin || at[0] > r.x1 + margin || at[1] < r.y0 - margin || at[1] > r.y1 + margin;
+    for (const e of edges[v]) if (e[0] * at[0] + e[1] * at[1] - e[2] > margin) return true;
+    return false;
   };
-  /** Whether the first `n` points stay clear of the board on screen at every turn. */
+  /** Whether the first `n` points stay clear of the board on screen at every turn, all of them past one same edge, so no corner of it pokes in. */
   const clear = (n: number, margin: number) => {
     for (let v = 0; v < views.length; v++) {
-      for (let i = 0; i < n; i++) {
+      let past = (1 << edges[v].length) - 1;
+      for (let i = 0; i < n && past; i++) {
         point(v, i);
-        if (!offScreen() && !offBoard(v, margin)) return false;
+        if (offScreen()) continue;
+        for (let e = 0; e < edges[v].length; e++) {
+          const [nx, ny, d] = edges[v][e];
+          if (nx * at[0] + ny * at[1] - d <= margin) past &= ~(1 << e);
+        }
+      }
+      if (!past) return false;
+    }
+    return true;
+  };
+  /** Whether at every turn the palms and most of the sand clear the board (`behind` sees to it the rest lies behind it). */
+  const tucked = () => {
+    for (let v = 0; v < views.length; v++) {
+      let hid = 0;
+      for (let i = 0; i < CROWN; i++) {
+        point(v, i);
+        if (offScreen() || offBoard(v, TOP_MARGIN)) continue;
+        if (i >= 12 || ++hid > TUCK) return false;
       }
     }
     return true;
@@ -252,8 +292,11 @@ export function settle(input: SettleInput): { islands: (IslandSpot | null)[]; ro
   const boxes: Box[][] = views.map(() => []);
   const islands: (IslandSpot | null)[] = input.islands.map(() => null);
   let next = 0;
-  for (let round = 0; round < 2; round++) {
+  // Two rounds with every top in full view, then one for any turn still without an island, its near sand behind the board.
+  for (let round = 0; round < 3; round++) {
+    const tucks = round === 2;
     for (let v = 0; v < views.length && next < islands.length; v++) {
+      if (boxes[v].length >= (tucks ? 1 : ENOUGH)) continue;
       const isle = input.islands[next];
       let best: (IslandSpot & { score: number; seen: (Box | null)[] }) | null = null;
       for (let deg = 0; deg < 360; deg += 5) {
@@ -264,18 +307,18 @@ export function settle(input: SettleInput): { islands: (IslandSpot | null)[]; ro
           for (const top of ISLAND_TOPS) {
             if (hopeless(v, x, top, z, isle.radius)) continue;
             // The biggest size that frames whole from this turn.
-            for (const k of SIZES) {
+            for (const k of tucks ? TUCK_SIZES : SIZES) {
               const [r, d] = [isle.radius * k, isle.depth * k];
               // Its top (sand, pool, palms) has to show; its rock may tuck behind the board.
               ring(0, x, top, z, r, 12);
-              ring(12, x, top + 7 * k, z, r * 0.5, 4);
+              ring(12, x, top + 9 * k, z, r * 0.6, 4);
               put(CROWN, x, top - d, z);
               if (!measure(v) || hud.some((h) => meets(box, h, 0.02))) continue;
               const score = box.x1 - box.x0;
               if (best && score <= best.score) break;
               // Clear of the board from every turn (sand, palms, gulls, rock, the fall), its fall only
               // where its top shows, and off the islands already shown at any turn it shows at.
-              if (!clear(CROWN, TOP_MARGIN)) continue;
+              if (!(tucks ? tucked() : clear(CROWN, TOP_MARGIN))) continue;
               // Gulls wheel up to 12 out and 10 up, by their island's size (fly).
               const g = Math.max(k, GULL_MIN);
               ring(SHAPE, x, top + 11 * g, z, 13 * g, 8);

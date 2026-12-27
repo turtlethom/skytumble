@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Scenery, intoTheSky, seeded, softDot } from './scenery';
 import { Box, GULL_MIN, settle } from './settle';
+import { ATOLL_R, type Landmarks, type Spot, Reef, makeWater, underwater } from './reef';
+import { Manta, Turtle } from './reeflife';
+import { buildIsle, makeIsle, fallGeometry, fallMaterial, fallOut, poolMaterial, splashMaterial } from './isles';
 
 /**
- * Coral Cay's surroundings (world 8): the board floats high over a bright lagoon. The sea lies far below,
- * glinting, with coral shallows. Far off and low, sandstone islands float over it: palms and bushes on
- * their sand, a spring pool on each whose stream runs to the edge and pours off as a waterfall into the
- * sea. Gulls wheel round the islands; sailboats, dolphins, a school of rays and shoals of fish keep to the
- * open sea.
+ * Coral Cay's surroundings (world 8): the board floats high over a clear lagoon. Far below the glinting surface lies a living
+ * reef with a landmark to each turn (reef.ts). Off and low, sandstone islands float over it, each with a hill, palms, and a
+ * spring whose creek runs to the edge and pours off into the sea (isles.ts). Gulls wheel round the islands; sailboats, dolphins, a school of rays, and shoals of fish keep to the
+ * open sea, and a manta ray and a turtle cross the view now and then (reeflife.ts).
  *
  * Nothing ever hides while the view turns. `frame` gets the camera at its four resting turns, and every
  * island and every route at sea is settled, once per level, where it shows clear of the board from all
@@ -16,23 +18,9 @@ import { Box, GULL_MIN, settle } from './settle';
  * board's camera stands farther back. If it runs slowly, cut the boats first, then the fish, then palm sway.
  */
 
-/** The sea's turquoise, its lit crests, and the pale haze it fades into up the screen. */
-const SEA = '#2fb3c0';
-const CREST = 'rgba(232, 255, 252, 0.3)';
+/** The sea's lit crests, and the pale haze it fades into up the screen. */
+const CREST = 'rgba(232, 255, 252, 0.34)';
 const HAZE = 0xcfeef0;
-const SAND = new THREE.Color(0xe6c27e);
-const SAND_DARK = new THREE.Color(0xc9a160);
-const ROCK_LIGHT = new THREE.Color(0xc99a68);
-const ROCK_DARK = new THREE.Color(0x8e6644);
-const TRUNK = new THREE.Color(0x8a6a4a);
-const FROND = [0x3f8f3c, 0x4fa246, 0x35803a];
-const GRASS = new THREE.Color(0x6aa84a);
-const GRASS_DARK = new THREE.Color(0x4f8f3a);
-const BUSH = [0x3c8a3e, 0x4a9a44, 0x2f7a3a];
-const STONE = new THREE.Color(0xb8a993);
-const STONE_DARK = new THREE.Color(0x8f826f);
-const VINE = new THREE.Color(0x3f7f3a);
-const FLOWERS = [0xf06a8a, 0xffd45a, 0xffffff, 0xf59a4a];
 
 /** Sizes are for a board ten tiles across (BASE); `place` scales the whole scene with the board. */
 const BASE = 10;
@@ -55,11 +43,21 @@ const FISH_PER_SHOAL = 60;
 const PODS = 2;
 const PER_POD = 3;
 const SPARKLES = 260;
+/**
+ * The big swimmers' passes: the first this soon, one every so often, edge to edge in this long (seconds); how far down they swim,
+ * how far out they'd rather, half their span, and the water they need under it all, wings down and banking (swimway.ts).
+ */
+const PASS_EVERY = 46;
+const MANTA = { first: 11, lasts: 15, deep: 3.2, lane: 58, half: 8, need: 6.2, size: 1.9 };
+/** The turtle keeps to the near water, below the board on screen, where it isn't covered. */
+const TURTLE = { first: 28, lasts: 27, deep: 1.8, lane: 36, half: 4, need: 4.4, size: 1.7 };
+/** Where on screen (NDC) a landmark may lie, best first among equals. */
+const LANDMARK_AT = [[0.6, 0.42], [-0.6, 0.42], [0.62, 0.1], [-0.62, 0.1], [0.58, -0.32], [-0.58, -0.32], [0.3, 0.55], [-0.3, 0.55]];
 const LEAP_SECONDS = 1.5;
-/** How far a waterfall leans out from the island as it drops, in radians, so it clears the rock. */
-const FALL_LEAN = 0.06;
+/** How far a waterfall is thrown out from the edge, bending over as it goes. */
+const FALL_KICK = 0.42;
 
-type Uniforms = { uHeight: { value: number }; uHaze: { value: THREE.Color } };
+type Uniforms = { uHeight: { value: number }; uHaze: { value: THREE.Color }; uTime: { value: number } };
 
 /**
  * A see-through material whose color sinks into the haze up the screen; it thins out into the page's sky
@@ -76,10 +74,18 @@ function hazed<T extends THREE.Material>(mat: T, uniforms: Uniforms, near: numbe
   return mat;
 }
 
-/** A solid material that only sinks into the haze up the screen, never thinning out (see-through rock read as glass). */
-function hazedSolid<T extends THREE.Material>(mat: T, uniforms: Uniforms, near = 0.05, far = 0.25): T {
+/** A solid material that only sinks into the haze up the screen, never thinning out (see-through rock read as glass); `wind` sways it by its `sway` attribute. */
+function hazedSolid<T extends THREE.Material>(mat: T, uniforms: Uniforms, near = 0.05, far = 0.25, wind = false): T {
+  mat.customProgramCacheKey = () => `hazed ${near} ${far} ${wind}`;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    if (wind)
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;').replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+  float gust = sin(uTime * 0.9 + position.x * 0.35 + position.z * 0.25) + 0.4 * sin(uTime * 2.3 + position.x * 1.3);
+  transformed += sway * vec3(gust, -0.35 * abs(gust), gust * 0.6);`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uHeight;\nuniform vec3 uHaze;')
       .replace(
@@ -117,52 +123,30 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
   return tex;
 }
 
-/** Small waves on the sea: lit crests on one flat turquoise (any shading shows as squares where it repeats). */
+/** Small waves on the sea: lit crests in twos and threes on clear water, on a big sheet so they don't show as squares where it repeats. */
 function seaTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const rnd = seeded(41);
   const tex = canvasTexture(size, size, (ctx) => {
-    ctx.fillStyle = SEA;
-    ctx.fillRect(0, 0, size, size);
     ctx.strokeStyle = CREST;
-    for (let i = 0; i < 34; i++) {
-      const [x, y, w] = [rnd() * size, rnd() * size, 4 + rnd() * 8];
-      ctx.lineWidth = 1 + rnd() * 1.5;
-      for (const ox of [-size, 0, size]) {
-        for (const oy of [-size, 0, size]) {
-          ctx.beginPath();
-          ctx.arc(x + ox, y + oy, w, Math.PI * 1.15, Math.PI * 1.85);
-          ctx.stroke();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 46; i++) {
+      const [x, y, w] = [rnd() * size, rnd() * size, 5 + rnd() * 9];
+      ctx.lineWidth = 1 + rnd() * 1.4;
+      for (let k = 0; k < 1 + (i % 3); k++) {
+        for (const ox of [-size, 0, size]) {
+          for (const oy of [-size, 0, size]) {
+            ctx.beginPath();
+            ctx.arc(x + ox + k * w * 1.5, y + oy + k * 3, w * (1 - k * 0.2), Math.PI * 1.2, Math.PI * 1.8);
+            ctx.stroke();
+          }
         }
       }
     }
   });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 36);
+  tex.repeat.set(13, 13);
   tex.anisotropy = 4;
-  return tex;
-}
-
-/** Fresh water in a pool or stream: bright turquoise with lit ripple lines, tiling. */
-function freshTexture(): THREE.CanvasTexture {
-  const size = 64;
-  const rnd = seeded(17);
-  const tex = canvasTexture(size, size, (ctx) => {
-    ctx.fillStyle = '#5fd6e0';
-    ctx.fillRect(0, 0, size, size);
-    ctx.strokeStyle = 'rgba(240, 255, 255, 0.75)';
-    for (let i = 0; i < 9; i++) {
-      const [x, y, w] = [rnd() * size, rnd() * size, 3 + rnd() * 6];
-      ctx.lineWidth = 1 + rnd();
-      for (const oy of [-size, 0, size]) {
-        ctx.beginPath();
-        ctx.moveTo(x - w, y + oy);
-        ctx.quadraticCurveTo(x, y + oy - 2, x + w, y + oy);
-        ctx.stroke();
-      }
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
@@ -177,89 +161,6 @@ function softDisc(): THREE.CanvasTexture {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   });
-}
-
-/** Shallows over a reef: pale water fading out at the rim, with coral heads in the middle. */
-function reefTexture(seed: number): THREE.CanvasTexture {
-  const size = 128;
-  const rnd = seeded(seed);
-  return canvasTexture(size, size, (ctx) => {
-    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    g.addColorStop(0, 'rgba(160, 236, 226, 0.95)');
-    g.addColorStop(0.55, 'rgba(140, 228, 218, 0.7)');
-    g.addColorStop(1, 'rgba(140, 228, 218, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, size, size);
-    // A few coral heads, muted under the water: many bright ones read as confetti from this far.
-    const corals = ['214, 140, 128', '206, 160, 112', '120, 170, 150', '170, 150, 190'];
-    for (let i = 0; i < 16; i++) {
-      const a = rnd() * Math.PI * 2;
-      const r = Math.sqrt(rnd()) * size * 0.26;
-      const [x, y, w] = [size / 2 + Math.cos(a) * r, size / 2 + Math.sin(a) * r, 3 + rnd() * 4];
-      const c = corals[Math.floor(rnd() * corals.length)];
-      const blob = ctx.createRadialGradient(x, y, 0, x, y, w);
-      blob.addColorStop(0, `rgba(${c}, 0.45)`);
-      blob.addColorStop(1, `rgba(${c}, 0)`);
-      ctx.fillStyle = blob;
-      ctx.fillRect(x - w, y - w, w * 2, w * 2);
-    }
-  });
-}
-
-/** A falling sheet's streaks, running down, on a clear canvas. */
-function fallTexture(): THREE.CanvasTexture {
-  const rnd = seeded(12);
-  const tex = canvasTexture(64, 128, (ctx) => {
-    ctx.fillStyle = 'rgba(210, 248, 250, 0.6)';
-    ctx.fillRect(0, 0, 64, 128);
-    for (let i = 0; i < 26; i++) {
-      const [x, y, len] = [rnd() * 64, rnd() * 128, 20 + rnd() * 50];
-      ctx.fillStyle = `rgba(255,255,255,${0.4 + rnd() * 0.5})`;
-      for (const oy of [-128, 0, 128]) ctx.fillRect(x, y + oy, 1 + rnd() * 2, len);
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 4);
-  return tex;
-}
-
-/** A palm's leaning trunk: a tapered tube along a curve, ending where the crown sits. */
-function trunkGeometry(height: number, lean: number): { geometry: THREE.BufferGeometry; top: THREE.Vector3 } {
-  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(lean * 0.2, height * 0.6, 0), new THREE.Vector3(lean, height, 0));
-  const tube = new THREE.TubeGeometry(curve, 8, 0.26, 6, false);
-  const p = tube.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) / height;
-    const c = curve.getPoint(THREE.MathUtils.clamp(t, 0, 1));
-    p.setXYZ(i, c.x + (p.getX(i) - c.x) * (1 - t * 0.4), p.getY(i), c.z + (p.getZ(i) - c.z) * (1 - t * 0.4));
-  }
-  const color = new THREE.Color();
-  return {
-    // Ringed bark.
-    geometry: colored(tube, (_x, y) => color.copy(TRUNK).multiplyScalar(0.8 + 0.25 * Math.abs(Math.sin(y * 5)))),
-    top: curve.getPoint(1),
-  };
-}
-
-/** A palm's crown: drooping fronds round a point at its local origin, with coconuts. */
-function crownGeometry(seed: number): THREE.BufferGeometry {
-  const rnd = seeded(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  const FRONDS = 9;
-  for (let i = 0; i < FRONDS; i++) {
-    const len = 2.4 + rnd() * 0.8;
-    const frond = new THREE.PlaneGeometry(0.85, len, 1, 6).translate(0, len / 2, 0).rotateX(-Math.PI / 2);
-    const p = frond.attributes.position;
-    for (let v = 0; v < p.count; v++) {
-      const along = -p.getZ(v) / len;
-      p.setX(v, p.getX(v) * (1 - along * 0.75));
-      p.setY(v, along * 0.9 - along * along * 1.9);
-    }
-    frond.rotateY((i / FRONDS) * Math.PI * 2 + rnd() * 0.4);
-    parts.push(colored(frond, FROND[i % FROND.length]));
-  }
-  for (let i = 0; i < 3; i++) parts.push(colored(new THREE.SphereGeometry(0.18, 6, 4).translate(Math.cos(i * 2.1) * 0.22, -0.22, Math.sin(i * 2.1) * 0.22), 0x6b4a2a));
-  return mergeGeometries(parts);
 }
 
 /** A gull's parts, facing +x: body with head, yellow beak and tail; each wing an arm and a hand hinged at the wrist. */
@@ -322,136 +223,23 @@ function rayGeometry(): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
 }
 
-/**
- * A floating island, local y = 0 at its sand: a sand top over an upside-down cone of layered sandstone,
- * vines hanging off it, grass, bushes, flowers and boulders on top, a spring pool ringed with stones and its
- * stream running out to the edge at `fallAngle`, where the waterfall pours off. Palms are added by the
- * caller where `palmSpots` says.
- */
-function islandParts(radius: number, depth: number, seed: number) {
-  const rnd = seeded(seed);
-  const phase = rnd() * 6.28;
-  const lump = (a: number) => 1 + 0.12 * Math.sin(a * 3 + phase) + 0.06 * Math.sin(a * 7 + phase * 2);
-  const parts: THREE.BufferGeometry[] = [];
-  const color = new THREE.Color();
-  // The sand: a lumpy slab.
-  const sand = new THREE.CylinderGeometry(radius, radius * 1.01, 0.8, 36, 1).translate(0, -0.4, 0);
-  {
-    const p = sand.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const f = lump(Math.atan2(p.getZ(i), p.getX(i)));
-      p.setXYZ(i, p.getX(i) * f, p.getY(i), p.getZ(i) * f);
-    }
-  }
-  sand.computeVertexNormals();
-  parts.push(colored(sand, (x, _y, z) => color.copy(SAND_DARK).lerp(SAND, 0.6 + 0.4 * Math.sin(x * 0.7 + z * 0.9))));
-  // The rock below: a cylinder narrowing almost to a point (three's ConeGeometry with several height
-  // segments leaves out half its triangles), rougher toward the tip so its top stays under the sand's rim.
-  const rock = new THREE.CylinderGeometry(radius * 0.97, radius * 0.05, depth, 36, 9);
-  {
-    const p = rock.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-      const down = (depth / 2 - y) / depth;
-      const f = lump(Math.atan2(z, x)) * (1 + (rnd() - 0.5) * 0.22 * Math.min(1, down * 4));
-      p.setXYZ(i, x * f, y, z * f);
-    }
-  }
-  rock.translate(0, -0.8 - depth / 2, 0);
-  rock.computeVertexNormals();
-  parts.push(
-    colored(rock, (x, y, z) => {
-      const b = 0.5 + 0.35 * Math.sin(y * 1.4 + 0.4 * Math.sin(x * 0.5 + z * 0.4)) + 0.15 * Math.sin(y * 3.7);
-      return color.copy(ROCK_DARK).lerp(ROCK_LIGHT, THREE.MathUtils.clamp(b, 0, 1));
-    }),
-  );
-  const edge = (a: number) => radius * lump(a);
-  const onTop = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
-  // The spring: a pool partway out, its stream running on out to the edge.
-  const fallAngle = rnd() * Math.PI * 2;
-  const poolR = radius * (0.17 + rnd() * 0.05);
-  const poolAt = radius * 0.32;
-  const [px, pz] = onTop(fallAngle, poolAt);
-  // Vines hanging off the rim, but not across the waterfall.
-  for (let i = 0; i < 9; i++) {
-    const a = fallAngle + 0.5 + (i / 9) * (Math.PI * 2 - 1);
-    const len = 1.5 + rnd() * 3.5;
-    const r = edge(a) * 0.98;
-    const vine = new THREE.PlaneGeometry(0.28, len, 1, 4).translate(0, -len / 2 - 0.6, 0);
-    const p = vine.attributes.position;
-    for (let v = 0; v < p.count; v++) p.setZ(v, Math.sin(-p.getY(v) * 1.3) * 0.12);
-    vine.rotateY(Math.PI / 2 - a).translate(Math.cos(a) * r, 0, Math.sin(a) * r);
-    parts.push(colored(vine, VINE));
-  }
-  // Grass on the side away from the pool's stream, under the palms.
-  const grassAngle = fallAngle + Math.PI;
-  const [gx, gz] = onTop(grassAngle, radius * 0.18);
-  const grass = new THREE.CircleGeometry(radius * 0.62, 20).rotateX(-Math.PI / 2);
-  {
-    const p = grass.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const [x, z] = [p.getX(i), p.getZ(i)];
-      const f = 1 + 0.18 * Math.sin(Math.atan2(z, x) * 5 + phase);
-      p.setXYZ(i, x * f + gx, 0.06, z * f + gz);
-    }
-  }
-  parts.push(colored(grass, (x, _y, z) => color.copy(GRASS_DARK).lerp(GRASS, 0.5 + 0.5 * Math.sin(x * 1.3 + z * 0.8))));
-  // The pool's ring of stones.
-  const rim = new THREE.TorusGeometry(poolR + 0.18, 0.28, 5, 18).rotateX(Math.PI / 2).scale(1, 0.55, 1).translate(px, 0.12, pz);
-  parts.push(colored(rim, (x, _y, z) => color.copy(STONE_DARK).lerp(STONE, 0.5 + 0.5 * Math.sin(x * 4.1 + z * 3.3))));
-  // Pebbles along the stream's banks.
-  const streamFrom = poolAt + poolR;
-  const streamTo = edge(fallAngle) - 0.05;
-  for (let i = 0; i < 10; i++) {
-    const t = rnd();
-    const side = rnd() < 0.5 ? -1 : 1;
-    const r = streamFrom + (streamTo - streamFrom) * t;
-    const [x, z] = onTop(fallAngle, r);
-    const [nx, nz] = [-Math.sin(fallAngle) * side * 0.55, Math.cos(fallAngle) * side * 0.55];
-    parts.push(colored(new THREE.DodecahedronGeometry(0.16 + rnd() * 0.12, 0).scale(1, 0.6, 1).translate(x + nx, 0.1, z + nz), STONE));
-  }
-  // Bushes and flowers on the grass, boulders on the sand.
-  for (let i = 0; i < 6; i++) {
-    const [a, r] = [grassAngle + (rnd() - 0.5) * 2.6, radius * (0.35 + rnd() * 0.4)];
-    const [x, z] = onTop(a, r);
-    const size = 0.45 + rnd() * 0.45;
-    parts.push(colored(new THREE.IcosahedronGeometry(size, 0).scale(1, 0.7, 1).translate(x, size * 0.45, z), BUSH[i % BUSH.length]));
-  }
-  for (let i = 0; i < 18; i++) {
-    const [a, r] = [grassAngle + (rnd() - 0.5) * 2.8, radius * (0.1 + rnd() * 0.55)];
-    const [x, z] = onTop(a, r);
-    parts.push(colored(new THREE.IcosahedronGeometry(0.12, 0).translate(x, 0.14, z), FLOWERS[i % FLOWERS.length]));
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = fallAngle + 0.7 + rnd() * (Math.PI * 2 - 1.4);
-    const [x, z] = onTop(a, edge(a) * (0.7 + rnd() * 0.2));
-    const size = 0.4 + rnd() * 0.5;
-    parts.push(colored(new THREE.DodecahedronGeometry(size, 0).scale(1, 0.7, 1).rotateY(rnd() * 3).translate(x, size * 0.3, z), (_x, y) => (y > size * 0.4 ? STONE : STONE_DARK)));
-  }
-  // Where palms stand: on the grass, spread out.
-  const palmSpots: [number, number][] = [];
-  const palms = radius > 7.5 ? 4 : 3;
-  for (let k = 0; k < palms; k++) palmSpots.push(onTop(grassAngle + (k - (palms - 1) / 2) * 0.75 + (rnd() - 0.5) * 0.3, radius * (0.3 + rnd() * 0.3)));
-  return { solid: mergeGeometries(parts), fallAngle, fallAt: edge(fallAngle), pool: { x: px, z: pz, r: poolR }, stream: { from: streamFrom, to: streamTo }, palmSpots, rnd };
-}
-
 interface Island {
   group: THREE.Group;
   radius: number;
   depth: number;
   fallAngle: number;
   fallAt: number;
-  /** What hangs below the sand and depends on how high the island floats: the fall and the spray, shallows on the sea. */
-  fall: THREE.Mesh;
+  /** What hangs below the sand and depends on how high the island floats: the fall and the spray, its shade on the sea. */
+  fall: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** How high the creek's lip is over the sand. */
+  lip: number;
+  /** Builds the island itself, once; null after. */
+  build: (() => void) | null;
   spray: THREE.Mesh;
-  shallows: THREE.Mesh;
+  shade: THREE.Mesh;
   /** Height of the sand once framed (local, base units), and the size it was framed at. */
   top: number;
   size: number;
-}
-interface Palm {
-  crown: THREE.Mesh;
-  phase: number;
 }
 interface Gull {
   group: THREE.Group;
@@ -485,27 +273,39 @@ interface Pod {
 
 export class LagoonScenery implements Scenery {
   readonly group = new THREE.Group();
-  private uniforms: Uniforms = { uHeight: { value: 1 }, uHaze: { value: new THREE.Color(HAZE) } };
+  private uniforms: Uniforms = { uHeight: { value: 1 }, uHaze: { value: new THREE.Color(HAZE) }, uTime: { value: 0 } };
   private seaMap = seaTexture();
-  private fallMap = fallTexture();
-  private freshMap = freshTexture();
-  private poolMap = freshTexture();
   private disc = softDisc();
   private islands: Island[] = [];
-  private palms: Palm[] = [];
   private gulls: Gull[] = [];
   private boats: Boat[] = [];
   private schools: { route: Route; mesh: THREE.InstancedMesh; offsets: THREE.Vector3[] }[] = [];
   private shoals: { route: Route; points: THREE.Points; seeds: Float32Array }[] = [];
   private pods: Pod[] = [];
-  private reefs: THREE.Mesh[] = [];
+  private water = makeWater(this.uniforms.uHaze.value);
+  private reef = new Reef(this.water);
+  private swimmers = underwater(this.water, 0.03);
+  /** A pass is set as it starts, so turning the view doesn't throw it about: across the view, one way or the other. */
+  private passers = [
+    { swimmer: new Manta(this.swimmers), ...MANTA, pass: -1, ways: [] as (THREE.CatmullRomCurve3 | null)[], way: null as THREE.CatmullRomCurve3 | null, back: false },
+    { swimmer: new Turtle(this.swimmers), ...TURTLE, pass: -1, ways: [] as (THREE.CatmullRomCurve3 | null)[], way: null as THREE.CatmullRomCurve3 | null, back: false },
+  ];
+  /** The way each resting turn of the camera looks, level. */
+  private facing: THREE.Vector3[] = [];
+  /** When the next island out of view may be built. */
+  private raiseAt = 0;
   private sparkles: THREE.Points[] = [];
   private center = new THREE.Vector3();
   private scale = 1;
   private dummy = new THREE.Object3D();
 
   constructor() {
-    this.group.add(this.makeSea());
+    this.reef.group.position.y = SEA_Y;
+    this.passers.forEach(({ swimmer, size }) => {
+      swimmer.group.visible = false;
+      swimmer.group.scale.setScalar(size);
+    });
+    this.group.add(this.makeSea(), this.reef.group, ...this.passers.map((p) => p.swimmer.group));
     this.makeIslands();
     this.makeSparkles();
     this.makeBoats();
@@ -518,6 +318,8 @@ export class LagoonScenery implements Scenery {
     this.scale = THREE.MathUtils.clamp(viewSize, 8, 30) / BASE;
     this.group.position.copy(this.center);
     this.group.scale.setScalar(this.scale);
+    this.water.uSea.value = SEA_Y * this.scale;
+    this.water.uScale.value = this.scale;
     const rnd = seeded(23);
     for (const pts of this.sparkles) {
       const pos = pts.geometry.attributes.position;
@@ -567,16 +369,67 @@ export class LagoonScenery implements Scenery {
       s.points.visible = !!r;
       if (r) s.route = r;
     }
-    // Reefs under the schools and shoals: static, so allowed anywhere they fall.
-    const homes = [...this.schools.filter((s) => s.mesh.visible).map((s) => s.route), ...this.shoals.filter((s) => s.points.visible).map((s) => s.route)];
-    this.reefs.forEach((reef, i) => {
-      const h = homes[i];
-      reef.visible = !!h;
-      if (h) reef.position.set(h.x, SEA_Y + 0.05, h.z);
+    const swum = [...this.boats.filter((b) => b.mesh.visible).map((b) => b.route),
+      ...this.schools.filter((s) => s.mesh.visible).map((s) => s.route), ...this.pods.filter((p) => Number.isFinite(p.t)).map((p) => p.route)];
+    // Each swimmer's way at each turn; the coral keeps low along them.
+    const others = [...this.schools.filter((s) => s.mesh.visible), ...this.shoals.filter((s) => s.points.visible)].map(({ route }) => ({ x: route.x, z: route.z, r: route.radius + 4 }));
+    this.facing = views.map((cam) => cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize());
+    this.reef.lay(
+      this.landmarks(views, board, swum),
+      this.passers.flatMap(({ lane, half, need }) => this.facing.map((ahead) => ({ lane, half, need, others, ahead }))),
+    );
+    this.passers.forEach((p, i) => {
+      p.ways = this.facing.map((_, turn) => {
+        const way = this.reef.ways[i * views.length + turn];
+        return way && new THREE.CatmullRomCurve3(way.map(({ x, z }) => new THREE.Vector3(x, 0, z)));
+      });
+      // Off to its new way at its next pass.
+      p.way = null;
     });
   }
 
-  /** Put an island at (x, top, z) at size k, and hang its fall, spray and shallows down to the sea. */
+  /** A landmark to each turn: the place on its screen farthest from the board, the islands and the buttons; the atoll, which stands out of the water, clear of everything's route too. */
+  private landmarks(views: THREE.PerspectiveCamera[], board: THREE.Vector3[], swum: Route[]): Landmarks {
+    const p = new THREE.Vector3();
+    const all: Box = { x0: 1, x1: -1, y0: 1, y1: -1 };
+    const taken: Spot[] = [];
+    const hud = this.hudBoxes();
+    // How far a point on screen lies outside a box, in half screen heights.
+    const outside = (b: Box, x: number, y: number, aspect: number) => Math.hypot(Math.max(b.x0 - x, x - b.x1, 0) * aspect, Math.max(b.y0 - y, y - b.y1, 0));
+    const spots = views.map((cam, turn) => {
+      const own: Box = { x0: 1, x1: -1, y0: 1, y1: -1 };
+      for (const c of board) {
+        p.copy(c).project(cam);
+        for (const b of [own, all]) [b.x0, b.x1, b.y0, b.y1] = [Math.min(b.x0, p.x), Math.max(b.x1, p.x), Math.min(b.y0, p.y), Math.max(b.y1, p.y)];
+      }
+      const isles = this.islands.filter((i) => i.group.visible).map((i) => {
+        p.copy(i.group.position).multiplyScalar(this.scale).add(this.center);
+        const r = (i.radius * i.size * this.scale) / (p.distanceTo(cam.position) * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
+        p.project(cam);
+        return { x: p.x, y: p.y, r };
+      });
+      let best = { score: -Infinity, x: 0, z: 0 };
+      for (const [x, y] of LANDMARK_AT) {
+        p.set(x, y, 0.5).unproject(cam).sub(cam.position);
+        const far = ((SEA_Y - 8) * this.scale - cam.position.y) / p.y;
+        const at = { x: (cam.position.x + p.x * far - this.center.x) / this.scale, z: (cam.position.z + p.z * far - this.center.z) / this.scale };
+        const clear = Math.min(
+          outside(own, x, y, cam.aspect),
+          ...hud.map((b) => outside(b, x, y, cam.aspect) + 0.1),
+          ...isles.map((i) => Math.hypot((i.x - x) * cam.aspect, i.y - y) - i.r),
+          ...taken.map((t) => (Math.hypot(t.x - at.x, t.z - at.z) - 34) / 30),
+          ...(turn === 1 ? swum.map((r) => (Math.hypot(r.x - at.x, r.z - at.z) - r.radius - ATOLL_R - 6) / 20) : []),
+        );
+        if (clear > best.score + 0.02) best = { score: clear, ...at };
+      }
+      taken.push(best);
+      return { x: best.x, z: best.z };
+    });
+    this.water.uCalm.value.set((all.x0 + all.x1) / 2, (all.y0 + all.y1) / 2, (all.x1 - all.x0) / 2, (all.y1 - all.y0) / 2);
+    return { wreck: spots[0], atoll: spots[1], hole: spots[2], kelp: spots[3] };
+  }
+
+  /** Put an island at (x, top, z) at size k, and hang its fall, spray and shade down to the sea. */
   private settle(isle: Island, x: number, top: number, z: number, k: number, reach: number): void {
     isle.top = top;
     isle.size = k;
@@ -585,13 +438,16 @@ export class LagoonScenery implements Scenery {
     isle.group.visible = true;
     // In the island's own units, which its size scales.
     const drop = (top - SEA_Y) / k;
-    isle.fall.scale.y = reach < 1 ? drop * reach : drop - 0.5;
-    // Spray where it reaches the sea, under its foot: it leans out as it drops (makeIslands).
+    const { lip } = isle;
+    const { uDrop, uMisty } = isle.fall.material.uniforms;
+    uDrop.value = (drop + lip) * reach;
+    // Ending short of the sea, most of it goes to mist.
+    uMisty.value = reach < 1 ? 0.6 : 0.16;
+    // The splash where it reaches the sea.
     isle.spray.visible = reach === 1;
-    const out = isle.fallAt + 0.3 + Math.sin(FALL_LEAN) * (drop - 0.5);
-    const [fx, fz] = [Math.cos(isle.fallAngle) * out, Math.sin(isle.fallAngle) * out];
-    isle.spray.position.set(fx, -drop + 0.3, fz);
-    isle.shallows.position.set(0, -drop + 0.06, 0);
+    const out = isle.fallAt + fallOut(drop + lip, FALL_KICK);
+    isle.spray.position.set(Math.cos(isle.fallAngle) * out, -drop + 0.3, Math.sin(isle.fallAngle) * out);
+    isle.shade.position.set(0, -drop + 0.06, 0);
   }
 
   /** The HUD's boxes on screen (the title, the score, the buttons), in NDC, so islands frame clear of them. */
@@ -607,19 +463,14 @@ export class LagoonScenery implements Scenery {
     });
   }
 
-  update(seconds: number, dt: number, canvasHeight: number): void {
+  update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void {
+    this.water.uTime.value = seconds % 3600;
+    this.raise(seconds, camera);
+    this.swim(seconds, camera);
     this.uniforms.uHeight.value = canvasHeight;
+    this.uniforms.uTime.value = seconds % 3600;
     this.seaMap.offset.set(seconds * 0.004, seconds * 0.0025);
-    this.fallMap.offset.y = seconds * 0.9;
-    this.freshMap.offset.y = -seconds * 0.35;
-    this.poolMap.offset.set(Math.sin(seconds * 0.4) * 0.1, seconds * 0.04);
     this.sparkles.forEach((pts, i) => ((pts.material as THREE.PointsMaterial).opacity = 0.25 + 0.55 * Math.max(0, Math.sin(seconds * 1.3 + i * 2.1))));
-    for (const p of this.palms) p.crown.rotation.z = Math.sin(seconds * 0.8 + p.phase) * 0.05;
-    for (const isle of this.islands) {
-      if (!isle.group.visible) continue;
-      const pulse = 1 + Math.sin(seconds * 2.3 + isle.radius) * 0.12;
-      isle.spray.scale.set(3.4 * pulse, 1, 3.4 * pulse);
-    }
     for (const g of this.gulls) if (g.group.visible) this.fly(g, seconds);
     for (const b of this.boats) {
       if (!b.mesh.visible) continue;
@@ -664,6 +515,54 @@ export class LagoonScenery implements Scenery {
       pos.needsUpdate = true;
     }
     for (const p of this.pods) this.leap(p, dt);
+  }
+
+  /** Build the islands: any in view at once, so none is ever missing, the others one at a time soon after, so a level opens sooner. */
+  private raise(seconds: number, camera: THREE.Camera): void {
+    const waiting = this.islands.filter((i) => i.build && i.group.visible);
+    if (!waiting.length) return;
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const seen = waiting.filter(({ group: { position: at }, radius, fallAt, size }) => {
+      const wide = (Math.max(radius * 1.2, fallAt) + 5) * size;
+      const box = new THREE.Box3(new THREE.Vector3(at.x - wide, SEA_Y, at.z - wide), new THREE.Vector3(at.x + wide, at.y + 12 * size, at.z + wide));
+      box.min.multiplyScalar(this.scale).add(this.center);
+      box.max.multiplyScalar(this.scale).add(this.center);
+      return view.intersectsBox(box);
+    });
+    if (!seen.length && seconds < this.raiseAt) return;
+    for (const isle of seen.length ? seen : waiting.slice(0, 1)) {
+      isle.build?.();
+      isle.build = null;
+    }
+    this.raiseAt = seconds + 0.4;
+  }
+
+  /** The manta and the turtle, each crossing the view now and then, through water deep enough to touch nothing (swimway.ts). */
+  private swim(seconds: number, camera: THREE.Camera): void {
+    for (const p of this.passers) {
+      const { swimmer } = p;
+      const clock = seconds + PASS_EVERY - p.first;
+      const k = (clock % PASS_EVERY) / p.lasts;
+      const pass = Math.floor(clock / PASS_EVERY);
+      if (k < 1 && p.pass !== pass) {
+        p.pass = pass;
+        // The way across the turn you're looking from, one way or the other.
+        const ahead = camera.getWorldDirection(new THREE.Vector3());
+        const turn = this.facing.reduce((best, f, i) => (f.dot(ahead) > this.facing[best].dot(ahead) ? i : best), 0);
+        p.way = p.ways[turn] ?? null;
+        p.back = pass % 2 === 0;
+      }
+      swimmer.group.visible = k < 1 && !!p.way;
+      if (k >= 1 || !p.way) continue;
+      const along = (t: number) => p.way!.getTangentAt(THREE.MathUtils.clamp(p.back ? 1 - t : t, 0, 1)).multiplyScalar(p.back ? -1 : 1);
+      const at = p.way.getPointAt(p.back ? 1 - k : k);
+      const [on, next] = [along(k), along(k + 0.02)];
+      swimmer.group.position.set(at.x, SEA_Y - p.deep + Math.sin(seconds * 0.7) * 0.3, at.z);
+      // Leaning into its turns, a little.
+      const lean = THREE.MathUtils.clamp((on.x * next.z - on.z * next.x) * 0.8, -0.05, 0.05);
+      swimmer.group.rotation.set(lean, Math.atan2(-on.z, on.x), 0, 'YXZ');
+      swimmer.update(seconds);
+    }
   }
 
   /** A gull wheels round its island, mostly gliding with wings bent at the wrist, now and then flapping, banking into the turn. */
@@ -733,8 +632,8 @@ export class LagoonScenery implements Scenery {
   }
 
   private makeSea(): THREE.Mesh {
-    // The sea reaches nearly to the top of the view, so the islands and boats sit over it; only a thin band of sky shows above.
-    const mat = hazed(new THREE.MeshBasicMaterial({ map: this.seaMap, depthWrite: false }), this.uniforms, 0.08, 0.6, 0.9, 1.0);
+    // Only the crests on it: the water's color is the reef's (reef.ts), which reaches nearly to the top of the view, so only a thin band of sky shows above.
+    const mat = hazed(new THREE.MeshBasicMaterial({ map: this.seaMap, depthWrite: false }), this.uniforms, 0, 0.3, 0.86, 1.0);
     const sea = new THREE.Mesh(new THREE.CircleGeometry(SEA_RADIUS, 64), mat);
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = SEA_Y;
@@ -745,85 +644,52 @@ export class LagoonScenery implements Scenery {
 
   private makeIslands(): void {
     const rnd = seeded(31);
-    const solid = hazedSolid(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), this.uniforms);
-    const leaves = hazedSolid(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), this.uniforms);
-    const fresh = hazedSolid(new THREE.MeshBasicMaterial({ map: this.freshMap }), this.uniforms);
-    const pool = hazedSolid(new THREE.MeshBasicMaterial({ map: this.poolMap }), this.uniforms);
-    const fallMat = hazed(new THREE.MeshBasicMaterial({ map: this.fallMap, vertexColors: true, depthWrite: false, side: THREE.DoubleSide }), this.uniforms, 0.05, 0.3, 0.97, 1.05);
-    const sprayMat = hazed(new THREE.MeshBasicMaterial({ map: this.disc, color: 0xffffff, depthWrite: false, opacity: 0.85 }), this.uniforms, 0.05, 0.3, 0.97, 1.05);
-    const reef = reefTexture(5);
-    const shallowMat = hazed(new THREE.MeshBasicMaterial({ map: reef, depthWrite: false }), this.uniforms, 0.08, 0.5, 0.97, 1.05);
-    // One fall of unit height, scaled to each island's drop, fading to spray before the sea: a curved sheet
-    // bulging outward, so it reads as falling water from any side (a flat one seen edge-on was a thin line).
-    const fallGeom = new THREE.CylinderGeometry(0.75, 0.95, 1, 10, 8, true, -Math.PI * 0.6, Math.PI * 1.2).translate(0, -0.5, 0);
-    {
-      const pos = fallGeom.attributes.position;
-      const colors = new Float32Array(pos.count * 4);
-      for (let v = 0; v < pos.count; v++) {
-        const down = -pos.getY(v);
-        colors.set([1, 1, 1, Math.min(1, Math.max(0, 1.15 - down * 1.15))], v * 4);
-      }
-      fallGeom.setAttribute('color', new THREE.BufferAttribute(colors, 4));
-    }
-    const crowns = [0, 1, 2].map((i) => crownGeometry(50 + i));
+    const solid = hazedSolid(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), this.uniforms, 0.05, 0.25, true);
+    const pool = poolMaterial(this.uniforms);
+    const splash = splashMaterial(this.uniforms);
+    const shadeMat = hazed(new THREE.MeshBasicMaterial({ map: this.disc, color: 0x06324a, depthWrite: false, opacity: 0.34 }), this.uniforms, 0, 0.3, 0.9, 1.0);
+    const sheet = fallGeometry();
     for (let i = 0; i < ISLANDS; i++) {
       // Biggest first: they're framed in this order, so the best spots go to the big ones.
       const radius = 9.5 - i * 0.45 + rnd() * 0.6;
       const depth = radius * (1.25 + rnd() * 0.4);
-      const parts = islandParts(radius, depth, 70 + i);
+      const fallAngle = rnd() * Math.PI * 2;
+      const lay = makeIsle(radius, 70 + i);
+      const fallAt = lay.lip;
       const group = new THREE.Group();
-      const trunks: THREE.BufferGeometry[] = [];
-      // The pool and its stream, a hair over the sand.
-      const water = new THREE.Mesh(new THREE.CircleGeometry(parts.pool.r, 18).rotateX(-Math.PI / 2), pool);
-      water.position.set(parts.pool.x, 0.16, parts.pool.z);
-      group.add(water);
-      const len = parts.stream.to - parts.stream.from + 0.3;
-      const streamGeom = new THREE.PlaneGeometry(0.7, len, 1, 6).rotateX(-Math.PI / 2);
-      {
-        // Meandering a little, and its texture repeating along it, not stretched.
-        const p = streamGeom.attributes.position;
-        const uv = streamGeom.attributes.uv;
-        for (let v = 0; v < p.count; v++) {
-          const along = p.getZ(v);
-          p.setX(v, p.getX(v) + Math.sin(along * 1.4 + i) * 0.18);
-          uv.setY(v, (along / 0.7) * 0.5);
+      const pour = () => {
+        const fall = new THREE.Mesh(sheet, fallMaterial(this.uniforms));
+        fall.rotation.y = Math.PI / 2 - fallAngle;
+        fall.renderOrder = 1;
+        // Its shader hangs it below its own bounds.
+        fall.frustumCulled = false;
+        fall.visible = false;
+        group.add(fall);
+        return fall;
+      };
+      const [spring, fall] = [pour(), pour()];
+      // Built when it first comes into view (`raise`): a level opens on only a few of them.
+      const build = () => {
+        const parts = buildIsle(radius, depth, 70 + i, fallAngle, i % 4);
+        const crowns = new THREE.InstancedMesh(parts.crown, solid, parts.crowns.length);
+        parts.crowns.forEach((m, n) => crowns.setMatrixAt(n, m));
+        group.add(new THREE.Mesh(parts.solid, solid), crowns, new THREE.Mesh(parts.water, pool));
+        for (const [mesh, { out, y, wide }] of [[spring, parts.spring], [fall, parts.lip]] as const) {
+          mesh.position.set(Math.cos(fallAngle) * out, y, Math.sin(fallAngle) * out);
+          mesh.material.uniforms.uWide.value = wide;
         }
-      }
-      const stream = new THREE.Mesh(streamGeom, fresh);
-      const mid = (parts.stream.from + parts.stream.to) / 2;
-      stream.position.set(Math.cos(parts.fallAngle) * mid, 0.12, Math.sin(parts.fallAngle) * mid);
-      stream.rotation.y = Math.PI / 2 - parts.fallAngle;
-      group.add(stream);
-      for (let k = 0; k < parts.palmSpots.length; k++) {
-        const [px, pz] = parts.palmSpots[k];
-        const lean = (rnd() - 0.3) * 1.8;
-        const { geometry, top: crownAt } = trunkGeometry(3.8 + rnd() * 2, lean);
-        const turn = rnd() * Math.PI * 2;
-        trunks.push(geometry.rotateY(turn).translate(px, 0, pz));
-        const crown = new THREE.Mesh(crowns[k % crowns.length], leaves);
-        crownAt.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
-        crown.position.set(px + crownAt.x, crownAt.y, pz + crownAt.z);
-        crown.rotation.y = rnd() * Math.PI * 2;
-        group.add(crown);
-        this.palms.push({ crown, phase: rnd() * 6.28 });
-      }
-      group.add(new THREE.Mesh(mergeGeometries([parts.solid, ...trunks]), solid));
-      // The fall, where the stream leaves the edge.
-      const fall = new THREE.Mesh(fallGeom, fallMat);
-      fall.position.set(Math.cos(parts.fallAngle) * (parts.fallAt - 0.45), 0.12, Math.sin(parts.fallAngle) * (parts.fallAt - 0.45));
-      fall.rotation.y = Math.PI / 2 - parts.fallAngle;
-      // Tipped outward a little, so it clears the rock as it falls.
-      fall.rotateX(-FALL_LEAN);
-      fall.renderOrder = 1;
-      group.add(fall);
-      const spray = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), sprayMat);
+        Object.assign(spring.material.uniforms, { uDrop: { value: parts.spring.drop }, uMisty: { value: 0.08 }, uKick: { value: 0.3 } });
+        fall.material.uniforms.uKick.value = FALL_KICK;
+        spring.visible = fall.visible = true;
+      };
+      const spray = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5).rotateX(-Math.PI / 2), splash);
       spray.renderOrder = -3;
       group.add(spray);
-      const shallows = new THREE.Mesh(new THREE.PlaneGeometry(radius * 3, radius * 3).rotateX(-Math.PI / 2), shallowMat);
-      shallows.renderOrder = -5;
-      group.add(shallows);
+      const shade = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2.2, radius * 2.2).rotateX(-Math.PI / 2), shadeMat);
+      shade.renderOrder = -5;
+      group.add(shade);
       group.visible = false;
-      this.islands.push({ group, radius, depth, fallAngle: parts.fallAngle, fallAt: parts.fallAt, fall, spray, shallows, top: 0, size: 1 });
+      this.islands.push({ group, radius, depth, fallAngle, fallAt, fall, lip: lay.level(lay.lip), build, spray, shade, top: 0, size: 1 });
       this.group.add(group);
     }
   }
@@ -891,7 +757,7 @@ export class LagoonScenery implements Scenery {
     const rnd = seeded(81);
     const blank: Route = { x: 0, z: 0, radius: 1, angle: 0, speed: 0 };
     // Fading out with the sea at the top of the screen, if a ray ever swims that far.
-    const rayMat = hazed(new THREE.MeshBasicMaterial({ color: 0x0c5866, depthWrite: false, opacity: 0.34 }), this.uniforms, 0, 0.3, 0.9, 1.0);
+    const rayMat = hazed(new THREE.MeshBasicMaterial({ color: 0x06283e, depthWrite: false, opacity: 0.5 }), this.uniforms, 0, 0.3, 0.9, 1.0);
     const rayGeom = rayGeometry();
     for (let s = 0; s < RAY_SCHOOLS; s++) {
       const mesh = new THREE.InstancedMesh(rayGeom, rayMat, RAYS_PER_SCHOOL);
@@ -907,7 +773,7 @@ export class LagoonScenery implements Scenery {
     for (let s = 0; s < SHOALS; s++) {
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FISH_PER_SHOAL * 3), 3));
-      const points = new THREE.Points(geom, hazed(new THREE.PointsMaterial({ map: fishMap, color: 0x0b4f5a, size: 0.75, depthWrite: false, opacity: 0.55 }), this.uniforms, 0, 0.3, 0.9, 1.0));
+      const points = new THREE.Points(geom, hazed(new THREE.PointsMaterial({ map: fishMap, color: 0xffdc7a, size: 0.8, depthWrite: false, opacity: 0.85 }), this.uniforms, 0, 0.3, 0.9, 1.0));
       points.frustumCulled = false;
       points.renderOrder = -4;
       points.visible = false;
@@ -915,13 +781,6 @@ export class LagoonScenery implements Scenery {
       for (let i = 0; i < FISH_PER_SHOAL; i++) seeds.set([rnd() * Math.PI * 2, 0.4 + Math.sqrt(rnd()) * 2.4, (rnd() < 0.85 ? 1 : -1) * (0.6 + rnd() * 0.5)], i * 3);
       this.group.add(points);
       this.shoals.push({ route: { ...blank }, points, seeds });
-    }
-    for (let i = 0; i < RAY_SCHOOLS + SHOALS; i++) {
-      const reef = new THREE.Mesh(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), hazed(new THREE.MeshBasicMaterial({ map: reefTexture(90 + i), depthWrite: false }), this.uniforms, 0.08, 0.5, 0.97, 1.05));
-      reef.renderOrder = -5;
-      reef.visible = false;
-      this.group.add(reef);
-      this.reefs.push(reef);
     }
     const dolphinGeom = dolphinGeometry();
     const dolphinMat = hazedSolid(new THREE.MeshLambertMaterial({ vertexColors: true }), this.uniforms);
