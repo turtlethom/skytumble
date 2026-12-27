@@ -2493,6 +2493,53 @@ body.at-menu .bottom {
   71% { opacity: 0; }
 }
 
+/* Coral Cay's manta follows the deep channel, clear of the atoll and the wreck, beating her wings slowly; the turtle rows
+   up over the shallows and down again. Laps of one length, set apart, so they never meet. */
+.bd-drift.bd-manta {
+  animation-name: bd-manta;
+}
+.bd-drift.bd-turtle {
+  animation-name: bd-turtle;
+}
+@keyframes bd-manta {
+  0% { transform: translate(-620px, 396px) rotate(3deg); }
+  28% { transform: translate(230px, 430px) rotate(6deg); }
+  46% { transform: translate(720px, 535px) rotate(16deg); }
+  60% { transform: translate(1030px, 660px) rotate(20deg); }
+  78% { transform: translate(1480px, 778px) rotate(9deg); }
+  100% { transform: translate(2220px, 830px) rotate(3deg); }
+}
+@keyframes bd-turtle {
+  0% { transform: translate(300px, 1000px) rotate(-38deg); }
+  30% { transform: translate(620px, 800px) rotate(-22deg); }
+  50% { transform: translate(880px, 745px) rotate(0deg); }
+  70% { transform: translate(1140px, 800px) rotate(22deg); }
+  100% { transform: translate(1460px, 1000px) rotate(38deg); }
+}
+.bd-soar {
+  animation: bd-soar 2.6s ease-in-out infinite alternate;
+}
+.bd-paddle {
+  transform-origin: 12px -14px;
+  animation: bd-paddle 1.5s ease-in-out infinite alternate;
+}
+.bd-paddle.bd-other {
+  transform-origin: 12px 14px;
+  animation-name: bd-paddle-other;
+}
+@keyframes bd-soar {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.72); }
+}
+@keyframes bd-paddle {
+  from { transform: rotate(14deg); }
+  to { transform: rotate(-38deg); }
+}
+@keyframes bd-paddle-other {
+  from { transform: rotate(-14deg); }
+  to { transform: rotate(38deg); }
+}
+
 /* A light bobs over its plinth, as it does in play. */
 .bd-bob {
   animation: bd-bob 3.2s ease-in-out var(--delay, 0s) infinite alternate;
@@ -2679,6 +2726,8 @@ body.asleep .bd-drip,
 body.asleep .bd-stray,
 body.asleep .bd-gutter,
 body.asleep .bd-shut,
+body.asleep .bd-soar,
+body.asleep .bd-paddle,
 body.asleep .bd-bob,
 body.asleep .bd-lift,
 body.asleep .bd-flow,
@@ -2709,6 +2758,8 @@ body.asleep .sm-float {
   .bd-stray,
   .bd-gutter,
   .bd-shut,
+  .bd-soar,
+  .bd-paddle,
   .bd-bob,
   .bd-lift,
   .bd-flow,

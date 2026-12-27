@@ -244,55 +244,243 @@ function gladeBackdrop(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Coral Cay: a bright lagoon far below, sandstone islands floating over it with palms on top and
-// waterfalls pouring off, sailboats on the sea, gulls (render/lagoon.ts).
+// Coral Cay: a clear sea over a living reef, seen from high above (render/reef.ts): coral gardens, a deep channel, an atoll,
+// a blue hole and a sunken galleon, a manta following the channel and a turtle over the shallows (their ways, clear of the atoll and the wreck, are in
+// style.css); green islands floating over it, each with a
+// spring, a pool and a creek pouring off its edge (render/isles.ts); gulls and a sailboat.
 
-/** A palm: a leaning trunk and a crown of fronds. */
-function palm(x: number, y: number, h: number, lean: number, trunk: string, frond: string): string {
-  const tx = x + lean * h;
-  const ty = y - h;
-  const fronds = [-150, -115, -70, -30, 10, 45]
-    .map((a) => {
-      const rad = (a * Math.PI) / 180;
-      const len = h * 0.55;
-      const ex = tx + Math.cos(rad) * len;
-      const ey = ty + Math.sin(rad) * len * 0.6 + len * 0.25;
-      const cx = tx + Math.cos(rad) * len * 0.5;
-      const cy = ty + Math.sin(rad) * len * 0.6 - len * 0.12;
-      return `M${r1(tx)} ${r1(ty)}Q${r1(cx)} ${r1(cy - h * 0.05)} ${r1(ex)} ${r1(ey)}Q${r1(cx)} ${r1(cy + h * 0.06)} ${r1(tx)} ${r1(ty)}Z`;
-    })
+/** One color turned part of the way to another: distance and depth. */
+function toward(from: string, to: string, t: number): string {
+  const [a, b] = [from, to].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** A closed, uneven round shape. */
+function cayBlob(cx: number, cy: number, rx: number, ry: number, rough: number, seed: number): string {
+  const n = 12;
+  const p = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + rough * (Math.sin(a * 2 + seed) * 0.6 + Math.sin(a * 3 + seed * 2.3) * 0.5 + Math.sin(a * 5 + seed * 4.1) * 0.25);
+    return [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k];
+  });
+  const mid = (i: number) => [(p[i % n][0] + p[(i + 1) % n][0]) / 2, (p[i % n][1] + p[(i + 1) % n][1]) / 2];
+  let d = `M${r1(mid(n - 1)[0])} ${r1(mid(n - 1)[1])}`;
+  for (let i = 0; i < n; i++) d += `Q${r1(p[i][0])} ${r1(p[i][1])} ${r1(mid(i)[0])} ${r1(mid(i)[1])}`;
+  return `${d}Z`;
+}
+
+/** A tall palm, foot at (x, y): a curved, ringed trunk, feathered fronds and coconuts. */
+function cayPalm(x: number, y: number, h: number, lean: number, tint: (c: string) => string): string {
+  const [tx, ty] = [x + lean * h, y - h];
+  const [bx, by] = [x + lean * h * 0.15, y - h * 0.62];
+  const at = (t: number) => [(1 - t) ** 2 * x + 2 * t * (1 - t) * bx + t * t * tx, (1 - t) ** 2 * y + 2 * t * (1 - t) * by + t * t * ty];
+  let rings = '';
+  for (let i = 1; i < 9; i++) {
+    const [px, py] = at(i / 9);
+    const w = h * (0.045 - 0.018 * (i / 9));
+    rings += `M${r1(px - w)} ${r1(py)}q${r1(w)} ${r1(h * 0.02)} ${r1(w * 2)} 0`;
+  }
+  const foot = h * 0.055;
+  const trunk = `<path fill="${tint('#a08562')}" d="M${r1(x - foot)} ${r1(y)}Q${r1(bx - foot * 0.5)} ${r1(by)} ${r1(tx - foot * 0.4)} ${r1(ty)}L${r1(tx + foot * 0.4)} ${r1(ty)}Q${r1(bx + foot * 0.6)} ${r1(by)} ${r1(x + foot)} ${r1(y)}Z"/><path fill="none" stroke="${tint('#6f573e')}" stroke-width="${r1(h * 0.012)}" d="${rings}"/>`;
+  // Each frond arches out and down, its leaflets hanging either side of its rib.
+  const frond = (out: number, rise: number, fall: number) => {
+    const rib = (t: number) => [tx + out * h * t, ty - rise * h * t + fall * h * t * t];
+    let d = `M${r1(tx)} ${r1(ty)}`;
+    const n = 9;
+    for (let i = 1; i <= n; i++) {
+      const [px, py] = rib(i / n);
+      d += `L${r1(px)} ${r1(py - h * 0.012)}`;
+    }
+    for (let i = n; i > 0; i--) {
+      const t = i / n;
+      const long = h * 0.17 * Math.sin(Math.PI * Math.min(0.94, t * 0.8 + 0.12));
+      const [px, py] = rib(t);
+      const [qx, qy] = rib(t - 0.6 / n);
+      d += `L${r1(px + Math.sign(out) * long * 0.25)} ${r1(py + long)}L${r1(qx)} ${r1(qy + h * 0.015)}`;
+    }
+    return `${d}Z`;
+  };
+  const dark = [frond(0.5, 0.02, 0.36), frond(-0.52, 0.04, 0.38), frond(0.2, 0.05, 0.42), frond(-0.2, 0.03, 0.44)].join('');
+  const mid = [frond(0.62, 0.3, 0.42), frond(-0.6, 0.32, 0.44), frond(0.36, 0.38, 0.3), frond(-0.34, 0.4, 0.32)].join('');
+  const lit = [frond(0.5, 0.52, 0.4), frond(-0.46, 0.54, 0.42), frond(0.1, 0.46, 0.2)].join('');
+  const nut = (dx: number, dy: number) => `<circle cx="${r1(tx + dx * h)}" cy="${r1(ty + dy * h)}" r="${r1(h * 0.032)}"/>`;
+  return `${trunk}<path fill="${tint('#2c7a3a')}" d="${dark}"/><g fill="${tint('#6b4a2a')}">${nut(-0.03, 0.05)}${nut(0.035, 0.055)}${nut(0, 0.08)}</g><path fill="${tint('#3f9440')}" d="${mid}"/><path fill="${tint('#66b54a')}" d="${lit}"/>`;
+}
+
+/**
+ * A floating island, `w` wide, the middle of its top at (x, y): a hill, a spring spilling over rocks into a pool, a creek
+ * winding to the edge and the fall from it down to `fallTo`. `haze` sinks it into the distance.
+ */
+function cayIsle(x: number, y: number, w: number, o: { fallTo: number; haze?: number; flip?: boolean; seed: number; hut?: boolean; canoe?: boolean }): string {
+  const tint = (c: string) => toward(c, '#cfe9ee', o.haze ?? 0);
+  const k = w / 100;
+  const s = o.seed;
+  const drop = (o.fallTo - y) / k;
+  // The rock in beds, tapering, a lesser spire either side.
+  const spire = (cx: number, top: number, wide: number, long: number, n: number) => {
+    let out = '';
+    const half = (t: number, j: number) => wide * (1 - t) ** 0.8 * (j % 2 ? 1.06 : 0.95);
+    for (let j = 0; j < n; j++) {
+      const [t0, t1] = [j / n, (j + 1) / n];
+      const [a, b] = [half(t0, j), half(t1, j)];
+      const lean = Math.sin(s + j * 1.7) * wide * 0.05;
+      const [y0, y1] = [top + long * t0, top + long * t1];
+      const c = ['#d9ae7a', '#b98a5b', '#a67748'][j % 3];
+      out += `<path fill="${tint(c)}" d="M${r1(cx - a)} ${r1(y0)}Q${r1(cx)} ${r1(y0 + wide * 0.22 * (1 - t0))} ${r1(cx + a)} ${r1(y0)}L${r1(cx + b + lean)} ${r1(y1)}Q${r1(cx + lean)} ${r1(y1 + wide * 0.22 * (1 - t1))} ${r1(cx - b + lean)} ${r1(y1)}Z"/>`;
+      out += `<path fill="${tint('#7c5638')}" opacity="0.5" d="M${r1(cx + a * 0.25)} ${r1(y0 + wide * 0.2 * (1 - t0))}L${r1(cx + a)} ${r1(y0)}L${r1(cx + b + lean)} ${r1(y1)}L${r1(cx + b * 0.35 + lean)} ${r1(y1 + wide * 0.2 * (1 - t1))}Z"/>`;
+    }
+    return out;
+  };
+  let vines = '';
+  for (const [vx, long] of [[-41, 15], [-30, 22], [-17, 13], [3, 18], [17, 14], [44, 12]]) {
+    const vy = 17 * Math.sqrt(1 - (vx / 50) ** 2) + 2;
+    for (let i = 0; i * 2.4 < long; i++) vines += `M${r1(vx + Math.sin(i + vx) * 0.6)} ${r1(vy + i * 2.4)}l${i % 2 ? 2.2 : -2.2} 1.2l${i % 2 ? -1.6 : 1.6} 1.8Z`;
+  }
+  const stone = (sx: number, sy: number, r: number) =>
+    `<path fill="${tint('#7b7469')}" d="M${r1(sx - r)} ${r1(sy)}L${r1(sx - r * 0.7)} ${r1(sy - r * 0.9)}L${r1(sx + r * 0.2)} ${r1(sy - r * 1.2)}L${r1(sx + r)} ${r1(sy - r * 0.5)}L${r1(sx + r * 0.9)} ${r1(sy + r * 0.2)}L${sx} ${r1(sy + r * 0.4)}Z"/><path fill="${tint('#b5ab9c')}" d="M${r1(sx - r * 0.7)} ${r1(sy - r * 0.9)}L${r1(sx + r * 0.2)} ${r1(sy - r * 1.2)}L${r1(sx + r)} ${r1(sy - r * 0.5)}L${r1(sx)} ${r1(sy - r * 0.45)}Z"/>`;
+  const bush = (bx: number, by: number, r: number, bloom?: string) =>
+    `<g fill="${tint('#2f7f3e')}"><circle cx="${r1(bx - r * 0.7)}" cy="${r1(by - r * 0.4)}" r="${r1(r * 0.7)}"/><circle cx="${r1(bx + r * 0.7)}" cy="${r1(by - r * 0.4)}" r="${r1(r * 0.7)}"/></g><circle fill="${tint('#4a9e48')}" cx="${bx}" cy="${r1(by - r * 0.8)}" r="${r1(r * 0.8)}"/>` +
+    (bloom ? `<g fill="${tint(bloom)}">${[[-0.8, -0.7], [0.1, -1.2], [0.7, -0.6], [-0.2, -0.4]].map(([fx, fy]) => `<circle cx="${r1(bx + fx * r)}" cy="${r1(by + fy * r)}" r="${r1(r * 0.2)}"/>`).join('')}</g>` : '');
+  const hut = `<g transform="translate(24 -5)"><path stroke="${tint('#6f573e')}" stroke-width="0.9" d="M-4.5 0V3.4M4.5 0V3.4M-1.5 0.6V4M2 0.6V4"/><path fill="${tint('#b89a5c')}" d="M-5 -5H5V1H-5Z"/><path fill="${tint('#5a4128')}" d="M-1.2 -4.2H2V1H-1.2Z"/><path fill="${tint('#9c7a42')}" d="M-8 -3.6L0 -13L8 -3.6L6 -4.4L4 -3.2L2 -4.3L0 -3L-2 -4.3L-4 -3.2L-6 -4.4Z"/><path fill="${tint('#d2b06c')}" d="M-8 -3.6L0 -13L1.5 -3.6L0 -3L-2 -4.3L-4 -3.2L-6 -4.4Z"/></g>`;
+  const canoe = `<g transform="translate(-22 9) rotate(-12)"><path fill="${tint('#8a6240')}" d="M-9 -1.6Q0 1.4 9 -1.6Q6 3 0 3Q-6 3 -9 -1.6Z"/><path fill="${tint('#4f3622')}" d="M-9 -1.6Q0 -3 9 -1.6Q0 1.4 -9 -1.6Z"/></g>`;
+  const creek = 'M15 1C22 2 20 6 27 7C33 8 31 11 35 12.4';
+  // The fall leaves the lip and bends over, breaking into strands.
+  const strands = [-1.6, -0.5, 0.7, 1.7].map((dx, i) => `M${r1(35.4 + dx)} ${13 + (i % 2)}Q${r1(39.5 + dx)} ${r1(16 + i)} ${r1(40.5 + dx * 1.5)} ${r1(drop * (0.7 + 0.07 * i))}`).join('');
+  const fall = `<path fill="url(#bd-cay-fall)" d="M32.6 12.4Q37 14 37.4 22L36.6 ${r1(drop)}L45.4 ${r1(drop)}L41.6 22Q40.6 13 37.6 11.6Z"/><path fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="0.6" d="${strands}"/>
+    <g fill="none" stroke="#f2ffff"><ellipse cx="41" cy="${r1(drop)}" rx="11" ry="3" stroke-opacity="0.55" stroke-width="0.7"/><ellipse cx="41" cy="${r1(drop)}" rx="15.5" ry="4.4" stroke-opacity="0.28" stroke-width="0.6"/></g><g fill="#f6ffff" opacity="0.92"><ellipse cx="41" cy="${r1(drop)}" rx="6.6" ry="2"/><circle cx="37" cy="${r1(drop - 1)}" r="1.9"/><circle cx="40.6" cy="${r1(drop - 1.8)}" r="2.5"/><circle cx="44.6" cy="${r1(drop - 0.9)}" r="2"/></g>`;
+  return `<g transform="translate(${x} ${y}) scale(${r1(o.flip ? -k * 10 : k * 10) / 10} ${r1(k * 10) / 10})">
+    ${spire(-30, 9, 13, 27, 5)}${spire(27, 9, 12, 24, 5)}${spire(-2, 5, 45, 52, 8)}
+    <path fill="${tint('#c39a5e')}" d="${cayBlob(0, 3.6, 50, 17.4, 0.05, s)}"/><path fill="${tint('#f0d69c')}" d="${cayBlob(0, 0, 50, 17, 0.05, s)}"/>
+    <path fill="${tint('#4f8f3c')}" opacity="0.7" d="${vines}"/>
+    <path fill="${tint('#9cbb58')}" d="${cayBlob(-3, -3, 42, 11.6, 0.09, s + 1)}"/><path fill="${tint('#74b04c')}" d="${cayBlob(-6, -4.4, 37, 9.4, 0.1, s + 2)}"/>
+    <path fill="${tint('#5fa345')}" d="M-41 -4C-34 -16 -24 -21 -13 -20C-3 -19 3 -12 12 -8C2 -3 -28 0 -41 -4Z"/><path fill="${tint('#86c25a')}" d="M-36 -8C-30 -17 -22 -20 -13 -20C-6 -19.4 -2 -16 3 -12C-8 -15 -24 -15 -36 -8Z"/>
+    <path fill="${tint('#e3c68a')}" d="${cayBlob(4, 0.6, 20.5, 7.6, 0.1, s + 3)}"/><path fill="none" stroke="${tint('#e3c68a')}" stroke-width="6.4" stroke-linecap="round" d="${creek}"/>
+    <path fill="${tint('#b08c58')}" d="${cayBlob(4, 0.6, 18, 6.3, 0.1, s + 3)}"/><path fill="none" stroke="${tint('#b08c58')}" stroke-width="4.4" d="${creek}"/>
+    <path fill="none" stroke="${tint('#6fd0c8')}" stroke-width="3.2" d="${creek}"/><path fill="${tint('#86ddcf')}" d="${cayBlob(4, 0.6, 16.8, 5.7, 0.1, s + 3)}"/><path fill="${tint('#35aebb')}" d="${cayBlob(3.6, 0.5, 13.4, 4.2, 0.1, s + 3)}"/><path fill="${tint('#167f98')}" d="${cayBlob(2.6, 0.2, 8.4, 2.5, 0.12, s + 3)}"/>
+    <path fill="none" stroke="#f4ffff" stroke-opacity="0.8" stroke-width="0.5" stroke-linecap="round" d="M9 2.6q2 -0.7 4 0M12 0.2q1.6 -0.6 3.2 0M6 -1.8q1.5 -0.5 3 0M-6 2q2 0.8 4 0.4M20 3.2q2 1.6 3.4 3M27 7q2.4 0.5 3.6 2.2M31 10q1 1.4 3 2"/>
+    ${stone(-9, -9, 4.6)}${stone(5, -8.4, 4.4)}${stone(-3, -12, 4.8)}${stone(-13, -5.4, 3)}${stone(10.5, -5.6, 2.8)}
+    <path fill="url(#bd-cay-fall)" d="M-3.4 -12.4Q-0.4 -13.6 0.8 -11.6L2.6 -2.6H-4Z"/><path fill="#f6ffff" opacity="0.9" d="M-5 -2.6q1 -1.6 2.4 -0.9q1.4 -1.3 2.8 -0.2q1.8 -0.8 2.8 1q-1 1.7 -4 1.7t-4 -1.6Z"/>
+    ${stone(20, 7.4, 1.6)}${stone(25, 3.8, 1.5)}${stone(-10, 6.4, 1.7)}${stone(-14, 3.6, 1.2)}${stone(12, 7.8, 1.3)}
+    ${cayPalm(-31, -7, 34, -0.16, tint)}${cayPalm(-22, -13, 40, 0.1, tint)}${o.hut ? hut : cayPalm(27, -7, 31, 0.2, tint)}${cayPalm(-38, -1, 25, -0.3, tint)}
+    ${bush(-30, 3, 3.2, '#f0567e')}${bush(14, -8, 2.8)}${bush(36, -1, 2.9, '#ffd45a')}${bush(-16, 9.6, 2.6, '#ffffff')}${o.canoe ? canoe : bush(3, 11.4, 2.7, '#f58a4a')}
+    ${fall}${stone(31, 14, 2.3)}${stone(39, 12, 2)}
+  </g>`;
+}
+
+/** Corals of the level's kinds, foot at (x, y), `h` tall, sunk into the water's blue by `murk`. */
+function cayCoral(kind: number, x: number, y: number, h: number, color: string, murk: number, rand: () => number): string {
+  const c = toward(color, '#2f83a4', murk);
+  const lit = toward(toward(color, '#ffffff', 0.35), '#2f83a4', murk);
+  const dark = toward(toward(color, '#1b2f5a', 0.4), '#2f83a4', murk);
+  if (kind === 0) {
+    // Branching.
+    let [d, tips] = ['', ''];
+    for (let i = 0; i < 7; i++) {
+      const a = -1.15 + (i / 6) * 2.3 + (rand() - 0.5) * 0.2;
+      const long = h * (0.75 + rand() * 0.35);
+      const [ex, ey] = [x + Math.sin(a) * long * 0.8, y - Math.cos(a) * long];
+      const [mx, my] = [x + Math.sin(a) * long * 0.4, y - Math.cos(a) * long * 0.55];
+      const side = i % 2 ? 1 : -1;
+      const [sx, sy] = [mx + side * h * 0.2, my - h * 0.26];
+      d += `M${r1(x)} ${r1(y)}L${r1(ex)} ${r1(ey)}M${r1(mx)} ${r1(my)}L${r1(sx)} ${r1(sy)}`;
+      tips += `M${r1(ex)} ${r1(ey)}l0 0M${r1(sx)} ${r1(sy)}l0 0`;
+    }
+    return `<g fill="none" stroke-linecap="round" stroke-width="${r1(h * 0.1)}"><path stroke="${c}" d="${d}"/><path stroke="${lit}" d="${tips}"/></g>`;
+  }
+  if (kind === 1) {
+    // Brain: domes with winding grooves.
+    const dome = (dx: number, r: number) =>
+      `<path fill="${c}" d="M${r1(x + dx - r)} ${r1(y)}A${r1(r)} ${r1(r * 0.86)} 0 0 1 ${r1(x + dx + r)} ${r1(y)}Q${r1(x + dx)} ${r1(y + r * 0.35)} ${r1(x + dx - r)} ${r1(y)}Z"/><path fill="${lit}" opacity="0.6" d="M${r1(x + dx - r * 0.7)} ${r1(y - r * 0.4)}A${r1(r)} ${r1(r)} 0 0 1 ${r1(x + dx + r * 0.3)} ${r1(y - r * 0.8)}Q${r1(x + dx - r * 0.3)} ${r1(y - r * 0.6)} ${r1(x + dx - r * 0.7)} ${r1(y - r * 0.4)}Z"/><path fill="none" stroke="${dark}" stroke-opacity="0.6" stroke-width="${r1(r * 0.06)}" d="M${r1(x + dx - r * 0.8)} ${r1(y - r * 0.12)}q${r1(r * 0.3)} ${r1(-r * 0.3)} ${r1(r * 0.6)} 0t${r1(r * 0.6)} 0t${r1(r * 0.4)} 0M${r1(x + dx - r * 0.55)} ${r1(y - r * 0.45)}q${r1(r * 0.25)} ${r1(-r * 0.25)} ${r1(r * 0.5)} 0t${r1(r * 0.5)} 0"/>`;
+    return dome(-h * 0.55, h * 0.5) + dome(h * 0.35, h * 0.72);
+  }
+  if (kind === 2) {
+    // Tube sponges.
+    return [-0.42, 0.36, -0.08]
+      .map((dx, i) => {
+        const [tx, tall, r] = [x + dx * h, h * (0.7 + 0.2 * i), h * 0.17];
+        return `<path fill="${c}" d="M${r1(tx - r * 0.7)} ${r1(y)}L${r1(tx - r)} ${r1(y - tall)}H${r1(tx + r)}L${r1(tx + r * 0.7)} ${r1(y)}Z"/><path fill="${lit}" opacity="0.5" d="M${r1(tx - r * 0.7)} ${r1(y)}L${r1(tx - r)} ${r1(y - tall)}h${r1(r * 0.6)}L${r1(tx - r * 0.3)} ${r1(y)}Z"/><ellipse cx="${r1(tx)}" cy="${r1(y - tall)}" rx="${r1(r)}" ry="${r1(r * 0.42)}" fill="${lit}"/><ellipse cx="${r1(tx)}" cy="${r1(y - tall)}" rx="${r1(r * 0.68)}" ry="${r1(r * 0.27)}" fill="${dark}"/>`;
+      })
+      .join('');
+  }
+  if (kind === 3) {
+    // A sea fan.
+    let ribs = '';
+    for (let i = 0; i < 9; i++) {
+      const a = -1 + (i / 8) * 2;
+      ribs += `M${r1(x)} ${r1(y)}Q${r1(x + Math.sin(a) * h * 0.4)} ${r1(y - h * 0.5)} ${r1(x + Math.sin(a) * h * 0.86)} ${r1(y - Math.cos(a * 0.9) * h * 0.95)}`;
+    }
+    return `<path fill="${c}" opacity="0.75" d="M${r1(x)} ${r1(y)}C${r1(x - h)} ${r1(y - h * 0.3)} ${r1(x - h * 0.9)} ${r1(y - h)} ${r1(x)} ${r1(y - h)}C${r1(x + h * 0.9)} ${r1(y - h)} ${r1(x + h)} ${r1(y - h * 0.3)} ${r1(x)} ${r1(y)}Z"/><path fill="none" stroke="${lit}" stroke-opacity="0.8" stroke-width="${r1(h * 0.03)}" d="${ribs}"/>`;
+  }
+  // Tables, one over the other.
+  return [[0.1, 0.35, 0.75], [-0.2, 0.7, 0.55]]
+    .map(([dx, up, wide]) => `<path fill="${dark}" d="M${r1(x + dx * h - h * 0.08)} ${r1(y)}L${r1(x + dx * h - h * 0.14)} ${r1(y - up * h)}h${r1(h * 0.28)}L${r1(x + dx * h + h * 0.08)} ${r1(y)}Z"/><ellipse cx="${r1(x + dx * h)}" cy="${r1(y - up * h + h * 0.05)}" rx="${r1(wide * h)}" ry="${r1(wide * h * 0.27)}" fill="${dark}"/><ellipse cx="${r1(x + dx * h)}" cy="${r1(y - up * h)}" rx="${r1(wide * h)}" ry="${r1(wide * h * 0.25)}" fill="${c}"/><ellipse cx="${r1(x + dx * h - h * 0.08)}" cy="${r1(y - up * h - h * 0.02)}" rx="${r1(wide * h * 0.7)}" ry="${r1(wide * h * 0.14)}" fill="${lit}" opacity="0.5"/>`)
     .join('');
-  return `<path fill="none" stroke="${trunk}" stroke-width="${r1(h * 0.07)}" stroke-linecap="round" d="M${x} ${y}Q${r1(x + lean * h * 0.2)} ${r1(y - h * 0.6)} ${r1(tx)} ${r1(ty)}"/><path fill="${frond}" d="${fronds}"/>`;
 }
 
-/** A floating island: sand top over sandstone narrowing to a point, palms, and a waterfall off its rim. */
-function cayIsland(x: number, y: number, w: number, o: { sand: string; rock: string; rockDark: string; grass: string; trunk: string; frond: string; fall: string; fallTo: number; palms: [number, number, number][] }): string {
-  const h = w * 0.62;
-  const top = `M${r1(x - w / 2)} ${y}Q${r1(x - w * 0.3)} ${r1(y - w * 0.07)} ${x} ${r1(y - w * 0.075)}Q${r1(x + w * 0.32)} ${r1(y - w * 0.07)} ${r1(x + w / 2)} ${y}Q${r1(x + w * 0.2)} ${r1(y + w * 0.06)} ${x} ${r1(y + w * 0.06)}Q${r1(x - w * 0.25)} ${r1(y + w * 0.06)} ${r1(x - w / 2)} ${y}Z`;
-  const rock = `M${r1(x - w / 2)} ${y}Q${x} ${r1(y + w * 0.12)} ${r1(x + w / 2)} ${y}L${r1(x + w * 0.3)} ${r1(y + h * 0.45)}L${r1(x + w * 0.08)} ${r1(y + h * 0.75)}L${r1(x - w * 0.02)} ${r1(y + h)}L${r1(x - w * 0.14)} ${r1(y + h * 0.66)}L${r1(x - w * 0.36)} ${r1(y + h * 0.4)}Z`;
-  const shade = `M${r1(x + w * 0.05)} ${r1(y + w * 0.08)}L${r1(x + w / 2)} ${y}L${r1(x + w * 0.3)} ${r1(y + h * 0.45)}L${r1(x + w * 0.08)} ${r1(y + h * 0.75)}L${r1(x - w * 0.02)} ${r1(y + h)}Z`;
-  const fx = x + w * 0.22;
-  const fall = `<path fill="${o.fall}" opacity="0.85" d="M${r1(fx - w * 0.025)} ${r1(y + w * 0.04)}L${r1(fx + w * 0.025)} ${r1(y + w * 0.04)}L${r1(fx + w * 0.04)} ${o.fallTo}L${r1(fx - w * 0.04)} ${o.fallTo}Z"/><ellipse fill="${o.fall}" opacity="0.55" cx="${r1(fx)}" cy="${o.fallTo}" rx="${r1(w * 0.11)}" ry="${r1(w * 0.025)}"/>`;
-  const grass = `<path fill="${o.grass}" d="M${r1(x - w * 0.3)} ${r1(y - w * 0.04)}Q${r1(x - w * 0.05)} ${r1(y - w * 0.14)} ${r1(x + w * 0.28)} ${r1(y - w * 0.045)}Q${x} ${r1(y - w * 0.02)} ${r1(x - w * 0.3)} ${r1(y - w * 0.04)}Z"/>`;
-  const palms = o.palms.map(([px, ph, lean]) => palm(x + px * w, y - w * 0.05, ph * w, lean, o.trunk, o.frond)).join('');
-  return `${fall}<path fill="${o.rock}" d="${rock}"/><path fill="${o.rockDark}" d="${shade}"/><path fill="${o.sand}" d="${top}"/>${grass}${palms}`;
-}
+/** The sunken galleon broken in two on the sand, about 330 wide, her keel at y = 0. */
+const CAY_WRECK = (() => {
+  const w = (c: string) => toward(c, '#2f83a4', 0.42);
+  const planks = (d: string) => `<path fill="none" stroke="${w('#4c3826')}" stroke-width="1.6" d="${d}"/>`;
+  const stern = `<g transform="rotate(-9)">
+    <path fill="${w('#6d5236')}" d="M-150 -16L-158 -92L-112 -86L-104 -58L-34 -50L-22 -38L-32 -30L-14 -20L-30 -12L-20 0Q-90 14 -138 2Z"/><path fill="${w('#8f6f4a')}" d="M-158 -92L-112 -86L-104 -58L-34 -50L-24 -40L-102 -46L-114 -70L-154 -76Z"/>
+    ${planks('M-154 -62L-116 -56L-30 -34M-152 -44L-24 -24M-150 -28L-28 -12M-146 -12L-24 -3')}
+    <g fill="${w('#1c1a1e')}"><path d="M-148 -70h9v11h-9zM-133 -68h9v11h-9zM-140 -40h11v9h-11zM-112 -36h11v9h-11zM-84 -32h11v9h-11zM-58 -28h11v9h-11z"/><path d="M-34 -50L-22 -38L-32 -30L-14 -20L-30 -12L-20 0L-44 4Q-50 -24 -44 -50Z"/></g>
+    <path fill="none" stroke="${w('#8f6f4a')}" stroke-width="3" d="M-42 -48Q-34 -22 -40 2M-34 -44Q-26 -20 -31 1"/>
+    <path fill="none" stroke="${w('#6d5236')}" stroke-width="6" stroke-linecap="round" d="M-92 -54L-104 -128"/><path fill="none" stroke="${w('#6d5236')}" stroke-width="3.4" stroke-linecap="round" d="M-128 -106L-74 -114"/><path fill="${w('#cfc4a4')}" opacity="0.7" d="M-124 -106L-80 -112L-84 -84L-92 -92L-98 -78L-108 -90L-118 -80Z"/>
+  </g>`;
+  const bow = `<g transform="translate(24 6) rotate(13)">
+    <path fill="${w('#604830')}" d="M14 -2L24 -14L12 -24L26 -34L18 -46L96 -60L146 -82L124 -20Q100 6 60 8Z"/><path fill="${w('#8f6f4a')}" d="M18 -46L96 -60L146 -82L140 -66L98 -46L22 -34Z"/>
+    ${planks('M24 -24L98 -36L134 -52M22 -12L96 -20L128 -32M26 -2L92 -6L118 -14')}
+    <g fill="${w('#1c1a1e')}"><path d="M48 -34h11v9h-11zM74 -38h11v9h-11z"/><path d="M14 -2L24 -14L12 -24L26 -34L18 -46L32 -48Q40 -20 34 2Z"/></g>
+    <path fill="none" stroke="${w('#8f6f4a')}" stroke-width="3" d="M24 -46Q32 -22 26 0M33 -47Q41 -22 35 2"/><path fill="none" stroke="${w('#6d5236')}" stroke-width="5" stroke-linecap="round" d="M140 -78L186 -104M70 -54L78 -92"/>
+  </g>`;
+  return `<path fill="#0f4a6c" opacity="0.3" d="${cayBlob(4, 12, 186, 24, 0.08, 3)}"/>${stern}${bow}<path fill="none" stroke="${w('#6d5236')}" stroke-width="5" stroke-linecap="round" d="M-16 14L38 22M-6 2L14 8"/><g fill="${w('#ffd45a')}"><circle cx="6" cy="14" r="2.6"/><circle cx="14" cy="17" r="2.2"/><circle cx="0" cy="19" r="2"/><circle cx="22" cy="13" r="2"/></g>
+    <path fill="#8ccbc6" opacity="0.9" d="M-170 22Q-150 -2 -118 6Q-84 -6 -52 8Q-30 2 -14 14Q-60 30 -170 22ZM36 22Q60 6 84 14Q112 0 136 10Q158 6 172 20Q110 32 36 22Z"/>
+    <path fill="none" stroke="#dffaf6" stroke-opacity="0.28" stroke-width="2" d="M-150 -60q20 12 40 4t44 14t34 8M-140 -26q24 10 44 0t40 12M40 -34q22 10 44 -2t46 -8M34 -10q26 8 48 -2t40 -6"/>`;
+})();
+
+/** The manta from above, facing right, about 200 across her wings; the turtle, about 90 long. */
+const CAY_MANTA = `<path fill="#0f3f63" d="M70 -13C82 -16 88 -13 92 -9L74 -5C75 -2 75 2 74 5L92 9C88 13 82 16 70 13C48 24 26 52 -6 100C-6 66 -16 36 -46 14L-60 5L-150 1.5V-1.5L-60 -5L-46 -14C-16 -36 -6 -66 -6 -100C26 -52 48 -24 70 -13Z"/><path fill="#1c5a80" d="M66 -8C44 -14 24 -34 4 -70C8 -40 -2 -18 -34 -6L-50 0L-34 6C-2 18 8 40 4 70C24 34 44 14 66 8Z"/><path fill="#d8ecf0" opacity="0.8" d="M40 -10C30 -18 20 -28 14 -38C16 -24 14 -14 24 -8ZM40 10C30 18 20 28 14 38C16 24 14 14 24 8Z"/>`;
+const CAY_TURTLE = `<g fill="#6f9a5a"><path class="bd-paddle" d="M20 -14C30 -34 28 -50 14 -62C10 -46 4 -32 6 -18Z"/><path class="bd-paddle bd-other" d="M20 14C30 34 28 50 14 62C10 46 4 32 6 18Z"/><path d="M-26 -12C-38 -18 -46 -26 -50 -34C-38 -32 -26 -26 -18 -18ZM-26 12C-38 18 -46 26 -50 34C-38 32 -26 26 -18 18Z"/><ellipse cx="44" cy="0" rx="13" ry="8.5"/></g><path fill="#4d6b34" d="M34 0C34 -16 14 -25 -6 -23C-24 -20 -36 -10 -40 0C-36 10 -24 20 -6 23C14 25 34 16 34 0Z"/><path fill="none" stroke="#b9c27a" stroke-width="2" d="M24 0L12 -9L-8 -9L-20 0L-8 9L12 9ZM12 -9L16 -20M-8 -9L-12 -21M-20 0H-39M-8 9L-12 21M12 9L16 20M24 0H34"/>`;
 
 function cayBackdrop(): string {
   const rand = seeded(8);
-  let glints = '';
-  for (let i = 0; i < 70; i++) {
-    const y = 330 + Math.pow(rand(), 0.8) * 560;
-    const x = -400 + rand() * 2400;
-    const len = 10 + (y - 300) * 0.05 + rand() * 14;
-    glints += `M${r1(x)} ${r1(y)}q${r1(len / 2)} -4 ${r1(len)} 0`;
-  }
-  const far = { sand: '#e9dcc0', rock: '#d6c2a6', rockDark: '#c7b39a', grass: '#a9c9a0', trunk: '#b3a28c', frond: '#9cbf96', fall: '#f2fbfb', fallTo: 420, palms: [] as [number, number, number][] };
-  const mid = { sand: '#ecd29c', rock: '#cfa274', rockDark: '#b48760', grass: '#7fb062', trunk: '#9a7a58', frond: '#5c9d52', fall: '#f2fdff', fallTo: 640, palms: [] as [number, number, number][] };
-  const near = { sand: '#e6c27e', rock: '#c99a68', rockDark: '#8e6644', grass: '#6aa84a', trunk: '#8a6a4a', frond: '#3f8f3c', fall: '#f2fdff', fallTo: 1000, palms: [] as [number, number, number][] };
+  // Sunlight's net on the sea bed: uneven cells, joined corner to corner, growing towards you.
+  const knots: number[][][] = [];
+  for (let y = 296, cell = 25; y < 960; y += cell * 0.42, cell *= 1.075)
+    knots.push(Array.from({ length: 101 }, (_, i) => [800 + (i - 50 + (rand() - 0.5) * 0.55) * cell, y + (rand() - 0.5) * cell * 0.26]));
+  let net = '';
+  const strand = ([ax, ay]: number[], [bx, by]: number[], bow: number) => {
+    if (Math.max(ax, bx) < -400 || Math.min(ax, bx) > 2000) return;
+    net += `M${Math.round(ax)} ${Math.round(ay)}q${Math.round((bx - ax) / 2)} ${Math.round((by - ay) / 2 + bow)} ${Math.round(bx - ax)} ${Math.round(by - ay)}`;
+  };
+  knots.forEach((row, n) =>
+    row.forEach((at, i) => {
+      const bow = (rand() < 0.5 ? -1 : 1) * (0.16 + rand() * 0.16) * 25 * 1.075 ** n;
+      if (row[i + 1] && rand() < 0.86) strand(at, row[i + 1], bow);
+      if (knots[n + 1] && (i + n) % 2 === 0 && rand() < 0.86) strand(at, knots[n + 1][i], bow * 0.5);
+    }),
+  );
+  const COLORS = ['#e0568c', '#8a6ae0', '#f0a04a', '#e2574e', '#3fc4b4', '#f0cf5a', '#c65ad0', '#4f7fe6'];
+  const garden = (spots: [number, number, number, number, number][]) => {
+    // Clumps: middle, spread, how many, size; far ones first.
+    const all = spots.flatMap(([cx, cy, sx, sy, n]) =>
+      Array.from({ length: n }, () => {
+        const [a, k] = [rand() * Math.PI * 2, Math.sqrt(rand())];
+        return { x: cx + Math.cos(a) * sx * k, y: cy + Math.sin(a) * sy * k, kind: Math.floor(rand() * 5), color: COLORS[Math.floor(rand() * COLORS.length)] };
+      }),
+    );
+    return all
+      .sort((a, b) => a.y - b.y)
+      .map((c) => {
+        const h = (9 + (c.y - 250) * 0.062) * (0.75 + rand() * 0.5);
+        return `<ellipse cx="${r1(c.x)}" cy="${r1(c.y + 1)}" rx="${r1(h * 0.9)}" ry="${r1(h * 0.2)}" fill="#0f4a6c" opacity="0.3"/>${cayCoral(c.kind, c.x, c.y, h, c.color, 0.62 - Math.min(0.42, (c.y - 250) * 0.0008), rand)}`;
+      })
+      .join('');
+  };
   // A sailboat with its wake.
   const boat = (x: number, y: number, k: number) =>
-    `<path fill="none" stroke="#e8fbf8" stroke-opacity="0.7" stroke-width="${r1(2 * k)}" d="M${r1(x - 46 * k)} ${r1(y + 6 * k)}q${r1(20 * k)} -3 ${r1(40 * k)} -1"/><path fill="#f5f2ea" d="M${r1(x - 12 * k)} ${r1(y)}L${r1(x + 12 * k)} ${r1(y)}L${r1(x + 9 * k)} ${r1(y + 6 * k)}L${r1(x - 9 * k)} ${r1(y + 6 * k)}Z"/><path fill="#fffbf0" d="M${r1(x)} ${r1(y - 34 * k)}L${r1(x)} ${r1(y - 2 * k)}L${r1(x - 16 * k)} ${r1(y - 2 * k)}Z"/><path fill="#d2563f" d="M${r1(x + 2 * k)} ${r1(y - 28 * k)}L${r1(x + 2 * k)} ${r1(y - 2 * k)}L${r1(x + 14 * k)} ${r1(y - 2 * k)}Z"/>`;
+    `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="4" cy="26" rx="30" ry="5" fill="#0f4a6c" opacity="0.3"/><path fill="none" stroke="#e8fbf8" stroke-opacity="0.75" stroke-width="2.4" stroke-linecap="round" d="M-14 8q-20 0 -44 5M-10 11q-16 4 -34 11"/><path fill="#f5f2ea" d="M-20 0H22L15 10H-14Z"/><path fill="#b8683c" d="M-20 0H22L21 2.4H-18Z"/><path fill="#7a5638" d="M-1 -52H1V0H-1Z"/><path fill="#fffbf0" d="M-3 -50V-4H-26Q-10 -22 -3 -50Z"/><path fill="#d2563f" d="M3 -44V-4H20Q14 -26 3 -44Z"/></g>`;
   // A gull glides slowly across, high up: the ambient touch.
   const gull = (y: number, delay: number, dur: number, k: number) => `
     <g data-live="3" class="bd-drift bd-glide" style="--x:-80px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
@@ -301,35 +489,64 @@ function cayBackdrop(): string {
       <path fill="none" stroke="#26282a" stroke-width="${r1(3.2 * k)}" stroke-linecap="round" d="M${r1(-22 * k)} ${r1(-3 * k)}l${r1(4 * k)} ${r1(-3 * k)}M${r1(22 * k)} ${r1(-3 * k)}l${r1(-4 * k)} ${r1(-3 * k)}"/>
       </g>
     </g>`;
+  let clouds = '';
+  for (const [cx, k] of [[-250, 1], [90, 1.3], [470, 0.8], [820, 1.1], [1190, 0.9], [1520, 1.35], [1850, 1]])
+    clouds += `<g transform="translate(${cx} 206) scale(${k})"><circle cx="-52" cy="0" r="26"/><circle cx="-18" cy="-14" r="36"/><circle cx="24" cy="-8" r="30"/><circle cx="58" cy="4" r="20"/><rect x="-80" y="-2" width="160" height="30"/></g>`;
+  // The deep channel: from the far left, round behind the board and out at the near right.
+  const channel = 'M-400 330C-140 350 60 330 250 370C470 415 560 380 760 430C990 490 1010 560 1230 640C1400 700 1640 690 2000 740L2000 900L1180 900C1090 800 960 740 800 690C640 640 560 540 380 500C200 462 -100 480 -400 450Z';
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-cay-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#3fa6ea"/><stop offset="0.16" stop-color="#8fd0f1"/><stop offset="0.3" stop-color="#cfeef0"/>
-        <stop offset="0.36" stop-color="#9fe0dc"/><stop offset="0.55" stop-color="#52c3c6"/><stop offset="0.8" stop-color="#2fb3c0"/><stop offset="1" stop-color="#1f9bab"/>
+        <stop offset="0" stop-color="#3a9fe6"/><stop offset="0.6" stop-color="#8ccdf0"/><stop offset="1" stop-color="#d6f0f1"/>
       </linearGradient>
+      <linearGradient id="bd-cay-sea" x1="0" y1="200" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#d6f0f1"/><stop offset="0.07" stop-color="#a4dcdf"/><stop offset="0.25" stop-color="#68bcc6"/><stop offset="0.6" stop-color="#4ba4b8"/><stop offset="1" stop-color="#3d93ae"/>
+      </linearGradient>
+      <linearGradient id="bd-cay-deep" x1="0" y1="320" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#5fb0c4"/><stop offset="0.25" stop-color="#3a86ab"/><stop offset="1" stop-color="#1f5a8c"/>
+      </linearGradient>
+      <linearGradient id="bd-cay-fall" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#9fe6e6"/><stop offset="0.14" stop-color="#eafcff" stop-opacity="0.95"/><stop offset="1" stop-color="#f6ffff" stop-opacity="0.6"/>
+      </linearGradient>
+      <radialGradient id="bd-cay-hole" cx="0.5" cy="0.45" r="0.5">
+        <stop offset="0" stop-color="#0c2f63"/><stop offset="0.7" stop-color="#17508a"/><stop offset="1" stop-color="#2f7fa8"/>
+      </radialGradient>
     </defs>
-    <rect width="1600" height="900" fill="url(#bd-cay-sky)"/>
+    <rect x="-400" width="2400" height="230" fill="url(#bd-cay-sky)"/>
+    <g fill="#f6fcfd" opacity="0.8">${clouds}</g>
+    <rect x="-400" y="200" width="2400" height="700" fill="url(#bd-cay-sea)"/>
     <g class="bd-layer" data-depth="0.08">
-      <path fill="none" stroke="rgba(232,255,252,0.45)" stroke-width="2.5" stroke-linecap="round" d="${glints}"/>
-      <g data-drift="cross">${boat(1180, 520, 0.8)}${boat(260, 760, 1.1)}</g>
+      <g fill="#a9d8cf"><path opacity="0.4" d="${cayBlob(240, 640, 420, 130, 0.12, 2)}"/><path opacity="0.45" d="${cayBlob(1330, 480, 400, 90, 0.12, 5)}"/><path opacity="0.35" d="${cayBlob(560, 830, 420, 80, 0.1, 3)}"/><path opacity="0.3" d="${cayBlob(700, 300, 520, 34, 0.1, 1)}"/></g>
+      <path fill="#7cc6c8" opacity="0.6" transform="translate(0 -10)" d="${channel}"/><path fill="url(#bd-cay-deep)" d="${channel}"/>
+      <path fill="#1b4f82" opacity="0.4" d="M250 400C470 440 600 420 760 470C960 530 1000 610 1190 690C1380 765 1640 750 2000 800L2000 900L1300 900C1180 800 1000 730 850 670C690 610 600 510 420 470Z"/>
+      <path fill="none" stroke="#e6fffb" stroke-opacity="0.24" stroke-width="1.7" stroke-linecap="round" d="${net}"/>
     </g>
-    <g class="bd-layer" data-depth="0.18">
-      ${cayIsland(-180, 300, 150, { ...far, palms: [[0.05, 0.28, 0.12]] })}
-      ${cayIsland(500, 282, 120, { ...far, palms: [[-0.1, 0.3, -0.1]] })}
-      ${cayIsland(1080, 290, 140, { ...far, palms: [[0.1, 0.26, 0.15]] })}
-      ${cayIsland(1760, 296, 130, { ...far, palms: [[0, 0.3, 0.1]] })}
+    <g class="bd-layer" data-depth="0.14">
+      ${garden([[560, 312, 170, 18, 9], [1010, 330, 150, 24, 8], [1500, 352, 160, 26, 8], [60, 520, 130, 20, 6], [1200, 440, 80, 22, 7], [1640, 600, 90, 50, 8], [-200, 560, 160, 60, 6], [1850, 520, 130, 60, 6]])}
+      <g transform="translate(1405 668) scale(0.9)">${CAY_WRECK}</g>
+      <path fill="#a4dcd0" opacity="0.75" d="${cayBlob(1108, 538, 98, 27, 0.06, 2)}"/><path fill="url(#bd-cay-hole)" d="${cayBlob(1108, 540, 76, 19, 0.06, 2)}"/>
+      <path fill="#5fb4bd" d="${cayBlob(262, 676, 236, 84, 0.08, 4)}"/><path fill="#b9ddc8" d="${cayBlob(262, 662, 210, 72, 0.08, 4)}"/><path fill="#f2dfae" d="${cayBlob(262, 652, 188, 61, 0.08, 4)}"/>
+      <path fill="#dcc188" d="${cayBlob(262, 655, 160, 47, 0.08, 4)}"/><path fill="#a5e6d6" d="${cayBlob(262, 657, 153, 43, 0.08, 4)}"/><path fill="#5fcac6" d="${cayBlob(256, 658, 116, 29, 0.1, 4)}"/>
+      <path fill="none" stroke="#fbffff" stroke-opacity="0.85" stroke-width="2.6" d="${cayBlob(262, 657, 200, 68, 0.08, 4)}"/>
     </g>
-    <g class="bd-layer" data-depth="0.36">
-      ${cayIsland(170, 430, 300, { ...mid, palms: [[-0.12, 0.3, -0.12], [0.08, 0.24, 0.16]] })}
-      ${cayIsland(1430, 420, 280, { ...mid, palms: [[0.05, 0.32, 0.14]] })}
+    <g class="bd-layer" data-depth="0.2">
+      <g data-live="2 0.47" class="bd-drift bd-manta" style="--dur:96s;--delay:-24s"><g transform="scale(0.98 0.62)" opacity="0.85"><g class="bd-soar">${CAY_MANTA}</g></g></g>
+      <g data-live="2 0.38" class="bd-drift bd-turtle" style="--dur:96s;--delay:-82s"><g transform="scale(0.86 0.66)" opacity="0.94">${CAY_TURTLE}</g></g>
+      <g data-drift="cross">${boat(1130, 372, 0.62)}</g>
     </g>
-    <g class="bd-layer" data-depth="0.62">
-      ${cayIsland(-60, 720, 560, { ...near, palms: [[0.02, 0.3, 0.1], [0.2, 0.22, 0.2]] })}
-      ${cayIsland(1690, 700, 520, { ...near, palms: [[-0.2, 0.32, -0.14], [-0.04, 0.24, -0.06]] })}
+    <g class="bd-layer" data-depth="0.26">
+      ${cayIsle(560, 262, 96, { fallTo: 352, haze: 0.42, seed: 2, flip: true })}${cayIsle(1070, 246, 84, { fallTo: 322, haze: 0.5, seed: 5 })}
+      ${cayIsle(-190, 330, 200, { fallTo: 520, haze: 0.2, seed: 7 })}${cayIsle(1800, 340, 200, { fallTo: 520, haze: 0.2, seed: 3, flip: true })}
     </g>
-    ${gull(190, -11, 52, 1.5)}
-    ${gull(250, -30, 64, 1.1)}
+    <g class="bd-layer" data-depth="0.4">
+      ${cayIsle(232, 352, 330, { fallTo: 566, haze: 0.05, seed: 1, hut: true })}${cayIsle(1378, 318, 290, { fallTo: 512, haze: 0.08, seed: 4, flip: true, canoe: true })}
+    </g>
+    <g class="bd-layer" data-depth="0.5">
+      ${garden([[70, 842, 210, 34, 11], [470, 862, 150, 24, 8], [1530, 838, 190, 40, 11], [1230, 872, 120, 18, 6], [-260, 820, 120, 60, 6], [1860, 820, 120, 60, 6]])}
+    </g>
+    ${gull(150, -11, 52, 1.5)}
+    ${gull(236, -30, 64, 1.1)}
   </svg>`;
 }
 
