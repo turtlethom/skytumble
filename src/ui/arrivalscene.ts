@@ -15,7 +15,7 @@ export const ARRIVAL_SHOTS: Partial<Record<Theme['id'], { world: string; frame: 
   splatter: { world: 'paint', frame: [100, 24, 1400] },
   hollow: { world: 'hollow', frame: [30, 10, 1540] },
   lagoon: { world: 'cay', frame: [100, 60, 1400] },
-  crater: { world: 'cinder', frame: [100, 60, 1400] },
+  crater: { world: 'cinder', frame: [40, 30, 1500] },
   mine: { world: 'mine', frame: [100, 60, 1400] },
 };
 
@@ -71,8 +71,8 @@ function readWay(piece: SVGGraphicsElement, toPainting: DOMMatrix): Alive | null
   // CSS turns it round its own origin, which the computed matrix leaves out.
   const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat);
   const box = style.transformBox === 'fill-box' ? piece.getBBox() : { x: 0, y: 0 };
-  // A hop, a drip or a turn of the potter's wheel is over in a moment, so it needs the finest steps; the herd's way is nearly straight.
-  const steps = piece.matches('.bd-hop, .bd-drip, .bd-ride') ? 120 : piece.classList.contains('bd-herd') ? 8 : 30;
+  // A hop, a drip, a volcano's burning rock or a turn of the potter's wheel is over in a moment, so it needs the finest steps; the herd's way is nearly straight.
+  const steps = piece.matches('.bd-hop, .bd-drip, .bd-ride, .bd-bomb') ? 120 : piece.classList.contains('bd-herd') ? 8 : 30;
   const way: DOMMatrix[] = [];
   for (let i = 0; i <= steps; i++) {
     anim.currentTime = from + (LIVE_MS * rate * i) / steps;

@@ -2368,15 +2368,50 @@ body.at-menu .bottom {
   }
 }
 
-/* Cinderfall's stream rolls along its slab toward the edge: its crests slide one wave on and repeat. */
-.bd-flow {
-  animation: bd-flow 1.6s linear infinite;
+/* Cinderfall's lava runs down its streams: the same crusts every --len, so it repeats without a jump. */
+.bd-pour {
+  animation: bd-pour 7s linear infinite;
 }
-
-@keyframes bd-flow {
+@keyframes bd-pour {
   to {
-    transform: translateX(var(--len));
+    transform: translateY(var(--len));
   }
+}
+/* Its volcano erupts every so often: burning rock up out of the mouth and down onto the slopes, where it cools. */
+.bd-drift.bd-bomb {
+  animation: bd-bomb 11s linear var(--delay) infinite backwards;
+}
+@keyframes bd-bomb {
+  0.0% { transform: translate(calc(var(--far) * 0), calc(var(--high) * 0 + var(--land) * 0)); opacity: 1; }
+  2.8% { transform: translate(calc(var(--far) * 0.125), calc(var(--high) * 0.49 + var(--land) * 0.016)); opacity: 1; }
+  5.5% { transform: translate(calc(var(--far) * 0.25), calc(var(--high) * 0.84 + var(--land) * 0.062)); opacity: 1; }
+  8.2% { transform: translate(calc(var(--far) * 0.375), calc(var(--high) * 1.05 + var(--land) * 0.141)); opacity: 1; }
+  11.0% { transform: translate(calc(var(--far) * 0.5), calc(var(--high) * 1.12 + var(--land) * 0.25)); opacity: 1; }
+  13.8% { transform: translate(calc(var(--far) * 0.625), calc(var(--high) * 1.05 + var(--land) * 0.391)); opacity: 1; }
+  16.5% { transform: translate(calc(var(--far) * 0.75), calc(var(--high) * 0.84 + var(--land) * 0.562)); opacity: 1; }
+  19.2% { transform: translate(calc(var(--far) * 0.875), calc(var(--high) * 0.49 + var(--land) * 0.766)); opacity: 1; }
+  22.0% { transform: translate(calc(var(--far) * 1), calc(var(--high) * 0 + var(--land) * 1)); opacity: 1; }
+  30%,
+  60% {
+    transform: translate(var(--far), var(--land));
+    opacity: 0;
+  }
+  /* Back in the mouth, out of sight, to wait for the next. */
+  60.1%,
+  100% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+}
+/* Lightning in the ash cloud: one soft flicker now and then. */
+.bd-drift.bd-bolt {
+  opacity: 0;
+  animation: bd-bolt 17s linear 6s infinite;
+}
+@keyframes bd-bolt {
+  0%, 1.4%, 5%, 100% { opacity: 0; }
+  0.5% { opacity: 0.85; }
+  2.2% { opacity: 0.55; }
 }
 
 /* Cinderfall's salamander walks its ledge and back, turning at each end, its legs stepping in diagonal pairs. */
@@ -2730,7 +2765,7 @@ body.asleep .bd-soar,
 body.asleep .bd-paddle,
 body.asleep .bd-bob,
 body.asleep .bd-lift,
-body.asleep .bd-flow,
+body.asleep .bd-pour,
 body.asleep .bd-patrol,
 body.asleep .bd-face,
 body.asleep .bd-leg,
@@ -2762,7 +2797,7 @@ body.asleep .sm-float {
   .bd-paddle,
   .bd-bob,
   .bd-lift,
-  .bd-flow,
+  .bd-pour,
   .bd-patrol,
   .bd-face,
   .bd-leg,

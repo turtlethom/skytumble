@@ -2178,243 +2178,289 @@ function hollowBackdrop(arriving = false): string {
 }
 
 // ---------------------------------------------------------------------------
-// Cinderfall: inside a volcano crater, a jagged rim of basalt against smoky sky, thin lava falls pouring
-// from notches under it into the dark, a faint ember glow far below with smoke and sparks rising
-// (render/crater.ts); slabs of the board's volcanic rock float in it, one with a lava stream pouring off
-// its edge from its stone basin, one with a pumice stone by a green switch.
+// Cinderfall: the waking volcano, as in play (render/volcano.ts, crater.ts, salamander.ts). Facets of black rock under
+// a ruddy ash cloud; the volcano erupting from its lit mouth, lava down its flanks; basalt columns; pale ledges with
+// a pool pouring off and fire salamanders on them; a black lake cracked with lava below. The dark is what lets the lava
+// shine (the user, 2026-12-26: "more darkness and higher contrast").
 
-/** A jagged crater rim from x0 to x1: peaks and notches, closed down to `floor`. */
-function craterRim(x0: number, x1: number, base: number, rough: number, rand: () => number, floor: number): { d: string; at: (x: number) => number } {
-  const pts: [number, number][] = [];
-  for (let x = x0; x <= x1; x += 18 + rand() * 26) pts.push([x, base + (rand() - 0.5) * rough + Math.sin(x * 0.006) * rough * 0.5]);
-  pts.push([x1, base]);
-  let d = `M${x0} ${floor}`;
-  for (const [x, y] of pts) d += `L${r1(x)} ${r1(y)}`;
-  const at = (x: number) => {
-    const i = Math.max(0, pts.findIndex(([px]) => px >= x) - 1);
-    const [[ax, ay], [bx, by]] = [pts[i], pts[Math.min(pts.length - 1, i + 1)]];
-    return bx === ax ? ay : ay + ((by - ay) * (x - ax)) / (bx - ax);
-  };
-  return { d: `${d}L${x1} ${floor}Z`, at };
+type Dot = [number, number];
+const outline = (pts: Dot[]) => `M${pts.map(([x, y]) => `${Math.round(x)} ${Math.round(y)}`).join('L')}Z`;
+/** Facets gathered by color, so a cliff of a hundred is a handful of paths; a hair of stroke closes the seams between. */
+class Facets {
+  private tones = new Map<string, string>();
+  add(color: string, ...pts: Dot[]): void {
+    this.tones.set(color, (this.tones.get(color) ?? '') + outline(pts));
+  }
+  svg(): string {
+    return [...this.tones].map(([c, d]) => `<path fill="${c}" stroke="${c}" stroke-width="0.8" d="${d}"/>`).join('');
+  }
 }
 
-/** A thin lava fall from (x, y) down `len`, bending gently over the rock and fading out, with a hot lip where it spills. */
-function lavaFall(x: number, y: number, len: number, w: number, rand: () => number): string {
-  const steps = 14;
-  const [phase, sway] = [rand() * 6, w * (0.6 + rand() * 0.8)];
-  const side: [number, number, number][] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    // Widening a little as it falls, never zigzagging.
-    side.push([x + Math.sin(t * 3.2 + phase) * sway - Math.sin(phase) * sway, y + len * t, (w / 2) * (1 + t * 0.6)]);
+/** Cliffs of upright shards from x0 to x1: each a peak with a lit face and a shaded one, broken once on the way down. */
+function cinderCliffs(x0: number, x1: number, top: (x: number) => number, step: number, floor: number, lit: string, dark: string, rand: () => number): string {
+  const f = new Facets();
+  const tone = (k: number) => toward(dark, lit, Math.round(k * 6) / 6);
+  const broken = (y: number) => y + (floor - y) * (0.2 + rand() * 0.55);
+  let [x, dip, low] = [x0, top(x0) + step, broken(top(x0) + step)];
+  while (x < x1) {
+    const w = step * (0.6 + rand() * 0.9);
+    const px = x + w * (0.3 + rand() * 0.4);
+    const py = top(px) - step * rand() * 1.3;
+    const next = top(x + w) + step * (0.5 + rand() * 1.1);
+    const mid = broken(py);
+    const far = broken(next);
+    const mx = px + (rand() - 0.5) * w * 0.6;
+    const k = rand() * 0.3;
+    f.add(tone(0.7 + k), [x, dip], [px, py], [mx, mid], [x, low]);
+    f.add(tone(0.15 + k), [px, py], [x + w, next], [x + w, far], [mx, mid]);
+    f.add(tone(0.42 + k), [x, low], [mx, mid], [px, floor], [x, floor]);
+    f.add(tone(k * 0.8), [mx, mid], [x + w, far], [x + w, floor], [px, floor]);
+    [x, dip, low] = [x + w, next, far];
   }
-  let d = `M${r1(side[0][0] - side[0][2])} ${r1(side[0][1])}`;
-  for (const [sx, sy, hw] of side) d += `L${r1(sx - hw)} ${r1(sy)}`;
-  for (const [sx, sy, hw] of [...side].reverse()) d += `L${r1(sx + hw)} ${r1(sy)}`;
-  return `<path fill="url(#bd-cinder-fall)" d="${d}Z"/><circle cx="${x}" cy="${r1(y + 2)}" r="${r1(w * 2.6)}" fill="url(#bd-cinder-hot)"/>`;
+  return f.svg();
 }
 
-/** Upright basalt columns on a cliff face: seams down from its rim. */
-function columnSeams(x0: number, x1: number, top: (x: number) => number, bottom: number, gap: number): string {
-  let d = '';
-  for (let x = x0; x < x1; x += gap) d += `M${r1(x)} ${r1(top(x) + 6)}L${r1(x + 4)} ${bottom}`;
-  return d;
-}
-
-/**
- * A floating slab of the board's volcanic rock, seen a little from above: tiles on top, a rock face,
- * shards hanging beneath. `lava` runs a stream across it from a stone basin and off its right edge.
- */
-function cinderSlab(x: number, y: number, w: number, o: { lava?: boolean; fade: number }): string {
-  const dep = w * 0.2;
-  const face = w * 0.07;
-  const [x0, x1] = [x - w / 2, x + w / 2];
-  const sk = w * 0.06;
-  const top = `M${r1(x0)} ${r1(y)}L${r1(x1)} ${r1(y)}L${r1(x1 - sk)} ${r1(y - dep)}L${r1(x0 + sk)} ${r1(y - dep)}Z`;
-  let tiles = '';
-  const cols = 6;
-  for (let i = 1; i < cols; i++) {
-    const t = i / cols;
-    tiles += `M${r1(x0 + w * t)} ${r1(y)}L${r1(x0 + sk + (w - 2 * sk) * t)} ${r1(y - dep)}`;
-  }
-  for (const t of [1 / 3, 2 / 3]) tiles += `M${r1(x0 + sk * t)} ${r1(y - dep * t)}L${r1(x1 - sk * t)} ${r1(y - dep * t)}`;
-  let shards = `M${r1(x0)} ${r1(y + face)}`;
-  const n = 7;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const deep = i % 2 ? w * (0.16 + 0.22 * Math.sin(t * Math.PI)) : w * 0.04;
-    shards += `L${r1(x0 + w * t)} ${r1(y + face + deep)}`;
-  }
-  shards += `L${r1(x1)} ${r1(y + face)}Z`;
-  let extra = '';
-  if (o.lava) {
-    const [sy0, sy1] = [y - dep * 0.62, y - dep * 0.3];
-    const bx = x0 + w * 0.12;
-    // The stream: wavy banks, and crests of bright and dark crust rolling along it toward the edge (the
-    // user, 2026-12-09: a dashed line down its middle read as a road, not a flow).
-    const wave = (from: number, to: number, y: number, amp: number, len: number, phase: number) => {
-      // Points from `from` to `to`, either way round.
-      const pts: string[] = [];
-      const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
-      for (let wx = lo; wx <= hi + 0.1; wx += len / 8) pts.push(`${r1(Math.min(wx, hi))} ${r1(y + Math.sin(((wx - lo) / len) * Math.PI * 2 + phase) * amp)}`);
-      if (from > to) pts.reverse();
-      return 'M' + pts.join('L');
-    };
-    const len = w * 0.09;
-    const amp = (sy1 - sy0) * 0.12;
-    const far = wave(bx, x1 - sk * 0.5, sy0, amp, len * 1.6, 0.5);
-    const near = wave(x1 - sk * 0.3, bx, sy1, amp, len * 1.6, 2);
-    extra += `<clipPath id="bd-cinder-stream"><path d="${far}L${near.slice(1)}Z"/></clipPath>`;
-    extra += `<path fill="#ff6a1e" d="${far}L${near.slice(1)}Z"/>`;
-    let crests = '';
-    const h = sy1 - sy0;
-    // Wavelengths of one or half a wave, so every crest repeats as the group slides one wave on.
-    for (const [k, color, width, op, per, a] of [[0.24, '#ffd36a', 0.008, 0.9, 1, 0.1], [0.5, '#c2401a', 0.012, 0.65, 0.5, 0.06], [0.74, '#ffb04a', 0.007, 0.85, 1, 0.08], [0.4, '#ff9a3a', 0.005, 0.55, 0.5, 0.05]] as const) {
-      crests += `<path fill="none" stroke="${color}" stroke-opacity="${op}" stroke-width="${r1(w * width)}" stroke-linecap="round" d="${wave(bx - len * 2, x1 + len, sy0 + h * k, h * a, len * per, k * 9)}"/>`;
+/** Lava's way down through `at` (x, y, width), ragged at its banks, islands of crust riding on it. */
+function cinderStream(id: string, at: [number, number, number][], rand: () => number): string {
+  const spots: [number, number, number][] = [];
+  for (let i = 1; i < at.length; i++)
+    for (let k = 0; k < 6; k++) {
+      const [a, b, t] = [at[i - 1], at[i], k / 6];
+      spots.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
     }
-    extra += `<g clip-path="url(#bd-cinder-stream)"><g class="bd-flow" style="--len:${r1(len)}px">${crests}</g></g>`;
-    // The pour off the edge, down the face and on into the dark.
-    extra += `<path fill="url(#bd-cinder-fall)" d="M${r1(x1 - sk * 0.4)} ${r1(sy0)}L${r1(x1)} ${r1(sy1)}L${r1(x1 + w * 0.03)} ${r1(y + w * 0.9)}L${r1(x1 - w * 0.05)} ${r1(y + w * 0.9)}L${r1(x1 - w * 0.04)} ${r1(y)}Z"/>`;
-    // The source: a stone basin glowing at its mouth.
-    const bw = w * 0.1;
-    extra += `<rect x="${r1(bx - bw)}" y="${r1(sy0 - dep * 0.3)}" width="${r1(bw * 1.1)}" height="${r1(dep * 0.75)}" fill="#564b4c"/><rect x="${r1(bx - bw)}" y="${r1(sy0 - dep * 0.3)}" width="${r1(bw * 1.1)}" height="${r1(dep * 0.14)}" fill="#7a6a68"/>`;
-    extra += `<circle cx="${r1(bx)}" cy="${r1((sy0 + sy1) / 2)}" r="${r1(w * 0.07)}" fill="url(#bd-cinder-hot)"/>`;
+  spots.push(at[at.length - 1]);
+  const bank = (side: number, k: number) => spots.map(([x, y, w]): Dot => [x + side * w * 0.5 * k * (0.9 + rand() * 0.2), y]);
+  const shape = outline([...bank(-1, 1), ...bank(1, 1).reverse()]);
+  const [top, foot] = [at[0][1], at[at.length - 1][1]];
+  const len = 96;
+  // The same crusts every `len` down, so they slide on without a jump.
+  const crusts = Array.from({ length: 5 }, (_, i) => [(rand() - 0.5) * 1.05, (i + rand() * 0.9) * (len / 5), 0.1 + rand() * 0.24, 4 + rand() * 10, rand() * 9]);
+  let rafts = '';
+  for (let y = top - len; y < foot; y += len)
+    for (const [side, down, wide, tall, turn] of crusts) {
+      const [x, , w] = spots.reduce((a, b) => (Math.abs(b[1] - y - down) < Math.abs(a[1] - y - down) ? b : a));
+      rafts += cayBlob(x + side * w, y + down, w * wide, tall, 0.3, turn);
+    }
+  return `<path fill="#ff5a1c" opacity="0.18" d="${outline([...bank(-1, 2.3), ...bank(1, 2.3).reverse()])}"/><path fill="#1a0d0b" d="${outline([...bank(-1, 1.3), ...bank(1, 1.3).reverse()])}"/>
+      <clipPath id="bd-cinder-${id}"><path d="${shape}"/></clipPath><path fill="url(#bd-cinder-lava)" d="${shape}"/>
+      <g clip-path="url(#bd-cinder-${id})"><g class="bd-pour" style="--len:${len}px"><path fill="#a8300c" opacity="0.75" d="${rafts}"/></g></g>`;
+}
+
+/** Half the cone's width, from its rim (0) to the foot of the painting (1). */
+const coneHalf = (t: number) => 88 + 260 * t ** 1.5;
+
+/** The volcano: a cone of facets, its mouth broken open toward you with the lava standing in it. */
+function cinderVolcano(rand: () => number): string {
+  const [cx, rimY, foot] = [452, 222, 910];
+  const half = coneHalf;
+  const [ways, beds] = [11, 6];
+  const grid: Dot[][] = Array.from({ length: beds + 1 }, (_, j) =>
+    Array.from({ length: ways + 1 }, (_, i) => {
+      const [t, u] = [j / beds, (i / ways) * 2 - 1];
+      const loose = i % ways ? 1 : 0.4;
+      return [cx + t * 22 + u * half(t) + (rand() - 0.5) * 26 * loose * (0.4 + t), rimY + (foot - rimY) * t + (j ? (rand() - 0.5) * 34 : (i % 2 ? 5 : -3) + (1 - u * u) * 20)];
+    }),
+  );
+  const f = new Facets();
+  for (let j = 0; j < beds; j++)
+    for (let i = 0; i < ways; i++) {
+      const u = ((i + 0.5) / ways) * 2 - 1;
+      // Lit by its own lava: warmest near the mouth and toward the middle, near black at its edges.
+      const warm = 0.72 * (1 - Math.abs(u - 0.1) * 0.85) * (1 - (j / beds) * 0.55) + ([0.36, 0.14][j] ?? 0);
+      const shade = (k: number) => toward('#1d1415', '#7a3020', Math.round(Math.max(0, Math.min(1, warm + k)) * 9) / 9);
+      const [a, b, c, d] = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]];
+      const k = (rand() - 0.5) * 0.24;
+      f.add(shade(k + 0.07), a, b, d);
+      f.add(shade(k - 0.09), b, c, d);
+    }
+  const back: Dot[] = [[366, 240], [374, 212], [386, 198], [398, 202], [414, 184], [432, 192], [454, 178], [472, 191], [492, 182], [506, 200], [518, 196], [530, 212], [540, 240]];
+  return `
+      <circle cx="452" cy="196" r="250" fill="url(#bd-cinder-hot)" opacity="0.8"/>
+      <path fill="#5a2217" d="${outline(back)}"/><path fill="#7c2912" d="${outline([[384, 238], [392, 214], [414, 203], [452, 198], [488, 202], [512, 214], [522, 238]])}"/>
+      <path fill="#ff7a1e" d="${cayBlob(452, 230, 68, 21, 0.05, 3)}"/><path fill="#ffc650" d="${cayBlob(450, 229, 58, 15, 0.08, 1)}"/>
+      <path fill="#e8590f" d="${cayBlob(424, 226, 13, 3.6, 0.2, 2)}${cayBlob(462, 223, 15, 3.4, 0.2, 5)}${cayBlob(488, 231, 10, 3.4, 0.2, 1)}${cayBlob(446, 236, 11, 2.8, 0.2, 7)}"/>
+      ${f.svg()}
+      ${cinderStream('left', [[395, 236, 13], [378, 330, 12], [352, 470, 15], [326, 640, 20], [292, 930, 32]], rand)}
+      ${cinderStream('main', [[470, 238, 40], [484, 330, 34], [478, 450, 42], [510, 620, 50], [524, 930, 78]], rand)}
+      <path fill="#ffc650" d="M446 232Q470 242 494 232L492 250Q470 262 449 250Z"/>
+      <circle cx="455" cy="232" r="96" fill="url(#bd-cinder-hot)" opacity="0.7"/>`;
+}
+
+/** An eruption: burning rock thrown out of the mouth, one on another, falling back down the slopes and cooling there. */
+function cinderBombs(rand: () => number): string {
+  let out = '';
+  for (let i = 0; i < 9; i++) {
+    const side = i % 2 ? 1 : -1;
+    const [far, high, r] = [side * (24 + rand() * 118), 90 + rand() * 85, 4.5 + rand() * 5.5];
+    const wait = i * 0.3 + rand() * 0.2;
+    // Down on the slope, wherever the cone is wide enough to catch it.
+    const land = 44 + 688 * (Math.max(0, Math.abs(far) - 72) / 260) ** (1 / 1.5);
+    // In the arrival they fly as the name comes up, one after another.
+    out += `<g transform="translate(${r1(440 + rand() * 28)} 226)"><g data-live="1 ${r1((1 - wait / 11) * 1000) / 1000}" class="bd-drift bd-bomb" style="--far:${r1(far)}px;--high:${r1(-high)}px;--land:${r1(land)}px;--delay:${r1((3 + wait) * 10) / 10}s"><circle r="${r1(r * 2.6)}" fill="url(#bd-cinder-hot)"/><path fill="#ff8420" d="${cayBlob(0, 0, r, r * 0.9, 0.25, i)}"/><path fill="#ffe28a" d="${cayBlob(-r * 0.15, -r * 0.15, r * 0.55, r * 0.5, 0.2, i + 3)}"/></g></g>`;
   }
-  return `<g opacity="${o.fade}"><path fill="#33221f" d="${shards}"/><rect x="${r1(x0)}" y="${r1(y)}" width="${r1(w)}" height="${r1(face)}" fill="#4e3a35"/><path fill="#7a716c" d="${top}"/><path fill="#6b3a2f" opacity="0.35" d="M${r1(x0 + w * 0.55)} ${r1(y)}L${r1(x1)} ${r1(y)}L${r1(x1 - sk)} ${r1(y - dep)}L${r1(x0 + w * 0.62)} ${r1(y - dep)}Z"/><path fill="none" stroke="#4e4643" stroke-width="${r1(Math.max(1, w * 0.004))}" d="${tiles}"/>${extra}</g>`;
+  return out;
+}
+
+/** Basalt columns shoulder to shoulder, each with its flat six-sided top, their heights in broken steps. */
+function cinderColumns(spots: [x: number, top: number][], w: number, lit: string, dark: string): string {
+  const f = new Facets();
+  for (const [x, top] of spots) {
+    const h = w * 0.2;
+    f.add(toward(dark, lit, 0.55), [x, top], [x + w * 0.27, top + h], [x + w * 0.27, 900], [x, 900]);
+    f.add(toward(dark, lit, 0.3), [x + w * 0.27, top + h], [x + w * 0.76, top + h], [x + w * 0.76, 900], [x + w * 0.27, 900]);
+    f.add(dark, [x + w * 0.76, top + h], [x + w, top], [x + w, 900], [x + w * 0.76, 900]);
+    f.add(lit, [x, top], [x + w * 0.24, top - h], [x + w * 0.73, top - h], [x + w, top], [x + w * 0.76, top + h], [x + w * 0.27, top + h]);
+  }
+  return f.svg();
+}
+
+/** A pale ledge jutting from the rock, from `x0` to `x1` with its front lip at `y`, its underside broken into hanging points. */
+function cinderLedge(x0: number, x1: number, y: number, rand: () => number): string {
+  const deep = 58;
+  const n = Math.round((x1 - x0) / 42);
+  const along = (k: number) => x0 + ((x1 - x0) * k) / n;
+  const lip: Dot[] = Array.from({ length: n + 1 }, (_, i) => [along(i), y + (i % n ? (rand() - 0.5) * 13 : -16)]);
+  const rear: Dot[] = Array.from({ length: n + 1 }, (_, i) => [along(i) + (i ? (i === n ? -26 : 0) : 26), y - deep + (rand() - 0.5) * 12]);
+  const f = new Facets();
+  lip.slice(1).forEach(([x, ly], i) => {
+    const [ax, ay] = lip[i];
+    const [d1, d2] = [16 + rand() * 9, 16 + rand() * 9];
+    f.add(i % 2 ? '#4a3a38' : '#3d3030', [ax, ay], [x, ly], [x - 3, ly + d1], [ax + 3, ay + d2]);
+    const tip = 26 + rand() * 52 * Math.sin(((i + 0.8) / (n + 0.6)) * Math.PI);
+    f.add(i % 2 ? '#1f1718' : '#2a1f1f', [ax + 3, ay + d2], [x - 3, ly + d1], [(ax + x) / 2 + 5, ly + d1 + tip]);
+  });
+  let cracks = '';
+  for (let i = 1; i < n; i++) cracks += `M${r1(lip[i][0])} ${r1(lip[i][1])}l${r1((rand() - 0.5) * 24)} ${r1(-deep * 0.4)}l${r1((rand() - 0.5) * 30)} ${r1(-deep * 0.3)}`;
+  return `${f.svg()}<path fill="#7d706a" d="${outline([...lip, ...rear.reverse()])}"/><path fill="#94867e" d="${cayBlob((x0 + x1) / 2 - 20, y - 32, (x1 - x0) * 0.32, 13, 0.16, 4)}"/><path fill="none" stroke="#544845" stroke-width="2" stroke-linejoin="round" d="${cracks}"/><path fill="none" stroke="#b3a298" stroke-width="2" d="M${lip.map(([x, ly]) => `${r1(x)} ${r1(ly)}`).join('L')}"/>`;
+}
+
+/** A tumbled rock: a lit top and two darker sides. */
+const cinderRock = (x: number, y: number, k: number) =>
+  `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="2" cy="1" rx="25" ry="6" fill="#2a2020" opacity="0.5"/><path fill="#2b2223" d="M-22 0L-19 -16L-2 -12L4 2Z"/><path fill="#1c1617" d="M4 2L-2 -12L18 -17L23 -2Z"/><path fill="#51403d" d="M-19 -16L-6 -25L11 -25L18 -17L-2 -12Z"/></g>`;
+
+/** A pool standing on a ledge, sulfur yellow round it, pouring off the front into the lake. */
+function cinderPool(x: number, y: number, rand: () => number): string {
+  return `<path fill="#94763a" opacity="0.7" d="${cayBlob(x, y - 27, 82, 24, 0.12, 2)}"/>
+      ${cinderStream('pool', [[x - 4, y - 24, 36], [x - 6, y + 6, 30], [x - 14, y + 60, 20], [x - 8, y + 370, 32]], rand)}
+      <path fill="#33191a" d="${cayBlob(x, y - 29, 60, 17, 0.1, 5)}"/><path fill="#ff7a1e" d="${cayBlob(x, y - 27, 53, 13, 0.08, 5)}"/><path fill="#ffc650" d="${cayBlob(x - 2, y - 27, 42, 9, 0.12, 2)}"/>
+      <path fill="#e8590f" d="${cayBlob(x - 18, y - 29, 10, 2.4, 0.2, 2)}${cayBlob(x + 14, y - 25, 12, 2.4, 0.2, 5)}"/>
+      <path fill="#ffc650" d="M${x - 21} ${y - 20}Q${x - 4} ${y - 12} ${x + 13} ${y - 20}L${x + 9} ${y + 2}H${x - 20}Z"/>
+      <circle cx="${x}" cy="${y - 24}" r="118" fill="url(#bd-cinder-hot)" opacity="0.65"/>`;
+}
+
+/** The lake: black plates of crust, lava in the cracks between, larger toward you. */
+function cinderLake(rand: () => number): string {
+  const rows: Dot[][] = [];
+  for (let y = 664, cell = 46; y < 1040; y += cell * 0.42, cell *= 1.2)
+    rows.push(Array.from({ length: 53 }, (_, i): Dot => [800 + (i - 26 + (rand() - 0.5) * 0.5) * cell, y + (rand() - 0.5) * cell * 0.3]));
+  let [thin, wide] = ['', ''];
+  rows.forEach((row, n) =>
+    row.forEach((at, i) => {
+      const run = (to: Dot | undefined) => {
+        if (!to || Math.max(at[0], to[0]) < -400 || Math.min(at[0], to[0]) > 2000) return;
+        const [mx, my] = [(at[0] + to[0]) / 2 + (rand() - 0.5) * 16, (at[1] + to[1]) / 2 + (rand() - 0.5) * 5];
+        const d = `M${Math.round(at[0])} ${Math.round(at[1])}L${Math.round(mx)} ${Math.round(my)}L${Math.round(to[0])} ${Math.round(to[1])}`;
+        if (rand() < 0.45) wide += d;
+        else thin += d;
+      };
+      if (rand() < 0.9) run(row[i + 1]);
+      if ((i + n) % 2 === 0) run(rows[n + 1]?.reduce((a, b) => (Math.abs(b[0] - at[0]) < Math.abs(a[0] - at[0]) ? b : a)));
+    }),
+  );
+  const strokes = [[wide, 15, '#7a1e08', 0.5], [thin, 6, '#8a240a', 0.55], [thin, 2.4, '#e8590f', 0.9], [wide, 5.5, '#ff6a18', 1], [wide, 2, '#ffc650', 1]] as const;
+  return `<rect x="-400" y="640" width="2400" height="260" fill="url(#bd-cinder-lake)"/><g fill="none" stroke-linejoin="round" stroke-linecap="round">${strokes.map(([d, w, c, o]) => `<path stroke="${c}" stroke-width="${w}" opacity="${o}" d="${d}"/>`).join('')}</g>`;
 }
 
 function cinderBackdrop(): string {
   const rand = seeded(29);
-  const far = craterRim(-400, 2000, 300, 90, rand, 900);
-  const left = craterRim(-400, 330, 150, 110, rand, 900);
-  const right = craterRim(1270, 2000, 140, 110, rand, 900);
-  // Broken columns stepping down from each side wall, so neither ends in a straight cut.
-  let steps = '';
-  let stepSeams = '';
-  for (const [x, w, top] of [[329, 30, 250], [359, 26, 375], [385, 30, 560], [415, 24, 720], [1241, 30, 270], [1213, 28, 430], [1185, 28, 640], [1160, 25, 770]]) {
-    steps += `M${x} 900V${top + 8}L${x + w * 0.4} ${top}L${x + w} ${top + 12}V900z`;
-    stepSeams += `M${x < 800 ? x : x + w} ${top + 14}V900`;
-  }
-  let falls = '';
-  for (const fx of [80, 470, 760, 1130, 1500]) falls += lavaFall(fx, far.at(fx) + 14, 210 + rand() * 80, 7 + rand() * 4, rand);
+  // The ash cloud's lobes, their undersides lit by the mouth.
+  let ash = '';
+  for (const [x, y, rx, ry, c] of [[-120, 96, 330, 74, '#3a2422'], [560, 100, 380, 66, '#5a2c22'], [1120, 92, 360, 72, '#432723'], [1700, 108, 360, 80, '#3a2422'], [250, 62, 340, 62, '#30201f'], [860, 56, 360, 58, '#38211f'], [1430, 54, 380, 62, '#2c1d1d'], [500, 14, 520, 48, '#221718'], [1240, 8, 560, 46, '#201617'], [-120, 16, 420, 50, '#201617']] as const)
+    ash += `<path fill="${c}" d="${cayBlob(x, y, rx, ry, 0.16, x * 0.01 + y)}"/>`;
   let embers = '';
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 24; i++) {
     const x = -200 + rand() * 2000;
     embers += `<circle class="bd-drift bd-ember" r="${r1(2 + rand() * 2.5)}" fill="url(#bd-cinder-spark)" style="--x:${r1(x)}px;--y:${r1(900 + rand() * 60)}px;--delay:${r1(-rand() * 24)}s;--dur:${r1(12 + rand() * 12)}s"/>`;
   }
-  let smoke = '';
-  for (let i = 0; i < 12; i++) smoke += `<ellipse cx="${r1(-300 + rand() * 2200)}" cy="${r1(250 + rand() * 120)}" rx="${r1(160 + rand() * 220)}" ry="${r1(22 + rand() * 26)}"/>`;
-  let lowSmoke = '';
-  for (let i = 0; i < 10; i++) lowSmoke += `<ellipse cx="${r1(-300 + rand() * 2200)}" cy="${r1(720 + rand() * 160)}" rx="${r1(200 + rand() * 240)}" ry="${r1(24 + rand() * 30)}"/>`;
+  const columns: [number, number][] = [];
+  for (let x = 1262, i = 0; x < 2000; x += 41, i++) columns.push([x, 470 - Math.min(i, 9) * 34 + [0, 26, -22, 12, -34, 18][i % 6]]);
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <linearGradient id="bd-cinder-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#5a5250"/><stop offset="0.3" stop-color="#3a3434"/><stop offset="0.55" stop-color="#1c1616"/><stop offset="0.8" stop-color="#1f1311"/><stop offset="1" stop-color="#4a1d10"/>
+      <linearGradient id="bd-cinder-sky" x1="0" y1="0" x2="0" y2="420" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#1a1213"/><stop offset="0.45" stop-color="#4a241d"/><stop offset="1" stop-color="#8a3a1e"/>
       </linearGradient>
-      <linearGradient id="bd-cinder-far" x1="0" y1="220" x2="0" y2="760" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#4a4142"/><stop offset="0.15" stop-color="#2e2829"/><stop offset="0.75" stop-color="#140d0c"/><stop offset="1" stop-color="#2a120b"/>
+      <linearGradient id="bd-cinder-lake" x1="0" y1="640" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#4a180c"/><stop offset="0.25" stop-color="#1c1010"/><stop offset="1" stop-color="#141011"/>
       </linearGradient>
-      <linearGradient id="bd-cinder-wall" x1="0" y1="60" x2="0" y2="900" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#5a4c4b"/><stop offset="0.1" stop-color="#352d2e"/><stop offset="0.6" stop-color="#120b0a"/><stop offset="1" stop-color="#2e140c"/>
+      <linearGradient id="bd-cinder-heat" x1="0" y1="430" x2="0" y2="690" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#b8330e" stop-opacity="0"/><stop offset="1" stop-color="#b8330e" stop-opacity="0.45"/>
       </linearGradient>
-      <linearGradient id="bd-cinder-fall" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#ffd36a"/><stop offset="0.2" stop-color="#ff7a2a"/><stop offset="0.7" stop-color="#c2401a" stop-opacity="0.6"/><stop offset="1" stop-color="#c2401a" stop-opacity="0"/>
+      <linearGradient id="bd-cinder-lava" x1="0" y1="220" x2="0" y2="860" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ffc650"/><stop offset="0.3" stop-color="#ff9a30"/><stop offset="1" stop-color="#f0620f"/>
       </linearGradient>
       <radialGradient id="bd-cinder-hot" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0" stop-color="#ffb04a" stop-opacity="0.75"/><stop offset="1" stop-color="#ff6a1e" stop-opacity="0"/>
+        <stop offset="0" stop-color="#ff9a3a" stop-opacity="0.75"/><stop offset="0.45" stop-color="#ff5a1c" stop-opacity="0.3"/><stop offset="1" stop-color="#ff5a1c" stop-opacity="0"/>
       </radialGradient>
       <radialGradient id="bd-cinder-spark" cx="0.5" cy="0.5" r="0.5">
         <stop offset="0" stop-color="#fff0c0"/><stop offset="0.4" stop-color="#ffa040" stop-opacity="0.9"/><stop offset="1" stop-color="#ff6a1e" stop-opacity="0"/>
       </radialGradient>
-      <radialGradient id="bd-cinder-glow" cx="0.5" cy="1.05" r="0.75">
-        <stop offset="0" stop-color="#c2401a" stop-opacity="0.55"/><stop offset="1" stop-color="#c2401a" stop-opacity="0"/>
-      </radialGradient>
     </defs>
-    <rect width="1600" height="900" fill="url(#bd-cinder-sky)"/>
-    <g class="bd-layer" data-depth="0.08">
-      <g fill="#8d7d74" opacity="0.1">${smoke}</g>
-      <path fill="url(#bd-cinder-far)" d="${far.d}"/>
-      <path fill="none" stroke="#000000" stroke-opacity="0.25" stroke-width="2" d="${columnSeams(-400, 2000, far.at, 700, 26)}"/>
-      ${falls}
+    <rect x="-400" width="2400" height="900" fill="url(#bd-cinder-sky)"/>
+    <g class="bd-layer" data-depth="0.05">
+      ${ash}
+      <g class="bd-drift bd-bolt"><circle cx="1130" cy="120" r="210" fill="#ffb090" opacity="0.16"/><path fill="none" stroke="#ffd9c4" stroke-width="3.5" stroke-linejoin="round" d="M1118 74L1140 112L1124 130L1152 172L1138 188L1160 236M1152 172L1182 192L1190 214"/></g>
     </g>
-    <rect width="1600" height="900" fill="url(#bd-cinder-glow)"/>
-    <g class="bd-layer" data-depth="0.24">
-      <path fill="url(#bd-cinder-wall)" d="${left.d}"/>
-      <path fill="url(#bd-cinder-wall)" d="${right.d}"/>
-      <path fill="url(#bd-cinder-wall)" d="${steps}"/>
-      <path fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="3" d="${stepSeams}"/>
-      <path fill="none" stroke="#000000" stroke-opacity="0.3" stroke-width="3" d="${columnSeams(-400, 320, left.at, 860, 34)}${columnSeams(1280, 2000, right.at, 860, 34)}"/>
-      <path fill="none" stroke="#6b3a2f" stroke-opacity="0.35" stroke-width="5" d="${columnSeams(-383, 320, left.at, 520, 68)}${columnSeams(1297, 2000, right.at, 520, 68)}"/>
-      ${lavaFall(200, left.at(200) + 18, 380, 11, rand)}${lavaFall(1420, right.at(1420) + 18, 360, 10, rand)}
-      ${cinderLedge(900, 1360, 545, 1290)}
-      ${cinderSalamander(1110, 539, 1.4, 150)}
+    <g class="bd-layer" data-depth="0.1">
+      ${cinderCliffs(-400, 2000, (x) => 292 + Math.sin(x * 0.008) * 34, 62, 700, '#4a2c28', '#241718', rand)}
+      <rect x="-400" y="430" width="2400" height="270" fill="url(#bd-cinder-heat)"/>
     </g>
-    <g class="bd-layer" data-depth="0.38">
-      ${cinderSlab(330, 520, 300, { lava: true, fade: 1 })}
+    <g class="bd-layer" data-depth="0.16">${cinderLake(rand)}</g>
+    <g class="bd-layer" data-depth="0.2">
+      ${cinderVolcano(rand)}
+      ${cinderBombs(rand)}
     </g>
-    <g class="bd-layer" data-depth="0.56">
-      <g fill="#8d7d74" opacity="0.08">${lowSmoke}</g>
+    <g class="bd-layer" data-depth="0.3">
+      ${cinderCliffs(-400, 96, (x) => 250 + Math.max(0, x) * 2.4, 74, 900, '#3b2b2b', '#140e0f', rand)}
+      ${cinderColumns(columns.map(([x, top]): [number, number] => [x + 21, top - 46]), 41, '#40312f', '#130d0e')}
+      ${cinderColumns(columns.slice(0, 3), 41, '#574541', '#1a1213')}
+      ${cinderLedge(-420, 268, 612, rand)}${cinderRock(40, 566, 1.1)}${cinderRock(84, 574, 0.7)}
+      ${cinderLedge(1010, 1420, 572, rand)}
+      ${cinderPool(1322, 566, rand)}
+      ${cinderColumns(columns.slice(3), 41, '#574541', '#1a1213')}
+      <g transform="translate(380 0) scale(-1 1)">${cinderSalamander(222, 590, 1.05, 0)}</g>
+      ${cinderSalamander(1140, 555, 1.12, 48)}
+    </g>
+    <g class="bd-layer" data-depth="0.5">
       <g data-drift="rise">${embers}</g>
     </g>
   </svg>`;
 }
 
 /**
- * A rock ledge jutting from the crater's wall, from `x0` into the wall past `x1`, its top at `y`, with a small
- * lava pool near the wall end (as in play, where each fall's pool sits on a ledge).
- */
-function cinderLedge(x0: number, x1: number, y: number, poolX: number): string {
-  const dep = 12;
-  const face = 15;
-  // The front lip wanders a little, and the free end is broken off rough.
-  let lip = '';
-  for (let x = x0 + 14; x <= x1; x += 22) lip += `L${r1(x)} ${r1(y + Math.sin(x * 0.07) * 1.5)}`;
-  const top = `M${r1(x0)} ${r1(y - 2)}${lip}L${r1(x1)} ${r1(y - dep)}L${r1(x0 + 10)} ${r1(y - dep)}Z`;
-  let under = `M${r1(x0)} ${r1(y - 2)}L${r1(x0 + 4)} ${r1(y + face * 0.6)}`;
-  // Hanging shards, longer toward the wall where the ledge is rooted.
-  const n = 9;
-  for (let i = 1; i <= n; i++) {
-    const t = i / n;
-    const x = x0 + (x1 - x0) * t;
-    under += `L${r1(x - (x1 - x0) / n / 2)} ${r1(y + face + (i % 2 ? 6 + 46 * t * t : 2))}L${r1(x)} ${r1(y + face)}`;
-  }
-  under += `L${r1(x1)} ${r1(y - 2)}Z`;
-  return `
-      <path fill="#1a1213" d="${under}"/>
-      <path fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="2" d="M${r1(x0 + 60)} ${r1(y)}l3 ${face}M${r1(x0 + 150)} ${r1(y)}l2 ${face}M${r1(x0 + 240)} ${r1(y)}l3 ${face}M${r1(x0 + 330)} ${r1(y)}l2 ${face}"/>
-      <path fill="#4a3c3b" d="${top}"/>
-      <path fill="none" stroke="#7a5a4c" stroke-opacity="0.6" stroke-width="1.5" d="M${r1(x0)} ${r1(y - 2)}${lip}"/>
-      <ellipse cx="${r1(poolX)}" cy="${r1(y + 6)}" rx="70" ry="26" fill="url(#bd-cinder-hot)"/>
-      <ellipse cx="${r1(poolX)}" cy="${r1(y - dep / 2)}" rx="30" ry="5.5" fill="#2a1a16"/>
-      <ellipse cx="${r1(poolX)}" cy="${r1(y - dep / 2)}" rx="27" ry="4.2" fill="#ff6a1e"/>
-      <ellipse cx="${r1(poolX - 4)}" cy="${r1(y - dep / 2 - 0.6)}" rx="15" ry="2" fill="#ffd36a" opacity="0.85"/>
-      <circle cx="${r1(poolX)}" cy="${r1(y - dep / 2)}" r="60" fill="url(#bd-cinder-hot)" opacity="0.6"/>`;
-}
-
-/**
- * A lava salamander, as in play: dark with glowing orange spots, walking its ledge (`bd-patrol`) and turning at
- * each end, its legs stepping in diagonal pairs and its tail swaying. Faces west at `x`, its feet at `y`.
+ * A fire salamander, as in play: chunky, matte black with bold orange patches, big dark eyes. It walks its ledge
+ * (`bd-patrol`) and turns at each end, its legs stepping in diagonal pairs and its tail swaying; with `walk` 0 it
+ * rests. Faces west at `x`, its feet at `y`.
  */
 function cinderSalamander(x: number, y: number, k: number, walk: number): string {
-  // Local coordinates: head toward -x, the tail out to +100, feet at y = 10.
+  // Local coordinates: head toward -x, the tail out to +104, feet at y = 14.
   const leg = (hx: number, far: boolean, delay: number) =>
-    `<g class="bd-leg" style="--delay:${delay}s"><path fill="none" stroke="${far ? '#140c0b' : '#231916'}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M${hx} 2L${hx - 3} 8L${hx - 8} 10"/></g>`;
-  const spots = [[-21, -4, 1.6], [-4, -3.5, 2.2], [7, -4.5, 2], [17, -3, 2.3], [3, 2, 1.5], [24, 1, 1.4], [38, -3, 1.8], [52, -2.5, 1.5], [66, -1, 1.2]]
-    .map(([sx, sy, r]) => `<circle cx="${sx}" cy="${sy}" r="${r}"/>`)
-    .join('');
+    `<g${walk ? ` class="bd-leg" style="--delay:${delay}s"` : ''}><path fill="none" stroke="${far ? '#171314' : '#2b2628'}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M${hx} 2L${hx + 3} 8L${hx - 3} 12"/><path fill="none" stroke="${far ? '#171314' : '#2b2628'}" stroke-width="2.6" stroke-linecap="round" d="M${hx - 3} 12l-6 1M${hx - 3} 12l-4 3M${hx - 2} 12l0 4"/></g>`;
+  const patch = (list: [number, number, number, number][]) => list.map(([px, py, rx, ry]) => cayBlob(px, py, rx, ry, 0.12, px)).join('');
+  const body = `
+            ${leg(-6, true, -0.35)}${leg(30, true, 0)}
+            <g${walk ? ' class="bd-tail"' : ''}><path fill="#2b2628" d="M30 -9C52 -12 78 -2 104 9C80 11 54 11 30 8Z"/><path fill="#f7a325" d="${patch([[48, -3, 6, 3.6], [64, 0.5, 5, 3], [79, 4, 4, 2.2]])}"/></g>
+            <path fill="#2b2628" d="M-14 -9C4 -15 26 -14 36 -8C40 -3 39 5 34 8C18 13 0 12 -14 7Z"/>
+            <path fill="#1b1718" d="M-14 4C2 8 22 9 37 3C37 6 36 7 34 8C18 13 0 12 -14 7Z"/>
+            <path fill="#2b2628" d="M-10 -9C-18 -14 -32 -13 -40 -6C-45 -1 -43 5 -36 7C-26 10 -16 9 -10 7Z"/>
+            <path fill="#1b1718" d="M-42 2C-32 5 -22 5 -12 4L-10 7C-16 9 -26 10 -36 7C-40 6 -42 4 -42 2Z"/>
+            <path fill="#f7a325" d="${patch([[-3, -5, 6, 4], [12, -7, 7.5, 4.2], [28, -4, 6, 4], [4, 3, 4, 2.4], [20, 3.5, 4.4, 2.4], [-17, -7.5, 4.4, 2.8]])}"/>
+            <circle cx="-31" cy="-9.5" r="4.8" fill="#2b2628"/><circle cx="-31.6" cy="-9.8" r="3.7" fill="#0b0809"/><circle cx="-32.9" cy="-11.2" r="1.2" fill="#ffffff"/>
+            ${leg(-6, false, 0)}${leg(30, false, -0.35)}`;
   return `
-      <g transform="translate(${r1(x)} ${r1(y - 10 * k)}) scale(${k})">
-        <g data-live="2 0.12" class="bd-patrol" style="--walk:${r1(-walk / k)}px">
-          <g class="bd-face">
-            ${leg(-8, true, -0.35)}${leg(26, true, 0)}
-            <g class="bd-tail"><path fill="#231916" stroke="#ff7a2a" stroke-opacity="0.3" stroke-width="0.8" d="M28 -6Q62 -8 100 2Q64 3 28 5Z"/></g>
-            <path fill="#231916" stroke="#ff7a2a" stroke-opacity="0.35" stroke-width="0.8" d="M-32 -1Q-31 -6 -24 -7Q-16 -9 -10 -6Q8 -9 30 -6Q34 0 30 5Q8 7 -10 3Q-16 4 -24 3Q-31 3 -32 -1Z"/>
-            <g fill="#ff8a2a">${spots}</g>
-            <circle cx="-25" cy="-4" r="1.2" fill="#ffd36a"/>
-            ${leg(-8, false, 0)}${leg(26, false, -0.35)}
-          </g>
-        </g>
+      <g transform="translate(${r1(x)} ${r1(y - 14 * k)}) scale(${k})">
+        <ellipse cx="26" cy="15" rx="66" ry="5" fill="#2a2020" opacity="${walk ? 0 : 0.45}"/>
+        ${walk ? `<g data-live="2 0.12" class="bd-patrol" style="--walk:${r1(-walk / k)}px"><g class="bd-face">${body}</g></g>` : body}
       </g>`;
 }
 
