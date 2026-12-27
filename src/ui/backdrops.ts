@@ -927,8 +927,8 @@ function starfallBackdrop(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Toybox: a playroom's wallpaper dissolving into a lilac-and-peach sunset, a sea of toys below, brick
-// towers with tops on them, the train on its raised track (render/toybox.ts, toys.ts).
+// Toybox: a playroom's wallpaper dissolving into a violet-and-coral sunset, a sea of toys with the lit-up toy fair in it,
+// brick towers with tops on them, the train on its raised track (render/toybox.ts, fairground.ts, toys.ts).
 
 /** A color part of the way toward another, for toys sinking into the haze. */
 function mix(a: string, b: string, t: number): string {
@@ -937,6 +937,9 @@ function mix(a: string, b: string, t: number): string {
   return `#${pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
+/** The coral the toys sink into, and the fair's lamplight. */
+const TOY_HAZE = '#f0ab9c';
+const TOY_LAMP = '#ffe09a';
 const TOY = { red: '#d8443c', blue: '#2f7ed0', yellow: '#f4bd2c', green: '#3bab68', orange: '#ee8a32', purple: '#8d62c4', ivory: '#f0e6cf' };
 const TOY_COLORS = [TOY.red, TOY.blue, TOY.yellow, TOY.green, TOY.orange, TOY.purple];
 
@@ -962,10 +965,10 @@ function toyTower(x: number, y: number, k: number, haze: number, rand: () => num
     const c = TOY_COLORS[Math.floor(rand() * TOY_COLORS.length)];
     const w = (54 - i * 3) * k;
     const off = (rand() - 0.5) * 8 * k;
-    out += toyBrick(x - w / 2 + off, top, w, 22 * k, mix(c, '#f3ccc0', haze), mix(mix(c, '#000000', 0.25), '#f3ccc0', haze));
+    out += toyBrick(x - w / 2 + off, top, w, 22 * k, mix(c, TOY_HAZE, haze), mix(mix(c, '#000000', 0.25), TOY_HAZE, haze));
     top -= 24 * k;
   }
-  const roof = mix(TOY.red, '#f3ccc0', haze);
+  const roof = mix(TOY.red, TOY_HAZE, haze);
   out += `<path fill="${roof}" d="M${r1(x - 30 * k)} ${r1(top + 4 * k)}L${r1(x)} ${r1(top - 34 * k)}L${r1(x + 30 * k)} ${r1(top + 4 * k)}Z"/>`;
   return out;
 }
@@ -973,19 +976,19 @@ function toyTower(x: number, y: number, k: number, haze: number, rand: () => num
 /** The stacking toy: a base, rings narrowing upward, a ball on top. */
 function ringStack(x: number, y: number, k: number, haze: number): string {
   const rings = [TOY.red, TOY.orange, TOY.yellow, TOY.green, TOY.blue];
-  let out = `<rect fill="${mix(TOY.ivory, '#f3ccc0', haze)}" x="${r1(x - 40 * k)}" y="${r1(y - 12 * k)}" width="${r1(80 * k)}" height="${r1(12 * k)}" rx="${r1(5 * k)}"/>`;
+  let out = `<rect fill="${mix(TOY.ivory, TOY_HAZE, haze)}" x="${r1(x - 40 * k)}" y="${r1(y - 12 * k)}" width="${r1(80 * k)}" height="${r1(12 * k)}" rx="${r1(5 * k)}"/>`;
   let top = y - 12 * k;
   rings.forEach((c, i) => {
     const w = (70 - i * 10) * k;
-    out += `<rect fill="${mix(c, '#f3ccc0', haze)}" x="${r1(x - w / 2)}" y="${r1(top - 18 * k)}" width="${r1(w)}" height="${r1(18 * k)}" rx="${r1(9 * k)}"/>`;
+    out += `<rect fill="${mix(c, TOY_HAZE, haze)}" x="${r1(x - w / 2)}" y="${r1(top - 18 * k)}" width="${r1(w)}" height="${r1(18 * k)}" rx="${r1(9 * k)}"/>`;
     top -= 18 * k;
   });
-  return out + `<circle fill="${mix(TOY.purple, '#f3ccc0', haze)}" cx="${r1(x)}" cy="${r1(top - 10 * k)}" r="${r1(12 * k)}"/>`;
+  return out + `<circle fill="${mix(TOY.purple, TOY_HAZE, haze)}" cx="${r1(x)}" cy="${r1(top - 10 * k)}" r="${r1(12 * k)}"/>`;
 }
 
 /** A spinning top resting on its point at (x, y): painted wedges around its rim, a handle above. */
 function spinTop(x: number, y: number, k: number, haze: number): string {
-  const h = (c: string) => mix(c, '#f3ccc0', haze);
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
   const w = 34 * k;
   const cy = y - 30 * k;
   let wedges = '';
@@ -1000,10 +1003,15 @@ function spinTop(x: number, y: number, k: number, haze: number): string {
 
 /** The little train: an engine with a chimney and three cars on a raised track, facing +x. */
 function toyTrain(k: number, haze: number): string {
-  const h = (c: string) => mix(c, '#f3ccc0', haze);
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
   const wheel = h('#2c2a33');
   let out = '';
   const cars = [TOY.yellow, TOY.green, TOY.blue];
+  // Steam trailing back over the cars, and the headlamp's glow.
+  [[36, -66, 7], [22, -78, 9], [2, -88, 11], [-24, -95, 12], [-54, -99, 9]].forEach(([x, y, r], i) => {
+    out += `<circle fill="#fff4ee" opacity="${r1(0.85 - i * 0.14)}" cx="${r1(x * k)}" cy="${r1(y * k)}" r="${r1(r * k)}"/>`;
+  });
+  out += `<circle fill="url(#bd-toy-glow)" cx="${r1(64 * k)}" cy="${r1(-22 * k)}" r="${r1(34 * k)}"/>`;
   cars.forEach((c, i) => {
     const x = -(i + 1) * 62 * k;
     out += `<rect fill="${h(c)}" x="${r1(x)}" y="${r1(-30 * k)}" width="${r1(54 * k)}" height="${r1(24 * k)}" rx="${r1(5 * k)}"/>`;
@@ -1016,16 +1024,179 @@ function toyTrain(k: number, haze: number): string {
   return out;
 }
 
+const shaded = (c: string, haze: number, dark = 0.25) => mix(mix(c, '#3a1c4a', dark), TOY_HAZE, haze);
+
+/** A bulb: a soft glow with a bright heart. */
+const bulb = (x: number, y: number, k = 1) => `<circle fill="url(#bd-toy-glow)" cx="${r1(x)}" cy="${r1(y)}" r="${r1(11 * k)}"/><circle fill="#fff3cf" cx="${r1(x)}" cy="${r1(y)}" r="${r1(2.7 * k)}"/>`;
+
+/** The Ferris wheel, its hub at (x, y): legs, what turns round it, and each cabin on a way of its own, hanging straight down. */
+function ferrisWheel(x: number, y: number, R: number, haze: number, foot: number): string {
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
+  const seconds = 64;
+  const leg = (side: number, c: string, dx: number) => `<path stroke="${c}" stroke-width="13" stroke-linecap="round" d="M${dx} 0L${dx + side * R * 0.62} ${foot - y}"/>`;
+  let turning = `<g fill="none"><circle r="${R}" stroke="${shaded(TOY.red, haze)}" stroke-width="12"/><circle r="${R}" stroke="${h(TOY.red)}" stroke-width="7"/><circle r="${r1(R * 0.6)}" stroke="${h(TOY.yellow)}" stroke-width="5"/></g>`;
+  let bulbs = '';
+  let cabins = '';
+  const colors = [TOY.red, TOY.yellow, TOY.green, TOY.blue, TOY.orange, TOY.purple, TOY.ivory, '#e978a5'];
+  colors.forEach((c, i) => {
+    const a = (i / 8) * Math.PI * 2;
+    const [cx, cy] = [Math.cos(a) * R, Math.sin(a) * R];
+    turning += `<path stroke="${h(TOY.ivory)}" stroke-width="4" d="M0 0L${r1(cx)} ${r1(cy)}"/>`;
+    cabins += `<g data-live="1.4" class="bd-orbit" style="--from:${i * 45}deg;--r:${R}px;--dur:${seconds}s">
+      <path stroke="${h(TOY.ivory)}" stroke-width="2.5" d="M-13 10V28M13 10V28"/><path fill="${h(c)}" d="M-20 12L0 -5L20 12Z"/><path fill="${h(c)}" d="M-18 24H18L14 42Q0 46 -14 42Z"/><path fill="${shaded(c, haze)}" d="M-16 33H16L14 42Q0 46 -14 42Z"/></g>`;
+  });
+  for (let i = 0; i < 32; i++) bulbs += bulb(Math.cos(((i + 0.5) / 32) * Math.PI * 2) * R, Math.sin(((i + 0.5) / 32) * Math.PI * 2) * R, 0.9);
+  return `<g transform="translate(${x} ${y})">${leg(-1, shaded(TOY.red, haze), 8)}${leg(1, shaded(TOY.red, haze), 8)}</g>
+    <g transform="translate(${x} ${y})"><g data-live="1.4" class="bd-spin" style="--dur:${seconds}s">${turning}${bulbs}</g></g>
+    <g transform="translate(${x} ${y})">${leg(-1, h(TOY.red), -6)}${leg(1, h(TOY.red), -6)}<circle r="15" fill="${h(TOY.yellow)}"/><circle r="7" fill="${h(TOY.orange)}"/></g>
+    <g transform="translate(${x} ${y})">${cabins}</g>`;
+}
+
+/** A painted wooden horse facing +x, its saddle at the origin. */
+function toyHorse(coat: string, haze: number): string {
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
+  return `<g stroke="${shaded(coat, haze, 0.2)}" stroke-width="5" stroke-linecap="round"><path d="M14 10L27 22"/><path d="M-14 10L-27 21"/></g>
+    <path fill="${h('#8a4a35')}" d="M-20 0Q-34 2 -33 16Q-25 12 -19 6Z"/>
+    <g stroke="${h(coat)}" stroke-width="5.5" stroke-linecap="round"><path d="M12 10L18 25"/><path d="M-12 10L-19 24"/></g>
+    <path fill="${h(coat)}" d="M-21 0Q-20 -9 -8 -8L8 -9Q14 -14 17 -25L19 -32L24 -27Q34 -23 36 -15Q32 -11 26 -15Q24 -4 20 6Q14 14 0 13Q-19 14 -21 0Z"/>
+    <path fill="${h('#8a4a35')}" d="M19 -30Q8 -24 6 -9L12 -10Q14 -18 21 -26Z"/>
+    <path fill="${h(TOY.red)}" d="M-9 -9H6Q8 2 -2 4Q-11 2 -9 -9Z"/><circle fill="#2c2a33" cx="26" cy="-22" r="1.7"/>`;
+}
+
+/** The carousel, the middle of its floor at (x, y): horses go across the front of it, narrow as they come round each side. */
+function carousel(x: number, y: number, k: number, haze: number): string {
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
+  const [w, top] = [150, -190];
+  let canopy = '';
+  let skirt = '';
+  let bulbs = '';
+  const n = 10;
+  // Stripes narrower toward the sides, as on a round roof.
+  const edge = (i: number) => -Math.cos((i / n) * Math.PI) * w;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [edge(i), edge(i + 1)];
+    canopy += `<path fill="${h(i % 2 ? TOY.ivory : TOY.red)}" d="M${r1(a * 0.07)} ${top - 82}L${r1(a)} ${top}L${r1(b)} ${top}L${r1(b * 0.07)} ${top - 82}Z"/>`;
+    skirt += `<path fill="${h(i % 2 ? TOY.yellow : TOY.blue)}" d="M${r1(a)} ${top}H${r1(b)}V${top + 16}Q${r1((a + b) / 2)} ${top + 30} ${r1(a)} ${top + 16}Z"/>`;
+    bulbs += bulb((a + b) / 2, top + 1);
+  }
+  const horses = [[0.03, '#fbf1e4'], [0.35, '#f7cf7a'], [0.67, '#a9c8ee']] as const;
+  return `<g transform="translate(${x} ${y}) scale(${k})">
+      <path fill="${shaded(TOY.blue, haze)}" d="M${-w} 0H${w}L${w - 8} 60H${8 - w}Z"/><ellipse fill="${h(TOY.blue)}" rx="${w}" ry="20"/><ellipse fill="${h(TOY.ivory)}" cy="-5" rx="${w - 8}" ry="16"/>
+      <rect fill="${mix('#8a4c86', TOY_HAZE, haze + 0.15)}" x="-118" y="${top}" width="236" height="${-top - 12}"/>
+      <rect fill="${h(TOY.yellow)}" x="-34" y="${top}" width="68" height="${-top - 6}"/><rect fill="${h(TOY.purple)}" x="-34" y="-120" width="68" height="34"/><circle fill="${TOY_LAMP}" cy="-103" r="9"/>
+      <ellipse fill="url(#bd-toy-glow)" cy="-90" rx="150" ry="90" opacity="0.7"/></g>
+    ${horses.map(([at, coat], i) => `<g transform="translate(${x} ${y}) scale(${k})"><g data-live="1 ${at}" class="bd-ride" style="--dur:22s;--delay:${r1(-at * 22)}s"><path stroke="${h(TOY.yellow)}" stroke-width="4" d="M0 ${top}V-8"/><g transform="translate(0 ${[-62, -78, -68][i]})">${toyHorse(coat, haze)}</g></g></g>`).join('')}
+    <g transform="translate(${x} ${y}) scale(${k})">${canopy}${skirt}<circle fill="${h(TOY.yellow)}" cy="${top - 88}" r="13"/>${bulbs}</g>`;
+}
+
+/** The castle over its little town, a light in every window, the middle of its foot at (x, y). */
+function toyCastle(x: number, y: number, k: number, haze: number): string {
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
+  const [wall, pale] = ['#f0dcd4', '#fbeee0'];
+  const lit = (px: number, py: number, w = 9, tall = 17) => `<ellipse fill="url(#bd-toy-glow)" cx="${px}" cy="${py}" rx="${w * 2.4}" ry="${tall * 1.7}"/><path fill="${TOY_LAMP}" d="M${px - w / 2} ${py + tall / 2}V${py - tall / 4}A${w / 2} ${w / 2} 0 0 1 ${px + w / 2} ${py - tall / 4}V${py + tall / 2}Z"/>`;
+  const tower = (tx: number, w: number, tall: number, roof: string) => `<rect fill="${h(pale)}" x="${tx - w / 2}" y="${-tall}" width="${w}" height="${tall + 40}"/><rect fill="${shaded(wall, haze, 0.18)}" x="${tx + w * 0.2}" y="${-tall}" width="${w * 0.3}" height="${tall + 40}"/>
+    <rect fill="${h(TOY.yellow)}" x="${tx - w * 0.58}" y="${-tall - 5}" width="${w * 1.16}" height="10" rx="3"/><path fill="${h(roof)}" d="M${tx - w * 0.66} ${-tall - 5}L${tx} ${-tall - w * 1.5}L${tx + w * 0.66} ${-tall - 5}Z"/><path fill="${shaded(roof, haze)}" d="M${tx + w * 0.2} ${-tall - 5}L${tx} ${-tall - w * 1.5}L${tx + w * 0.66} ${-tall - 5}Z"/>
+    <path stroke="${h(TOY.ivory)}" stroke-width="2.5" d="M${tx} ${-tall - w * 1.45}v-24"/><path fill="${h(TOY.yellow)}" d="M${tx} ${-tall - w * 1.45 - 24}l19 6l-19 7Z"/>${lit(tx - 3, -tall + 34)}${lit(tx - 3, -tall + 76)}`;
+  const crenels = (from: number, to: number, cy: number, c: string) => {
+    let d = '';
+    for (let cx = from; cx < to; cx += 22) d += `M${cx} ${cy}h13v-13h-13Z`;
+    return `<path fill="${c}" d="${d}"/>`;
+  };
+  const colors = [TOY.blue, TOY.yellow, TOY.green, TOY.orange, TOY.red, TOY.purple, TOY.ivory];
+  const roofs = [TOY.red, TOY.blue, TOY.purple];
+  let town = '';
+  [[-190, 44, 58], [-134, 50, 74], [134, 48, 70], [188, 46, 56], [-98, 42, 44], [98, 44, 46]].forEach(([hx, w, tall], i) => {
+    town += `<rect fill="${h(colors[i])}" x="${hx - w / 2}" y="${-tall}" width="${w}" height="${tall + 50}"/><path fill="${h(roofs[i % 3])}" d="M${hx - w * 0.64} ${-tall + 2}L${hx} ${-tall - 26}L${hx + w * 0.64} ${-tall + 2}Z"/>${lit(hx - 10, -tall + 20, 8, 12)}${lit(hx + 10, -tall + 20, 8, 12)}`;
+  });
+  return `<g transform="translate(${x} ${y}) scale(${k})">
+    ${tower(0, 66, 268, TOY.red)}
+    <rect fill="${h(wall)}" x="-62" y="-176" width="124" height="180"/>${crenels(-62, 60, -175, h(wall))}${lit(-32, -142, 13, 24)}${lit(0, -142, 13, 24)}${lit(32, -142, 13, 24)}
+    <rect fill="${h(pale)}" x="-116" y="-104" width="232" height="150"/>${crenels(-94, 90, -103, h(pale))}
+    ${tower(-116, 52, 168, TOY.blue)}${tower(116, 52, 168, TOY.blue)}
+    <path fill="${h(TOY.orange)}" d="M-34 40V-46A34 34 0 0 1 34 -46V40Z"/><path fill="${TOY_LAMP}" d="M-22 40V-42A22 22 0 0 1 22 -42V40Z"/><circle fill="url(#bd-toy-glow)" cy="-30" r="72"/>
+    ${town}</g>`;
+}
+
+/** A jack sprung out of its box, swaying on its spring; the box's foot at (x, y). */
+function jackInTheBox(x: number, y: number, k: number, haze: number): string {
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
+  let coils = '';
+  for (let i = 0; i < 6; i++) coils += `<rect fill="${h(i % 2 ? TOY.yellow : TOY.green)}" x="-16" y="${-14 - i * 10}" width="32" height="8" rx="4"/>`;
+  return `<g transform="translate(${x} ${y}) scale(${k})"><path fill="${shaded(TOY.yellow, haze)}" d="M-34 -62L-44 -118L32 -128L34 -62Z"/></g>
+    <g transform="translate(${x} ${y - 58 * k}) scale(${k})"><g data-live="1" class="bd-sway" style="transform-origin:50% 100%">${coils}
+      <path fill="${h(TOY.purple)}" d="M-32 -66Q0 -88 32 -66L22 -80H-22Z"/><circle fill="${h('#f6d3b4')}" cy="-98" r="23"/>
+      <path fill="${h(TOY.blue)}" d="M-23 -104Q-30 -138 -56 -128Q-38 -122 -28 -98Z"/><path fill="${h(TOY.green)}" d="M23 -104Q30 -138 56 -128Q38 -122 28 -98Z"/><path fill="${h(TOY.red)}" d="M-24 -103Q-16 -130 2 -156Q18 -130 24 -103Q0 -113 -24 -103Z"/>
+      <g fill="${h(TOY.ivory)}"><circle cx="-57" cy="-127" r="5"/><circle cx="57" cy="-127" r="5"/><circle cx="2" cy="-157" r="5"/></g>
+      <circle fill="${h(TOY.red)}" cy="-95" r="5.5"/><circle fill="#2c2a33" cx="-9" cy="-101" r="2.8"/><circle fill="#2c2a33" cx="9" cy="-101" r="2.8"/></g></g>
+    <g transform="translate(${x} ${y}) scale(${k})"><rect fill="${h(TOY.red)}" x="-36" y="-64" width="72" height="66" rx="5"/><rect fill="${shaded(TOY.red, haze)}" x="-36" y="-14" width="72" height="16" rx="5"/><circle fill="${h(TOY.yellow)}" cy="-34" r="17"/><circle fill="${h(TOY.orange)}" cy="-34" r="8"/></g>`;
+}
+
+/** The rocking horse, rocking; its rockers' foot at (x, y). */
+function rockingHorse(x: number, y: number, k: number, haze: number): string {
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
+  return `<g transform="translate(${x} ${y}) scale(${k})"><g data-live="1" class="bd-sway" style="transform-origin:50% 100%">
+    <g transform="translate(0 -34)">${toyHorse('#fbf1e4', haze)}</g><path fill="none" stroke="${h(TOY.blue)}" stroke-width="6" stroke-linecap="round" d="M-44 -16Q0 10 44 -16"/><path stroke="${h(TOY.yellow)}" stroke-width="4" stroke-linecap="round" d="M-20 -9V-4M20 -9V-4"/></g></g>`;
+}
+
+/** A toy hot-air balloon in stripes, round its own middle. */
+function toyBalloon(a: string, b: string, haze: number): string {
+  const h = (c: string) => mix(c, TOY_HAZE, haze);
+  const gore = (w: number, c: string) => `<path fill="${c}" d="M0 -62C${w * 1.35} -62 ${w * 1.35} 10 ${w * 0.22} 50H${-w * 0.22}C${-w * 1.35} 10 ${-w * 1.35} -62 0 -62Z"/>`;
+  return `<path stroke="${h(TOY.ivory)}" stroke-width="2" d="M-10 48L-8 70M10 48L8 70"/>${gore(48, h(a))}${gore(35, h(b))}${gore(21, h(a))}${gore(8, h(b))}<rect fill="${h('#a8683a')}" x="-11" y="69" width="22" height="16" rx="3"/>`;
+}
+
+/** Loose toys lying in drifts: bricks, rings, balls and cones, hazier the farther up the picture they lie. */
+function looseToys(count: number, x0: number, x1: number, y0: (x: number) => number, y1: number, small: number, near: number, seed: number): string {
+  const rand = seeded(seed);
+  const spots = Array.from({ length: count }, (_, i) => {
+    const x = x0 + ((i * 0.618034) % 1) * (x1 - x0);
+    return { x, t: rand() };
+  }).sort((a, b) => a.t - b.t);
+  return spots
+    .map(({ x, t }) => {
+      const y = y0(x) + 8 + t * (y1 - y0(x));
+      const [k, haze] = [small + t * near, 0.36 - t * 0.26];
+      const c = TOY_COLORS[Math.floor(rand() * 6)];
+      const [f, d] = [mix(c, TOY_HAZE, haze), shaded(c, haze)];
+      const kind = rand();
+      const body =
+        kind < 0.55
+          ? toyBrick(-32, 16, 64, 30, f, d)
+          : kind < 0.72
+            ? `<circle fill="${d}" r="19"/><circle fill="${f}" cx="-1.500" cy="-2" r="17"/><circle fill="#fff" opacity="0.55" cx="-7" cy="-8" r="4"/>`
+            : kind < 0.88
+              ? `<ellipse fill="none" stroke="${d}" stroke-width="12" rx="20" ry="14" cy="2"/><ellipse fill="none" stroke="${f}" stroke-width="10" rx="20" ry="14"/>`
+              : `<path fill="${f}" d="M-20 16L0 -24L20 16Q0 24 -20 16Z"/><path fill="${d}" d="M6 19L0 -24L20 16Z"/>`;
+      return `<g transform="translate(${r1(x)} ${r1(y)}) rotate(${Math.round((rand() - 0.5) * 56)}) scale(${r1(k * 100) / 100})">${body}</g>`;
+    })
+    .join('');
+}
+
+/** Bulbs on a string swagged between posts. */
+function festoon(posts: [number, number][], foot: number): string {
+  let out = '';
+  posts.forEach(([x, y], i) => {
+    out += `<rect fill="${mix(TOY.ivory, TOY_HAZE, 0.2)}" x="${x - 3}" y="${y}" width="6" height="${foot - y}"/><circle fill="${mix(TOY.yellow, TOY_HAZE, 0.1)}" cx="${x}" cy="${y}" r="7"/>`;
+    if (!i) return;
+    const [px, py] = posts[i - 1];
+    const sag = 46;
+    out += `<path fill="none" stroke="#6a4a78" stroke-width="2" d="M${px} ${py}Q${(px + x) / 2} ${(py + y) / 2 + sag * 2} ${x} ${y}"/>`;
+    const n = Math.round((x - px) / 26);
+    for (let j = 1; j < n; j++) out += bulb(px + ((x - px) * j) / n, py + ((y - py) * j) / n + sag * 4 * (j / n) * (1 - j / n) + 4);
+  });
+  return out;
+}
+
 function toyboxBackdrop(): string {
   const rand = seeded(8);
-  const HAZE = '#f3ccc0';
+  const HAZE = TOY_HAZE;
   // The far sea of toys: a soft heap with hazy towers and ring stacks poking out of it.
   const heapPts = [640, 610, 628, 596, 618, 604, 632, 600, 622, 612, 636];
   let farToys = '';
   for (let i = 0; i < 16; i++) {
     const x = -360 + i * 160 + rand() * 60;
     const y = ridgeAt(heapPts, -400, 2000, x) + 14;
-    farToys += i % 3 === 1 ? ringStack(x, y, 0.55, 0.62) : toyTower(x, y, 0.5, 0.62, rand);
+    farToys += i % 3 === 1 ? ringStack(x, y, 0.55, 0.5) : toyTower(x, y, 0.5, 0.5, rand);
   }
   // Mid: towers with tops spinning on them, the track and its train.
   const trackY = 590;
@@ -1040,27 +1211,29 @@ function toyboxBackdrop(): string {
     t += spinTop(x, y - n * 24 * k - 34 * k - 2, k * 1.1, 0.32);
     return t;
   };
-  // Near: big toys heaped in the bottom corners.
-  let nearL = '';
-  let nearR = '';
-  for (let i = 0; i < 7; i++) {
-    const c = TOY_COLORS[Math.floor(rand() * 6)];
-    const c2 = TOY_COLORS[Math.floor(rand() * 6)];
-    nearL += toyBrick(-120 + i * 52 + rand() * 20, 900 - (i % 3) * 50 + rand() * 20, 110, 46, mix(c, HAZE, 0.12), mix(mix(c, '#000000', 0.25), HAZE, 0.12));
-    nearR += toyBrick(1430 + i * 50 + rand() * 20, 900 - (i % 3) * 50 + rand() * 20, 110, 46, mix(c2, HAZE, 0.12), mix(mix(c2, '#000000', 0.25), HAZE, 0.12));
-  }
+  const fair = `
+      ${looseToys(110, -400, 2000, (x) => ridgeAt(heapPts, -400, 2000, x), 660, 0.34, 0.16, 31)}
+      ${toyCastle(800, 610, 1.12, 0.12)}
+      ${ferrisWheel(385, 380, 172, 0.1, 680)}
+      ${carousel(1215, 600, 1.08, 0.1)}
+      ${jackInTheBox(212, 652, 0.9, 0.06)}${rockingHorse(955, 676, 1.05, 0.06)}
+      ${festoon([[-300, 470], [-60, 455], [145, 470], [568, 452], [1036, 452], [1435, 470], [1660, 455], [1900, 470]], 690)}
+      ${looseToys(170, -400, 2000, () => 668, 800, 0.46, 0.2, 37)}`;
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-toy-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#a999dc"/><stop offset="0.22" stop-color="#c9aede"/><stop offset="0.46" stop-color="#eebfd0"/><stop offset="0.72" stop-color="#f9cfae"/><stop offset="1" stop-color="#fbdcb6"/>
+        <stop offset="0" stop-color="#7357b8"/><stop offset="0.2" stop-color="#a673c4"/><stop offset="0.44" stop-color="#e08cae"/><stop offset="0.7" stop-color="#f7a488"/><stop offset="1" stop-color="#fbc08d"/>
       </linearGradient>
       <radialGradient id="bd-toy-sun" cx="0.5" cy="0.66" r="0.4">
-        <stop offset="0" stop-color="#fff1d8" stop-opacity="0.9"/><stop offset="1" stop-color="#fff1d8" stop-opacity="0"/>
+        <stop offset="0" stop-color="#ffd9a0" stop-opacity="0.85"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="bd-toy-glow">
+        <stop offset="0" stop-color="#ffe9b0" stop-opacity="0.85"/><stop offset="0.35" stop-color="#ffd27a" stop-opacity="0.4"/><stop offset="1" stop-color="#ffc060" stop-opacity="0"/>
       </radialGradient>
       <pattern id="bd-toy-paper" width="64" height="64" patternUnits="userSpaceOnUse">
-        <rect width="64" height="64" fill="#e6c4d4"/><rect x="28" width="8" height="64" fill="#dfb8cc"/>
-        <g fill="#c79cbd"><circle cx="10" cy="16" r="3.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="14" cy="12" r="2.4"/><circle cx="6" cy="20" r="2.4"/><circle cx="14" cy="20" r="2.4"/>
+        <rect width="64" height="64" fill="#d793b8"/><rect x="28" width="8" height="64" fill="#cd86b0"/>
+        <g fill="#b273ab"><circle cx="10" cy="16" r="3.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="14" cy="12" r="2.4"/><circle cx="6" cy="20" r="2.4"/><circle cx="14" cy="20" r="2.4"/>
         <circle cx="50" cy="48" r="3.4"/><circle cx="46" cy="44" r="2.4"/><circle cx="54" cy="44" r="2.4"/><circle cx="46" cy="52" r="2.4"/><circle cx="54" cy="52" r="2.4"/></g>
       </pattern>
       <linearGradient id="bd-toy-wallfade" x1="-400" y1="0" x2="2000" y2="0" gradientUnits="userSpaceOnUse">
@@ -1080,23 +1253,23 @@ function toyboxBackdrop(): string {
         <rect x="-400" width="2400" height="900" fill="url(#bd-toy-sky)" opacity="0.35"/>
       </g>
       <rect width="1600" height="900" fill="url(#bd-toy-sun)"/>
-      <g data-drift="back" fill="#fff1ea" opacity="0.7"><ellipse cx="300" cy="230" rx="200" ry="22"/><ellipse cx="1260" cy="180" rx="240" ry="20"/><ellipse cx="820" cy="120" rx="160" ry="14"/></g>
+      <g data-drift="back" fill="#ffd9d2" opacity="0.55"><ellipse cx="300" cy="230" rx="200" ry="22"/><ellipse cx="1260" cy="180" rx="240" ry="20"/><ellipse cx="820" cy="120" rx="160" ry="14"/></g>
     </g>
     <g class="bd-layer" data-depth="0.14">
       ${farToys}
-      <path fill="#c9a2b8" d="${ridge(heapPts, -400, 2000, 940)}"/>
-      <g fill="#fff1ea" opacity="0.6"><ellipse cx="200" cy="640" rx="300" ry="22"/><ellipse cx="900" cy="652" rx="360" ry="20"/><ellipse cx="1500" cy="636" rx="300" ry="22"/></g>
+      <path fill="#c98aa0" d="${ridge(heapPts, -400, 2000, 940)}"/>
+    </g>
+    <g class="bd-layer" data-depth="0.2">
+      <g data-live="2 0.33" class="bd-drift bd-swim" style="--x:-420px;--y:200px;--dur:150s;--delay:-50s">${toyBalloon(TOY.red, TOY.yellow, 0.08)}</g>
+      ${fair}
     </g>
     <g class="bd-layer" data-depth="0.3">
-      ${tower(170, 0.95)}${tower(1440, 1)}
-      <path fill="#b58da9" d="${ridge(midHeap, -400, 2000, 960)}"/>
+      ${tower(110, 0.95)}${tower(1500, 1)}
+      <path fill="#a5688f" d="${ridge(midHeap, -400, 2000, 960)}"/>
+      ${looseToys(150, -400, 2000, (x) => ridgeAt(midHeap, -400, 2000, x), 900, 0.62, 0.7, 23)}
       <g fill="${mix('#8f8794', HAZE, 0.3)}">${posts}</g>
       <rect x="-400" y="${trackY - 6}" width="2400" height="8" rx="3" fill="${mix('#6f6578', HAZE, 0.3)}"/>
       <g data-drift="cross" class="bd-drift bd-train" style="--x:-500px;--y:${trackY - 6}px;--delay:-14s;--dur:46s">${toyTrain(1, 0.25)}</g>
-    </g>
-    <g class="bd-layer" data-depth="0.6">
-      ${nearL}${nearR}
-      ${ringStack(-30, 860, 1.6, 0.1)}${spinTop(1640, 840, 1.8, 0.1)}
     </g>
   </svg>`;
 }

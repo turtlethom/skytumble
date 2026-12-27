@@ -16,7 +16,7 @@ describe('world arrivals', () => {
       }
       expect(scene, id).toContain('class="ar-scene"');
       expect(scene, `${id}: something in it drifts`).toContain('data-drift=');
-      for (const animal of ['bd-hop', 'bd-herd', 'bd-flutter', 'bd-glide', 'bd-bat', 'bd-patrol', 'bd-spin', 'bd-sway'])
+      for (const animal of ['bd-hop', 'bd-herd', 'bd-flutter', 'bd-glide', 'bd-bat', 'bd-patrol', 'bd-spin', 'bd-sway', 'bd-ride', 'bd-orbit'])
         for (const [tag] of scene.matchAll(new RegExp(`<[^>]*class="[^"]*\\b${animal}\\b[^>]*`, 'g')))
           expect(tag, `${id}: its ${animal} moves on the arrival`).toContain('data-live=');
       // Ids of its own: the map may hold the same painting.

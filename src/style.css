@@ -1135,11 +1135,11 @@ body[data-theme='peaks'] .dialog h2::after {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath fill='none' stroke='%23000000' stroke-width='4' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M6 9C60 3 120 15 175 7c10-2 16 3 13 8'/%3E%3Cpath fill='none' stroke='%23000000' stroke-width='4' stroke-linecap='round' vector-effect='non-scaling-stroke' d='M40 18C90 13 140 21 190 16'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 .arrival[data-theme='toybox'] {
-  --veil: rgba(255, 246, 236, 0.8);
-  color: #a8483f;
-  text-shadow: 0 2px 0 rgba(255, 250, 240, 0.85);
+  --veil: rgba(84, 38, 104, 0.46);
+  color: #fff3da;
+  text-shadow: 0 2px 3px rgba(60, 20, 70, 0.75), 0 0 22px rgba(60, 20, 70, 0.75);
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Crect x='2' y='8' width='196' height='9' rx='4.5' fill='%23ffffff'/%3E%3Crect x='9' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='28' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='47' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='66' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='85' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='104' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='123' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='142' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='161' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='180' y='8' width='10' height='9' fill='%234a7fd0'/%3E%3Crect x='2' y='8' width='196' height='9' rx='4.5' fill='none' stroke='%234a7fd0' stroke-width='1.2'/%3E%3C/svg%3E") center 57% / min(56vw, 600px) clamp(16px, 2.4vw, 26px) no-repeat;
-  background: linear-gradient(180deg, #c3b3e8 0%, #dcbbe0 26%, #efc3d4 52%, #f9d3b4 80%, #fbdcb6 100%);
+  background: linear-gradient(180deg, #7357b8 0%, #a673c4 20%, #e08cae 44%, #f7a488 70%, #fbc08d 100%);
 }
 body[data-theme='toybox'] .dialog {
   background:
@@ -2439,6 +2439,39 @@ body.at-menu .bottom {
   animation: bd-spin var(--dur, 12s) linear infinite;
 }
 
+/* Toybox's fair: a Ferris wheel's cabins go round with it, hanging straight; the carousel's horses cross its front. */
+.bd-orbit {
+  animation: bd-orbit var(--dur) linear infinite;
+}
+@keyframes bd-orbit {
+  from {
+    transform: rotate(var(--from)) translateX(var(--r)) rotate(calc(-1 * var(--from)));
+  }
+  to {
+    transform: rotate(calc(var(--from) + 360deg)) translateX(var(--r)) rotate(calc(-1 * var(--from) - 360deg));
+  }
+}
+.bd-ride {
+  animation: bd-ride var(--dur) ease-in-out var(--delay) infinite;
+}
+@keyframes bd-ride {
+  from {
+    transform: translateX(-118px) scaleX(0.1);
+  }
+  15% {
+    transform: translateX(-96px) scaleX(0.62);
+  }
+  50% {
+    transform: translateX(0) scaleX(1);
+  }
+  85% {
+    transform: translateX(96px) scaleX(0.62);
+  }
+  to {
+    transform: translateX(118px) scaleX(0.1);
+  }
+}
+
 @keyframes bd-spin {
   to {
     transform: rotate(360deg);
@@ -2524,6 +2557,8 @@ body.asleep .bd-nod,
 body.asleep .bd-wings,
 body.asleep .bd-beat,
 body.asleep .bd-spin,
+body.asleep .bd-orbit,
+body.asleep .bd-ride,
 body.asleep .bd-sway,
 body.asleep .bd-bob,
 body.asleep .bd-lift,
@@ -2547,6 +2582,8 @@ body.asleep .sm-float {
   .bd-pose,
   .bd-hop,
   .bd-spin,
+  .bd-orbit,
+  .bd-ride,
   .bd-sway,
   .bd-bob,
   .bd-lift,
