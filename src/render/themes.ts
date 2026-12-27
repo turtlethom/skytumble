@@ -286,7 +286,7 @@ const LAGOON: Theme = {
 };
 
 /**
- * World 9, the lava world (grilling 2026-12-03): a volcano crater. Volcanic rock floor, grey and maroon, so the dark teak block and
+ * World 9, the lava world (grilling 2026-12-03): a volcano crater. Volcanic rock floor, grey and maroon, so the red block and
  * the dark dry beds read; walls of dark basalt columns (the user's pick, 2026-12-05); green and white switches
  * in place of orange and red. Its surroundings are crater.ts (2026-12-09).
  */
@@ -295,7 +295,8 @@ const CRATER: Theme = {
   sky: 'crater',
   hemi: { sky: 0xf2e6da, ground: 0x4a3a34, intensity: 1.35 },
   sun: { color: 0xffe6cc, intensity: 2.1 },
-  block: { color: 0x5a3820, edge: 0x2a190c, roughness: 0.7, grain: 0x3f2614 },
+  // Red scoria, the only red thing in the crater (2026-12-27; dark teak and a crackled cooled lava were both lost against the rock).
+  block: { color: 0xd6453c, edge: 0x4a1416, roughness: 0.9, look: 'scoria' },
   // Volcanic rock, a mid warm grey (the user, 2026-12-05: pale ash "just looks like a lab floor"), oxidised in
   // patches of the maroon round a source's rim (the user, 2026-12-06: "I really like the maroonish color").
   floor: { color: 0x7a716c, detail: [0x4e4643, 0x6a625d, 0x7b736e, 0x938a84, 0x6b3a2f], style: 'volcanic' },

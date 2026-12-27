@@ -10,10 +10,10 @@ import { seeded } from './scenery';
  * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
  * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
  */
-export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster' | 'limestone' | 'driftwood';
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster' | 'limestone' | 'driftwood' | 'scoria';
 
 /** Looks for worlds whose block changes length: they draw a side for each, one to three cubes long (the others only the normal block's). */
-const GROWS: BlockLook[] = ['bricks', 'plaster', 'limestone', 'driftwood'];
+const GROWS: BlockLook[] = ['bricks', 'plaster', 'limestone', 'driftwood', 'scoria'];
 
 /** Pixels to a tile. An end is one tile square, a side one by two. */
 const U = 384;
@@ -500,7 +500,27 @@ function driftwood(f: Face): void {
   gathered(f, ['#b79f78', '#d2bd98', '#f7efdd'], 0.17);
 }
 
-const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster, limestone, driftwood };
+/**
+ * Cinderfall: red scoria, the cinder a volcano throws out, rusted by its own steam. One clear red, a few gas bubbles, corners
+ * worn pale. The only red thing in the crater, so it's never lost against dark rock, grey floor or orange lava.
+ */
+function scoria(f: Face): void {
+  const { ctx, h, rnd } = f;
+  stone(f, '#d6453c', '#bd3833', '#e4584b');
+  const taken: number[][] = [];
+  for (let tries = 0; taken.length < 9 * h * 2 && tries < 300; tries++) {
+    const [x, y, r] = [rnd() * 0.84 - 0.42, (rnd() * 2 - 1) * (h - 0.08), 0.012 + rnd() ** 2 * 0.026];
+    if (Math.hypot(x, y) < 0.08 || taken.some(([a, b, c]) => Math.hypot(a - x, b - y) < c + r + 0.07)) continue;
+    taken.push([x, y, r]);
+    turned(f, () => {
+      fill(ctx, '#e06a58', () => ctx.arc(x, y + r * 0.22, r * 1.12, 0, TAU));
+      fill(ctx, '#6e1d20', () => ctx.arc(x, y, r, 0, TAU));
+    });
+  }
+  gathered(f, ['#9e2c2c', '#ea6d5b', '#f7a08a'], 0.15, true);
+}
+
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster, limestone, driftwood, scoria };
 const maps = new Map<BlockLook, THREE.CanvasTexture>();
 
 /** Where a look's faces lie in its picture, in tiles from the top: an end, then its sides by the cubes in them. */

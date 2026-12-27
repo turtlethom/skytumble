@@ -20,6 +20,7 @@ import { StudioScenery } from './studio';
 import { SplatterScenery } from './splatter';
 import { HollowScenery } from './hollow';
 import { Raptor, raptorFlare } from './raptor';
+import { salamanderCloseUp } from './salamander';
 import { LagoonScenery } from './lagoon';
 import { CraterScenery } from './crater';
 import { WorkingsScenery } from './workings';
@@ -1093,6 +1094,17 @@ export class World {
     cat.group.rotation.y = -Math.PI / 2 + 0.4;
     this.layerGroups[0].add(cat.group);
     this.sampleUpdate = (s) => cat.update(s);
+  }
+
+  /** Cinderfall's salamanders up close, walking the floor (`?sheet=crater&salamander`), for approving them. */
+  showSalamanders(): void {
+    const animals = salamanderCloseUp(this.center);
+    this.layerGroups[0].add(animals.group);
+    let last = 0;
+    this.sampleUpdate = (s) => {
+      animals.update(s, last ? s - last : 0);
+      last = s;
+    };
   }
 
   /** The Hollow Deep's hunter up close (`?sheet=hollow&raptor`), circling the block and flaring each time round, for approving it. */
