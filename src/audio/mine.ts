@@ -471,11 +471,11 @@ export const MINE_AMBIENCE: SoundDef[] = [
     id: 'cart',
     name: 'A mine cart rattling by',
     group: WORLD_GROUP,
+    cue: true,
     seconds: 5,
     variants: 3,
-    weight: 3,
     parts: [
-      'A loaded cart pushed along a near tunnel, coming and going (rebuilt 2026-12-21: the far rumble at 55 Hz was lost on a laptop): its iron wheels rumbling, a buzz near 110 Hz through a dark lowpass, driven so small speakers play it, over its octave below; swelling as it nears, fading as it goes, its pitch dropping a little as it passes.',
+      'Played as the ore carts cross the trestle (workings.ts). A loaded cart pushed along a near tunnel, coming and going (rebuilt 2026-12-21: the far rumble at 55 Hz was lost on a laptop): its iron wheels rumbling, a buzz near 110 Hz through a dark lowpass, driven so small speakers play it, over its octave below; swelling as it nears, fading as it goes, its pitch dropping a little as it passes.',
       'The rail joints under it, clack-clack, front wheels then back (iron near 900 Hz over a small thump), every 0.4 s.',
       'A dry wheel squealing once or twice (a thin wavering tone near 2.3 kHz, a fifth of a second), and the iron tub rattling (small loose clanks, 500 to 900 Hz).',
     ],
@@ -508,10 +508,10 @@ export const MINE_AMBIENCE: SoundDef[] = [
     id: 'lift',
     name: 'The lift\'s chain and bell',
     group: WORLD_GROUP,
+    cue: true,
     seconds: 3.2,
     variants: 3,
-    weight: 1,
-    parts: ['The lift cage up the shaft: its chain rattling for most of a second (small iron clinks, 1.5 to 2.4 kHz, coming fast), then its signal bell rung twice (a bell at 880 Hz), far off.'],
+    parts: ['Played as the lift sets off down the shaft (workings.ts): its chain rattling for most of a second (small iron clinks, 1.5 to 2.4 kHz, coming fast), then its signal bell rung twice (a bell at 880 Hz), far off.'],
     recipe: (k) => {
       const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.6) }, { tone: 3200, mix: 0.45, seconds: 1.2 });
       for (let i = 0; i < 18; i++) bar(k, { freq: 1500 + 900 * k.rand(), t: 0.05 + 0.8 * k.rand(), gain: 0.035, decay: 0.03, ratios: METAL }, out);

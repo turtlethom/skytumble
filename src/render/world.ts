@@ -19,6 +19,7 @@ import { StarfallScenery } from './starfall';
 import { StudioScenery } from './studio';
 import { SplatterScenery } from './splatter';
 import { HollowScenery } from './hollow';
+import { batsCloseUp } from './bats';
 import { Raptor, raptorFlare } from './raptor';
 import { salamanderCloseUp } from './salamander';
 import { LagoonScenery } from './lagoon';
@@ -1107,6 +1108,13 @@ export class World {
       animals.update(s, last ? s - last : 0);
       last = s;
     };
+  }
+
+  /** Copperhill Mines' bats up close, flying and asleep (`?sheet=mine&bats`), for approving them. */
+  showBats(): void {
+    const bats = batsCloseUp(this.center);
+    this.layerGroups[0].add(bats.group);
+    this.sampleUpdate = (s) => bats.update(s);
   }
 
   /** The Hollow Deep's hunter up close (`?sheet=hollow&raptor`), circling the block and flaring each time round, for approving it. */

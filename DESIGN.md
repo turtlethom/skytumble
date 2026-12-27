@@ -317,7 +317,7 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 - **To resume:** `git status` (clean), `npm test` (1054 pass), then *The next step*.
 - **The theme pass** (talked over 2026-12-26; the user: "let's go with your picks, start with frost isle"). Scenery, color and light only, never tiles, blocks or switches; each world keeps its identity and best piece; one world at a time, played before the next. What the strong worlds share: bold color, something near the board, a light source, something to spot. In order: **Frost Isle**, dusk in the far north (built and liked 2026-12-26; *Frost Isle at dusk*); **First Glade**, a forest with a secret (built and liked 2026-12-26, `a00e20e`; *First Glade's secret*); **Windy Peaks**, the wind made visible (built and liked 2026-12-26; *Windy Peaks, the wind made visible*); **Starfall**, a far star system (built and liked 2026-12-26, block, map, transition, sounds and flip arrows with it; *Starfall, a far star system*).
 - **Under way:** Toybox's level backdrop and block are built and liked (*Toybox, the toy fairground*); its world map painting and arrival are repainted to match, liked and committed, with two fixes to earlier worlds (First Glade's trees rooted, Windy Peaks' sails clear of their towers). **Splatter Studio's** level backdrop and block are built and liked (*Splatter Studio, the grand atelier*, `bb21c10`); its map painting and arrival are repainted to match, and liked (`057fae3`). The Hollow Deep's level backdrop and block are done and liked (*The Hollow Deep, the drowned city*); its map painting and arrival are repainted to match and liked; a black eagle replaced its owl, liked. **Coral Cay's** level backdrop, islands and block are built and liked (*Coral Cay, the living reef*, `ae18457`); its map painting and arrival are repainted to match and liked.
-- **The next step:** Cinderfall, the last of them: its level backdrop, salamanders, molten block and black ash are built and liked (*Cinderfall, the waking volcano*, `9b23ab9`); its map painting and arrival are repainted to match and liked (2026-12-27). Splatter Studio's cat is now a calico (*The calico*, 2026-12-27, liked). Cinderfall's eruption and thunder sounds are built (2026-12-27, *Cinderfall's set*) and liked; with them every older world is done. **Now, before the one push:** does Copperhill Mines need anything beside the refreshed worlds? After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
+- **The next step:** Cinderfall, the last of them: its level backdrop, salamanders, molten block and black ash are built and liked (*Cinderfall, the waking volcano*, `9b23ab9`); its map painting and arrival are repainted to match and liked (2026-12-27). Splatter Studio's cat is now a calico (*The calico*, 2026-12-27, liked). Cinderfall's eruption and thunder sounds are built (2026-12-27, *Cinderfall's set*) and liked; with them every older world is done. **Now, before the one push:** Copperhill Mines, which looked plain beside them ("yes let's work on copperhill mines"): its level backdrop is rebuilt as a working copper mine (*Copperhill Mines, the working mine*), liked 2026-12-27. The user then called the push ("i think we are ready to push"). Still to do: its map painting and arrival, which show the old shaft. After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
 - **Still open from the belt lab** (the user liked it as a whole and didn't answer these one by one): whether it's clear which belts a switch turns; whether pushing against Rush Hour's bottom line is fun or tedious; whether Lane Change wants a bigger rink; whether the reworks should use one switch for belts and a wall or bridge of its color.
 - **Not before its time:** World 12 isn't pitched until every queued idea has had its lab; hardcore levels wait for the user to raise them, after all 20 worlds.
 
@@ -955,7 +955,22 @@ The first Shoot First had the bridge in and the wall down at the start: `walls` 
 
 Still to come: the crest and panels' ornaments, the world's island and backdrop on the world map, the chapter in the campaign, and the sounds.
 
-**Copperhill Mines: scenery** (2026-12-20, `src/render/workings.ts`, `WorkingsScenery`, theme sky `mine`). The first build ("commit it, then build the scenery") was an open working: a ring of layered rock with copper veins, its broken rim against the daylight, tunnel mouths, headframes on the rim. The user: "this looks way too much like mountains. there should be more of a mineshaft feel" (the bats kept: "i like the bats"). Rebuilt as a **timbered mine shaft**, with no sky anywhere:
+**Copperhill Mines, the working mine** (built and liked 2026-12-27; `src/render/mineshaft.ts`, `workings.ts`, `bats.ts`; replaces the shaft described under *Copperhill Mines: scenery*). Beside the refreshed worlds its four sides looked alike, its planks read as brick, there was next to no copper, and the bottom half of the screen was empty black. Still a closed, square timber shaft with bats and no sky ("there should be more of a mineshaft feel"):
+
+| Piece | As built |
+|---|---|
+| Walls | Long planks from post to post, their joints behind the posts, so they never read as brick; the wood grain is drawn in the shader |
+| Opening view | A great seam of raw copper broken through the planks, green where it has weathered, glinting; props, a staging and cut ore below it |
+| Left of it (one press of E) | The lift: a landing with an ore heap, a loaded cart, crates, tools and a bell; the cage rides down past every gallery to the lowest and back, its counterweight going the other way |
+| Behind you | A waterwheel under a flume, its crank pushing a rod to a rocker that works the pump; the water runs off down the shaft |
+| Right of it | A trestle from wall to wall; three loaded carts cross it every 26 seconds, out of one tunnel and into the next; a chute to fill them |
+| Below | Four galleries, each reaching farther out, with tunnels, ladders and rails, their lanterns smaller and dimmer each time |
+| Bats | Real little brown bats, in the other animals' style: five flying (a few beats, then a glide), eleven asleep under the beams, wrapped in their wings. `?sheet=mine&bats` shows them up close |
+| Light | Baked into the faces from the lanterns (`bake`); only the lift's and the carts' lanterns light what they pass, in the shader. Dimmer than the board everywhere |
+| Sounds | The clips are unchanged, but the cart and the lift's bell are now cued by the carts crossing and the lift setting off, never by chance |
+| Checked by tests | Nothing stands in the way of the carts, the cage or the wheel; the bats' loops stay clear of the lift; the pump's rod keeps its length |
+
+**Copperhill Mines: scenery** (the shaft before 2026-12-27; 2026-12-20, `src/render/workings.ts`, `WorkingsScenery`, theme sky `mine`). The first build ("commit it, then build the scenery") was an open working: a ring of layered rock with copper veins, its broken rim against the daylight, tunnel mouths, headframes on the rim. The user: "this looks way too much like mountains. there should be more of a mineshaft feel" (the bats kept: "i like the bats"). Rebuilt as a **timbered mine shaft**, with no sky anywhere:
 
 | Piece | As built |
 |---|---|
@@ -1812,6 +1827,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-27, Copperhill Mines' working mine, first build.** The eruption and thunder committed (`4ff65b7`); "before we think about pushing live, do you think copperhill mines needs anything?" → Claude's look: four sides alike, brick-like walls, hardly any copper, an empty black bottom half. A working copper mine pitched, the block, tiles, walls and sounds left alone → "yes let's work on copperhill mines" → built (*Copperhill Mines, the working mine*) → "yes let's commit it. then i think we are ready to push".
 
 **2026-12-27, Cinderfall's eruption and thunder.** The calico liked and committed (`1c91acd`). "yes, let's start on cinderfall's eruption and thunder sounds" → built, cued by what's on screen (*Cinderfall's set*).
 
