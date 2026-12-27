@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { ERUPTION_HEAVES } from '../src/audio/cinder';
+import { describe, expect, it, vi } from 'vitest';
 import { blockGeometry } from '../src/render/blocks';
-import { BOLT_LASTS, ERUPT_LASTS, eruption, flicker } from '../src/render/crater';
+import { BOLT_LASTS, CraterScenery, ERUPT_LASTS, eruption, flicker } from '../src/render/crater';
 import { footAt, newWalker, walk } from '../src/render/salamander';
 import { seeded } from '../src/render/scenery';
 import { DESIGNED_FOR, LANDMARKS, buildVolcano } from '../src/render/volcano';
@@ -84,6 +86,43 @@ describe("Cinderfall's waking volcano", () => {
       expect(swings).toBeLessThanOrEqual(3);
     }
     expect(BOLT_LASTS).toBeGreaterThan(0.6);
+  });
+
+  it('hears each eruption once as it bursts, and thunder once after each flash', () => {
+    // The sound's booms fall where the light flares.
+    for (const [at] of ERUPTION_HEAVES) {
+      const near = [-0.3, 0, 0.3].map((d) => eruption(at + d));
+      expect(near[1]).toBeGreaterThan(near[0]);
+      expect(near[1]).toBeGreaterThan(near[2]);
+    }
+    // The salamanders' skin is painted on a canvas, which only a browser has.
+    const paint: unknown = new Proxy(function () {}, { get: (_t, key) => (key === Symbol.toPrimitive ? () => 0 : paint), set: () => true, apply: () => paint });
+    vi.stubGlobal('document', { createElement: () => paint });
+    const crater = new CraterScenery();
+    vi.unstubAllGlobals();
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 20, 20);
+    camera.updateMatrixWorld();
+    const heard: { sound: string; at: number; into: number }[] = [];
+    let now = 0;
+    // Nothing can be heard for the first 11 seconds (no key pressed yet).
+    crater.cue = (sound, into = 0) => now > 11 && !!heard.push({ sound, at: now, into });
+    const flashes: number[] = [];
+    let dark = true;
+    const bolt = (crater as unknown as { bolt: THREE.Mesh }).bolt;
+    for (now = 0; now < 110; now += 1 / 10) {
+      crater.update(now, 1 / 10, 800, camera);
+      if (bolt.visible && dark && now > 11) flashes.push(now);
+      dark = !bolt.visible;
+    }
+    const booms = heard.filter((h) => h.sound === 'eruption');
+    expect(booms.map((h) => Math.round(h.at - h.into))).toEqual([9, 41, 73, 105]);
+    expect(booms[0].into).toBeGreaterThan(1.5);
+    expect(booms.slice(1).every((h) => h.into < 0.3)).toBe(true);
+    const claps = heard.filter((h) => h.sound === 'thunder').map((h) => h.at);
+    expect(flashes.length).toBeGreaterThan(6);
+    for (const f of flashes) if (f < 107) expect(claps.filter((c) => c > f + 0.9 && c < f + 2.6).length).toBe(1);
+    expect(claps.length).toBeLessThanOrEqual(flashes.length + 1);
   });
 
   it('gives a split cube and a tall block sides of their own', () => {

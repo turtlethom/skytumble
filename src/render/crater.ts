@@ -25,6 +25,8 @@ const GRAVITY = 9;
 /** Lightning in the ash cloud: how often, and how long a flicker lasts. */
 const BOLT_EVERY = 13;
 export const BOLT_LASTS = 0.9;
+/** Its thunder follows this long after, give or take: never so late that the next flash comes first. */
+const THUNDER_AFTER = [1.1, 2.3];
 const SPARKS = 60;
 const SMOKE = 16;
 const PLUME = 20;
@@ -172,6 +174,10 @@ interface Bomb {
 
 export class CraterScenery implements Scenery {
   readonly group = new THREE.Group();
+  cue?: (sound: string, into?: number) => boolean;
+  /** The last eruption and the last flash heard. */
+  private boomed = -1;
+  private thundered = -1;
   /** The whole crater, sized to the camera's distance. */
   private crater = new THREE.Group();
   private uniforms = {
@@ -238,6 +244,7 @@ export class CraterScenery implements Scenery {
     u.uHeight.value = canvasHeight;
     const into = (seconds + ERUPT_EVERY - ERUPT_FIRST) % ERUPT_EVERY;
     u.uErupt.value = eruption(into);
+    this.boom(seconds, into);
     this.salamanders.update(seconds, dt);
     this.moveGlows(seconds, into);
     this.moveSmoke(seconds, into);
@@ -295,6 +302,12 @@ export class CraterScenery implements Scenery {
     this.smoke.sent();
   }
 
+  /** An eruption is heard as it's seen. Tried until it's heard, joining it part way: a browser is silent until the first key or click. */
+  private boom(seconds: number, into: number): void {
+    const n = Math.floor((seconds + ERUPT_EVERY - ERUPT_FIRST) / ERUPT_EVERY);
+    if (n !== this.boomed && n > 0 && into < ERUPT_LASTS - 2.5 && (this.cue?.('eruption', into > 0.2 ? into : 0) ?? true)) this.boomed = n;
+  }
+
   /** Now and then lightning flickers in the ash cloud over whichever wall you're facing. */
   private strike(seconds: number, camera: THREE.Camera): void {
     const n = Math.floor((seconds + 6) / BOLT_EVERY);
@@ -304,6 +317,11 @@ export class CraterScenery implements Scenery {
     const light = flicker(t);
     this.bolt.visible = light > 0.02;
     this.uniforms.uBolt.value.y = light;
+    // Its thunder, only for a flash that was drawn.
+    if (this.struck === n && this.thundered !== n && t > lerp(THUNDER_AFTER[0], THUNDER_AFTER[1], seeded(n * 31 + 5)())) {
+      this.thundered = n;
+      this.cue?.('thunder');
+    }
     if (light <= 0) return;
     if (this.struck !== n) {
       this.struck = n;

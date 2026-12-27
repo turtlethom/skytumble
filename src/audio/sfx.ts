@@ -99,8 +99,8 @@ let preview: string | null | undefined;
 let paused = false;
 /** The world sound playing now, to cut when the game pauses. */
 let ambientPlaying: StopSound | null = null;
-/** The same for one the scenery cued. */
-let cuePlaying: StopSound | null = null;
+/** The same for those the scenery cued: two can overlap (thunder over an eruption). */
+let cuesPlaying: StopSound[] = [];
 /** Leaving the level (a menu, the main menu) cuts its sounds this quickly: at once, short of a click. */
 const CUT_S = 0.03;
 
@@ -159,7 +159,8 @@ function render(set: string, first = false, some?: SoundDef[]): void {
   if (!SOUND_SETS[set]) return;
   const { sounds, ambience: around, bed: under } = SOUND_SETS[set];
   // The bed first: it's what's heard all the time.
-  const wanted = some ?? [...(under ? [under] : []), ...sounds, ...around];
+  // Then the block's, and what the scenery cues before what comes by chance: a cue can't wait (the first eruption is 9 seconds in).
+  const wanted = some ?? [...(under ? [under] : []), ...sounds, ...around.filter((d) => d.cue), ...around.filter((d) => !d.cue)];
   // Asked for first, a clip still waiting moves to the front (a hovered island's bed).
   if (first) {
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].set === set && wanted.includes(queue[i].def)) queue.splice(i, 1);
@@ -243,8 +244,8 @@ function scheduleAmbience(): void {
   if (preview !== undefined || paused || !world || quiet || document.hidden) {
     ambientPlaying?.(CUT_S);
     ambientPlaying = null;
-    cuePlaying?.(CUT_S);
-    cuePlaying = null;
+    for (const stop of cuesPlaying) stop(CUT_S);
+    cuesPlaying = [];
   }
   if (preview !== undefined || paused || !world || quiet || document.hidden || !SOUND_SETS[world].ambience.length) return;
   const [lo, hi] = SOUND_SETS[world].gap ?? AMBIENT_GAP_S;
@@ -302,7 +303,7 @@ export function cueAmbience(id: string, into = 0): boolean {
   if (!world || paused || quiet || preview !== undefined || document.hidden || !ambience || volume.ambience === 0) return false;
   const key = `${world}:${id}`;
   if (ctx?.state !== 'running' || !clips.has(key) || !SOUND_SETS[world].ambience.some((d) => d.cue && d.id === id)) return false;
-  cuePlaying = start(key, ambience, 0, 1, 1, into);
+  cuesPlaying = [...cuesPlaying.slice(-3), start(key, ambience, 0, 1, 1, into)];
   return true;
 }
 

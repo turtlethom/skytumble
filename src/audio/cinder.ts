@@ -280,6 +280,9 @@ export const CINDER_BLOCK: SoundDef[] = [
 
 const WORLD_GROUP = 'Cinderfall: world sounds';
 
+/** The eruption's burst and its two weaker heaves: when, in seconds, and how strong. `eruption` in crater.ts flares at the same moments (a test holds them together). */
+export const ERUPTION_HEAVES = [[0.9, 1], [3, 0.55], [4.6, 0.4]] as const;
+
 /**
  * Cinderfall's bed: lava bubbling below (rebuilt 2026-12-19: "the ambient noise should have a bubbling lava sound
  * rather than gusts of wind"). No noise at all: a low warm tone welling up and settling, thick bubbles blubbing all
@@ -398,6 +401,73 @@ export const CINDER_AMBIENCE: SoundDef[] = [
         hum(k, { t: 0.05, seconds: len, type: 'triangle', freq: [f, f * 0.92], gain: (s) => g * env(s) * shudder(s), tone: 240 }, out);
       }
       for (let i = 0; i < 6; i++) blub(k, { t: 0.8 + k.rand() * 2.2, freq: 50 + 40 * k.rand(), gain: 0.12, len: 0.18 }, out);
+    },
+  },
+  {
+    id: 'eruption',
+    name: 'The volcano erupting',
+    group: WORLD_GROUP,
+    seconds: 9.5,
+    variants: 2,
+    cue: true,
+    parts: [
+      'Played as the cone erupts on screen, never at random (2026-12-27). A deep rumble swells for a second with the light in the cone: low tones (52 to 208 Hz, so small speakers carry it) beating slowly and shuddering.',
+      'The burst, then two weaker heaves, each as the light flares (0.9, 3 and 4.6 s): a deep boom falling 105 → 42 Hz with its octave, and a soft, smooth roar of fire under 520 Hz, no grain in it.',
+      'As the thrown rocks come down: soft far thuds, and hot pops with an ember or two. The rumble sinks away under them.',
+      'If sound only starts once it\'s already erupting (a browser is silent until the first key), it joins part way.',
+    ],
+    recipe: (k) => {
+      const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.48) }, { tone: 1300, mix: 0.45, seconds: 1.8 });
+      const len = 8;
+      const swell = (s: number) => {
+        let v = Math.min(1, s / 0.9) * Math.exp(-Math.max(0, s - 1.2) / 2.6);
+        for (const [at, strong] of ERUPTION_HEAVES.slice(1)) v += strong * 0.7 * (s < at ? Math.max(0, 1 - (at - s) / 0.4) : Math.exp(-(s - at) / 1.1));
+        return Math.max(0, v) * Math.max(0, Math.min(1, (len - s) / 2));
+      };
+      const beat = k.rand() * 6;
+      const shudder = (s: number) => 0.75 + 0.25 * Math.sin(2 * Math.PI * 3.1 * s + beat) * Math.sin(2 * Math.PI * 0.6 * s);
+      for (const [f, g] of [[52, 0.16], [55, 0.13], [104, 0.11], [156, 0.07], [208, 0.045]] as const)
+        hum(k, { seconds: len, type: 'triangle', freq: (s) => f * (1.06 - 0.02 * s), gain: (s) => g * swell(s) * shudder(s), tone: 420 }, out);
+      for (const [at, strong] of ERUPTION_HEAVES) {
+        const t = at - 0.05;
+        tone(k, { freq: vary(k.rand, 105, 0.05), glideTo: 42, glideTime: 0.7, t, attack: 0.03, decay: 1.3, gain: 0.5 * strong }, out);
+        tone(k, { type: 'triangle', freq: vary(k.rand, 210, 0.05), glideTo: 90, glideTime: 0.6, t, attack: 0.03, decay: 0.8, gain: 0.2 * strong }, out);
+        air(k, { t: at - 0.25, seconds: 2.2, filter: 'lowpass', q: 0.5, freq: (s) => 180 + 340 * Math.exp(-(((s - 0.4) / 0.6) ** 2)), gain: (s) => 0.32 * strong * Math.min(1, s / 0.3) * Math.exp(-Math.max(0, s - 0.35) / 0.5) * Math.min(1, (2.2 - s) / 0.3) }, out);
+      }
+      for (let i = 0; i < 7; i++) {
+        const t = 2.4 + i * 0.7 + k.rand() * 0.5;
+        const soft = 1 - i * 0.1;
+        tone(k, { freq: vary(k.rand, 120, 0.2), glideTo: 60, t, attack: 0.006, decay: 0.16, gain: 0.13 * soft }, out);
+        if (i % 2) pop(k, { t: t + 0.12, freq: vary(k.rand, 190, 0.2), gain: 0.07 * soft, sparks: 2 }, out);
+      }
+    },
+  },
+  {
+    id: 'thunder',
+    name: 'Thunder after a flash',
+    group: WORLD_GROUP,
+    seconds: 6,
+    variants: 4,
+    cue: true,
+    parts: [
+      'Played a second or two after lightning flickers in the ash cloud, never at random (2026-12-27). Far off and soft: no crack, only the roll.',
+      'Four to six low swells tumbling over one another, each softer and lower than the last: smooth noise under 260 Hz, no grain in it, over a tone sinking from about 120 to 70 Hz with its octave, so small speakers carry it.',
+    ],
+    recipe: (k) => {
+      const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.8) }, { tone: 750, mix: 0.6, seconds: 2 });
+      const rolls = 4 + Math.floor(k.rand() * 3);
+      let t = 0.05;
+      for (let i = 0; i < rolls; i++) {
+        const strong = (i === 1 ? 1 : 0.8) * 0.8 ** i;
+        const len = 1.1 + k.rand() * 0.5;
+        const rise = 0.12 + 0.12 * k.rand();
+        const curve = (s: number) => Math.min(1, s / rise) * Math.exp(-Math.max(0, s - rise) / 0.35) * Math.min(1, (len - s) / 0.2);
+        const f = vary(k.rand, 118 - i * 9, 0.08);
+        air(k, { t, seconds: len, filter: 'lowpass', q: 0.5, freq: [260 - i * 20, 130], gain: (s) => 0.5 * strong * curve(s) }, out);
+        hum(k, { t, seconds: len, type: 'sine', freq: [f, f * 0.6], gain: (s) => 0.2 * strong * curve(s), tone: 500 }, out);
+        hum(k, { t, seconds: len, type: 'sine', freq: [f * 2.03, f * 1.25], gain: (s) => 0.07 * strong * curve(s), tone: 500 }, out);
+        t += 0.28 + k.rand() * 0.45;
+      }
     },
   },
 ];
