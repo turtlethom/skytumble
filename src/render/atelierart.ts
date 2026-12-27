@@ -593,18 +593,33 @@ export function artSheet(): THREE.CanvasTexture {
       ctx.fillRect(136, 188, 44, 30);
     },
     () => {
-      // The studio's own cat, sat for its portrait.
-      wash('#c98e5c', '#b06c4c');
-      blob('#262322', 160, 300, 98, 110);
-      blob('#f1ede4', 160, 290, 38, 70);
-      blob('#262322', 160, 150, 78, 68);
-      land('#262322', [[88, 140], [96, 52], [150, 98]]);
-      land('#262322', [[232, 140], [224, 52], [170, 98]]);
+      // The studio's own calico, sat for its portrait: ginger on its right, black on its left, as in cat.ts.
+      const [white, ginger, black] = ['#f0e9dc', '#b97a48', '#2a2625'];
+      const within = (x: number, y: number, rx: number, ry: number, paint: () => void) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.clip();
+        paint();
+        ctx.restore();
+      };
+      wash('#8fa39a', '#6d837d');
+      blob(white, 160, 300, 98, 110);
+      within(160, 300, 98, 110, () => {
+        blob(ginger, 76, 262, 46, 58);
+        blob(black, 250, 288, 52, 50);
+      });
+      land(ginger, [[88, 140], [96, 52], [150, 98]]);
+      land(black, [[232, 140], [224, 52], [170, 98]]);
       land('#d99a94', [[102, 112], [106, 74], [132, 98]]);
       land('#d99a94', [[218, 112], [214, 74], [188, 98]]);
-      land('#f1ede4', [[160, 96], [146, 170], [174, 170]]);
-      blob('#f1ede4', 160, 184, 36, 24);
-      for (const x of [126, 194]) {
+      blob(white, 160, 150, 78, 68);
+      within(160, 150, 78, 68, () => {
+        land(ginger, [[60, 60], [157, 60], [153, 140], [128, 172], [84, 186], [60, 186]]);
+        land(black, [[260, 60], [163, 60], [167, 140], [192, 172], [236, 186], [260, 186]]);
+      });
+      for (const x of [124, 196]) {
+        blob('#161414', x, 144, 20, 18);
         blob('#c4d65a', x, 144, 17, 15);
         blob('#161414', x, 144, 6, 13);
       }

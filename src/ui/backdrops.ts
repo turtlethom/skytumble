@@ -1690,25 +1690,33 @@ function scaffold(x: number, y: number, w: number, deck: number): string {
 /** An easel of light wood, feet at y, with a picture on it: `cat` the studio's own cat, sat for its portrait, or else hills. */
 function easel(x: number, y: number, k: number, cat: boolean): string {
   const art = cat
-    ? '<rect x="-70" y="-232" width="140" height="160" fill="#c07f52"/><path fill="#262322" d="M-50 -72Q-52 -128 0 -130Q52 -128 50 -72Z"/><circle cy="-152" r="37" fill="#262322"/><path fill="#262322" d="M-36 -160L-31 -204L-5 -182ZM36 -160L31 -204L5 -182Z"/><path fill="#d99a94" d="M-29 -172L-27 -193L-14 -181ZM29 -172L27 -193L14 -181Z"/><path fill="#f1ede4" d="M0 -180L-7 -146H7ZM-17 -72Q-20 -112 0 -114Q20 -112 17 -72Z"/><ellipse cy="-138" rx="17" ry="11" fill="#f1ede4"/><g fill="#c4d65a"><ellipse cx="-16" cy="-157" rx="8" ry="7"/><ellipse cx="16" cy="-157" rx="8" ry="7"/></g><g fill="#161414"><ellipse cx="-16" cy="-157" rx="2.8" ry="6"/><ellipse cx="16" cy="-157" rx="2.8" ry="6"/></g><path fill="#d99a94" d="M-4 -147H4L0 -142Z"/>'
+    ? '<rect x="-70" y="-232" width="140" height="160" fill="#7f958d"/><path fill="#f0e9dc" d="M-50 -72Q-52 -128 0 -130Q52 -128 50 -72Z"/><path fill="#b97a48" d="M-50 -72Q-51 -110 -30 -122Q-16 -104 -28 -72Z"/><path fill="#2a2625" d="M50 -72Q51 -106 34 -118Q18 -96 24 -72Z"/><path fill="#b97a48" d="M-36 -160L-31 -204L-5 -182Z"/><path fill="#2a2625" d="M36 -160L31 -204L5 -182Z"/><path fill="#d99a94" d="M-29 -172L-27 -193L-14 -181ZM29 -172L27 -193L14 -181Z"/><circle cy="-152" r="37" fill="#f0e9dc"/><path fill="#b97a48" d="M-2 -189A37 37 0 0 0 -34 -133Q-14 -138 -4 -160Z"/><path fill="#2a2625" d="M2 -189A37 37 0 0 1 34 -133Q14 -138 4 -160Z"/><g fill="#161414"><ellipse cx="-17" cy="-157" rx="9.4" ry="8.4"/><ellipse cx="17" cy="-157" rx="9.4" ry="8.4"/></g><g fill="#c4d65a"><ellipse cx="-17" cy="-157" rx="8" ry="7"/><ellipse cx="17" cy="-157" rx="8" ry="7"/></g><g fill="#161414"><ellipse cx="-17" cy="-157" rx="2.8" ry="6"/><ellipse cx="17" cy="-157" rx="2.8" ry="6"/></g><path fill="#d99a94" d="M-4 -147H4L0 -142Z"/>'
     : '<rect x="-70" y="-232" width="140" height="160" fill="#b9cbc6"/><circle cx="32" cy="-196" r="14" fill="#e9c777"/><path fill="#9caf74" d="M-70 -72V-138Q-20 -168 70 -128V-72Z"/><path fill="#7f9a5c" d="M-70 -72V-108Q10 -132 70 -98V-72Z"/><path fill="#4b6a46" d="M-46 -128L-37 -164L-28 -128ZM-24 -124L-16 -156L-8 -124ZM34 -112L43 -148L52 -112Z"/>';
   return `<g transform="translate(${x} ${y}) scale(${k})"><path fill="none" stroke="#7a5638" stroke-width="8" stroke-linecap="round" d="M0 -262L8 -8"/><path fill="none" stroke="#b48b5c" stroke-width="9" stroke-linecap="round" d="M-54 0L-8 -262M54 0L8 -262"/>
     <rect x="-76" y="-238" width="152" height="172" rx="2" fill="#e9dcc4"/>${art}<rect x="-84" y="-68" width="168" height="12" rx="3" fill="#a67d57"/></g>`;
 }
 
-/** The black-and-white cat curled on the sofa's seat at (x, y), facing the viewer's left; its tail swishes. */
+/** The calico curled on the sofa's seat at (x, y), facing the viewer's left, its coat as in cat.ts; its tail swishes. */
 function sofaCat(x: number, y: number, k: number): string {
+  const [white, ginger, black] = ['#f0e9dc', '#b97a48', '#2a2625'];
+  // The tail is placed by its own numbers: its swish would replace a transform on it.
   const s = (n: number) => r1(n * k);
+  const eye = (cx: number) =>
+    `<ellipse cx="${cx}" cy="-40" rx="5" ry="5.6" fill="#0c0c0c"/><ellipse cx="${cx}" cy="-40" rx="4" ry="4.6" fill="#bfd64e"/><ellipse cx="${cx}" cy="-40" rx="1.3" ry="3.4" fill="#0c0c0c"/>`;
   return `<g>
-    <path data-live="2" class="bd-sway" fill="none" stroke="#1f1d1c" stroke-width="${s(9)}" stroke-linecap="round" d="M${r1(x + 40 * k)} ${r1(y - 10 * k)}q${s(34)} ${s(4)} ${s(40)} ${s(-26)}q${s(4)} ${s(-18)} ${s(-8)} ${s(-24)}"/>
-    <ellipse cx="${x}" cy="${r1(y - 20 * k)}" rx="${s(50)}" ry="${s(22)}" fill="#1f1d1c"/>
-    <ellipse cx="${r1(x - 30 * k)}" cy="${r1(y - 12 * k)}" rx="${s(18)}" ry="${s(12)}" fill="#f1ede4"/>
-    <circle cx="${r1(x - 44 * k)}" cy="${r1(y - 38 * k)}" r="${s(20)}" fill="#1f1d1c"/>
-    <path fill="#1f1d1c" d="M${r1(x - 62 * k)} ${r1(y - 46 * k)}l${s(4)} ${s(-24)}l${s(14)} ${s(14)}ZM${r1(x - 26 * k)} ${r1(y - 46 * k)}l${s(-4)} ${s(-24)}l${s(-14)} ${s(14)}Z"/>
-    <path fill="#f1ede4" d="M${r1(x - 52 * k)} ${r1(y - 30 * k)}q${s(8)} ${s(-12)} ${s(16)} 0q${s(-8)} ${s(14)} ${s(-16)} 0Z"/>
-    <ellipse cx="${r1(x - 51 * k)}" cy="${r1(y - 40 * k)}" rx="${s(4)}" ry="${s(4.6)}" fill="#bfd64e"/><ellipse cx="${r1(x - 36 * k)}" cy="${r1(y - 40 * k)}" rx="${s(4)}" ry="${s(4.6)}" fill="#bfd64e"/>
-    <ellipse cx="${r1(x - 51 * k)}" cy="${r1(y - 40 * k)}" rx="${s(1.3)}" ry="${s(3.4)}" fill="#0c0c0c"/><ellipse cx="${r1(x - 36 * k)}" cy="${r1(y - 40 * k)}" rx="${s(1.3)}" ry="${s(3.4)}" fill="#0c0c0c"/>
-    <path fill="#d99a94" d="M${r1(x - 46 * k)} ${r1(y - 32 * k)}l${s(4)} 0l${s(-2)} ${s(3)}Z"/>
+    <path data-live="2" class="bd-sway" fill="none" stroke="${black}" stroke-width="${s(9)}" stroke-linecap="round" d="M${r1(x + 40 * k)} ${r1(y - 10 * k)}q${s(34)} ${s(4)} ${s(40)} ${s(-26)}q${s(4)} ${s(-18)} ${s(-8)} ${s(-24)}"/>
+    <g transform="translate(${x} ${y}) scale(${k})">
+      <path fill="${white}" d="M-46 -4Q-52 -32 -22 -36Q4 -48 30 -40Q56 -30 52 -4Q50 0 44 0H-40Q-45 0 -46 -4Z"/>
+      <path fill="${ginger}" d="M-22 -36Q-8 -42 2 -43Q12 -26 -6 -17Q-24 -16 -22 -36Z"/>
+      <path fill="${black}" d="M12 -43Q22 -43 30 -40Q53 -31 52.5 -10Q38 -10 32 -21Q14 -24 12 -43Z"/>
+      <path fill="none" stroke="#cfc4b2" stroke-width="1.6" stroke-linecap="round" d="M20 -3Q14 -20 30 -23"/>
+      <ellipse cx="-38" cy="-3.5" rx="11" ry="5.5" fill="${white}"/><ellipse cx="-18" cy="-2.5" rx="11" ry="5.5" fill="${white}"/>
+      <path fill="${ginger}" d="M-62 -46l4 -24l14 14Z"/><path fill="${black}" d="M-26 -46l-4 -24l-14 14Z"/>
+      <circle cx="-44" cy="-38" r="20" fill="${white}"/>
+      <path fill="${ginger}" d="M-45 -58A20 20 0 0 0 -62.5 -30Q-51 -31 -46 -42Z"/><path fill="${black}" d="M-43 -58A20 20 0 0 1 -25.5 -30Q-37 -31 -42 -42Z"/>
+      ${eye(-52)}${eye(-36)}
+      <path fill="#d99a94" d="M-46.2 -32h4.4l-2.2 3Z"/>
+    </g>
   </g>`;
 }
 
