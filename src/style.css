@@ -969,6 +969,29 @@ body.in-lesson .score {
   animation: none;
   transform: translate(640px, 90px);
 }
+/* The Hollow Deep's wisps waking, one lot after the other, and the dark lifting off the stone round them. */
+.arrival.drift :is(.ar-dark1, .ar-dark2) {
+  animation: arrival-dark 0.6s 0.15s linear both;
+}
+.arrival.drift :is(.ar-wake1, .ar-wake2) {
+  animation: arrival-wake 2.6s 0.15s ease-out both;
+}
+.arrival.drift :is(.ar-dark2, .ar-wake2) {
+  animation-delay: 0.45s;
+}
+@keyframes arrival-dark {
+  from { opacity: 1; }
+  30% { opacity: 0.45; }
+  45% { opacity: 0.75; }
+  to { opacity: 0; }
+}
+@keyframes arrival-wake {
+  from { opacity: 0; transform: translate(-1.6vw, 1vh); }
+  8% { opacity: 0.8; }
+  12% { opacity: 0.4; }
+  27% { opacity: 1; }
+  to { opacity: 1; transform: translate(1.2vw, -0.8vh); }
+}
 @keyframes arrival-back {
   from {
     transform: translate(3vw, 0);
@@ -1198,7 +1221,7 @@ body[data-theme='night'] .dialog h2::after {
   color: #dff5f0;
   text-shadow: 0 2px 0 #0b2a28, 0 6px 22px rgba(95, 210, 196, 0.45);
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath d='M4 12 40 11 52 15 70 9 92 13 104 8 118 14 140 10 158 13 172 9 196 12' fill='none' stroke='%237fd3c6' stroke-width='2.5' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center 57% / min(52vw, 560px) clamp(14px, 2vw, 22px) no-repeat;
-  background: linear-gradient(180deg, #1c3b3a 0%, #0c1e1e 40%, #030909 75%, #000000 100%);
+  background: #010303;
 }
 body[data-theme='hollow'] .dialog {
   background:
@@ -2420,7 +2443,51 @@ body.at-menu .bottom {
   }
 }
 
-/* The Hollow Deep's lights bob over their plinths, as they do in play. */
+/* The Hollow Deep's wisps stray about where they hover, and gutter: each dims as the dark closes over its light. */
+.bd-stray {
+  animation: bd-stray var(--dur) ease-in-out var(--delay) infinite alternate;
+}
+.bd-gutter {
+  animation: bd-gutter var(--dur) linear var(--delay) infinite;
+}
+.bd-shut {
+  opacity: 0;
+  animation: bd-shut var(--dur) linear var(--delay) infinite;
+}
+@keyframes bd-stray {
+  from {
+    transform: translate(-22px, 9px);
+  }
+  to {
+    transform: translate(24px, -14px);
+  }
+}
+@keyframes bd-gutter {
+  0%, 100% { opacity: 1; }
+  7% { opacity: 0.72; }
+  11% { opacity: 1; }
+  24% { opacity: 0.85; }
+  29% { opacity: 0.55; }
+  32% { opacity: 0.8; }
+  44%, 56% { opacity: 0.1; }
+  61% { opacity: 0.7; }
+  64% { opacity: 0.4; }
+  71% { opacity: 1; }
+}
+@keyframes bd-shut {
+  0%, 100% { opacity: 0; }
+  7% { opacity: 0.3; }
+  11% { opacity: 0; }
+  24% { opacity: 0.18; }
+  29% { opacity: 0.5; }
+  32% { opacity: 0.22; }
+  44%, 56% { opacity: 0.94; }
+  61% { opacity: 0.35; }
+  64% { opacity: 0.6; }
+  71% { opacity: 0; }
+}
+
+/* A light bobs over its plinth, as it does in play. */
 .bd-bob {
   animation: bd-bob 3.2s ease-in-out var(--delay, 0s) infinite alternate;
 }
@@ -2603,6 +2670,9 @@ body.asleep .bd-ride,
 body.asleep .bd-sway,
 body.asleep .bd-hang,
 body.asleep .bd-drip,
+body.asleep .bd-stray,
+body.asleep .bd-gutter,
+body.asleep .bd-shut,
 body.asleep .bd-bob,
 body.asleep .bd-lift,
 body.asleep .bd-flow,
@@ -2630,6 +2700,9 @@ body.asleep .sm-float {
   .bd-sway,
   .bd-hang,
   .bd-drip,
+  .bd-stray,
+  .bd-gutter,
+  .bd-shut,
   .bd-bob,
   .bd-lift,
   .bd-flow,

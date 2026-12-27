@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { LANDMARKS, Spot, WALL, buildCity, onWall } from './city';
-import { Owl } from './owl';
+import { Raptor, raptorFlare } from './raptor';
 import { Scenery, seeded } from './scenery';
 
 /**
  * The Hollow Deep's surroundings (look session 2026-11-24, the drowned city 2026-12-26): the board spans a bottomless
  * chasm, and a ruined city steps down its four walls into the black (city.ts). No daylight gets down here, and nothing else
  * glows: the wisps drifting from door to door are the only light there is (the user, 2026-12-26). The city is a silhouette a shade off black; its stone, the river
- * falling out of its arch and the owl passing by show only where one is near, and go black again behind it.
+ * falling out of its arch show only where one is near, and go black again behind it. A black eagle with wisp-light of its
+ * own hunts through it, unseen until it flares (raptor.ts).
  *
  * It stays dark behind the board, where the dark tiles hang, and the wisps are pale teal and far off: never to be
  * mistaken for the board's light switches. If it runs slowly, cut wisps first: every one is a light in the shader.
@@ -34,9 +35,11 @@ const TAIL = 9;
 const TAIL_GAP = 0.16;
 /** Doors lower than this are lost in the black. */
 export const LOWEST_DOOR = -36;
-/** The owl's crossing: one every so often, this long from edge to edge. */
-const OWL_EVERY = 38;
-const OWL_CROSSES = 13;
+/** The hunter's crossing: the first this soon, then one every so often, this long from edge to edge (all in seconds), and the motes it sheds. */
+const HUNT_FIRST = 8;
+const HUNT_EVERY = 24;
+const HUNT_LASTS = 4.5;
+const MOTES = 40;
 /** The ceiling's height over the ground on two-floor levels (world.ts's CEIL_H). */
 const CEILING = 4;
 
@@ -65,12 +68,12 @@ const WAYS = [
 /** How far a wisp lights the stone round it. */
 const WISP_REACH = 27;
 
-/** The wisps' light falling at `at` (city coordinates) on a face looking along `face`; `soft` is how much of it comes round corners. */
+/** The wisps' light, and the hunter's (the last), falling at `at` (city coordinates) on a face looking along `face`; `soft` is how much of it comes round corners. */
 const WISPLIGHT = `
-uniform vec4 uWisps[${WISPS}];
+uniform vec4 uWisps[${WISPS + 1}];
 float wisplight(vec3 at, vec3 face, float soft) {
   float light = 0.0;
-  for (int i = 0; i < ${WISPS}; i++) {
+  for (int i = 0; i < ${WISPS + 1}; i++) {
     vec3 to = uWisps[i].xyz - at;
     float d = length(to);
     float near = max(0.0, 1.0 - d / ${WISP_REACH.toFixed(1)});
@@ -97,21 +100,21 @@ export class HollowScenery implements Scenery {
   readonly group = new THREE.Group();
   /** The city and all that lives in it, sized to the board. */
   private city = new THREE.Group();
-  private uniforms = { uScreen: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uWisps: { value: Array.from({ length: WISPS }, () => new THREE.Vector4()) } };
+  private uniforms = { uScreen: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uWisps: { value: Array.from({ length: WISPS + 1 }, () => new THREE.Vector4()) } };
   private at = new THREE.Vector3();
   private wisps: Wisp[] = [];
   private wispPoints!: THREE.Points;
-  private owlStone = this.stoneMaterial(false);
-  private owl: Owl;
-  private crossing = -1;
-  private owlSide = 0;
+  private plumage = this.stoneMaterial(false);
+  private raptor: Raptor;
+  private hunt = -1;
+  private huntSide = 0;
 
   constructor() {
     const { geometry, doors } = buildCity();
-    this.owl = new Owl(this.owlStone);
-    this.owl.group.scale.setScalar(1.7);
-    this.owl.group.visible = false;
-    this.city.add(new THREE.Mesh(geometry, this.stoneMaterial(true)), this.makeFalls(), this.owl.group);
+    this.raptor = new Raptor(this.plumage, this.uniforms.uScreen);
+    this.raptor.group.scale.setScalar(1.5);
+    this.raptor.group.visible = false;
+    this.city.add(new THREE.Mesh(geometry, this.stoneMaterial(true)), this.makeFalls(), this.raptor.group);
     // The bottom of the chasm, black: without it the page's sky glows up through the hole.
     const depths = new THREE.Mesh(new THREE.PlaneGeometry(WALL * 3, WALL * 3), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
     depths.rotation.x = -Math.PI / 2;
@@ -121,7 +124,7 @@ export class HollowScenery implements Scenery {
     this.makeWisps(doors);
   }
 
-  /** Lit by the wisps alone and faded by screen height. `built` is the city: courses of masonry and the rock's grain; the owl has its own colors, and `flyOwl` works out its light. */
+  /** Lit by the wisps alone and faded by screen height. `built` is the city: courses of masonry and the rock's grain; the hunter has its own colors, and `flyRaptor` works out its light. */
   private stoneMaterial(built: boolean): THREE.MeshBasicMaterial {
     // Double-sided: the mirror for a turned-over camera flips every face.
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -280,29 +283,57 @@ void main() {
     const look = cam.sub(this.group.position);
     const far = Math.abs(look.x) > Math.abs(look.z) ? (look.x > 0 ? 3 : 1) : look.z > 0 ? 0 : 2;
     this.driftWisps(seconds, dt);
-    this.flyOwl(seconds, far);
+    this.flyRaptor(seconds, far);
   }
 
-  /** Across the wall you're facing, out over the chasm: the way it goes is set as it starts, so turning the view doesn't throw it about. */
-  private flyOwl(seconds: number, far: number): void {
-    const t = ((seconds + OWL_EVERY - 9) % OWL_EVERY) / OWL_CROSSES;
-    const { group } = this.owl;
-    group.visible = t < 1;
-    if (!group.visible) {
-      this.crossing = -1;
+  /** The hunter crosses the wall you're facing in one stoop: down out of the dark, past the ruins, and up again. Which wall and which way is set as it starts, so turning the view doesn't throw it about. */
+  private flyRaptor(seconds: number, far: number): void {
+    const clock = seconds + HUNT_EVERY - HUNT_FIRST;
+    const k = (clock % HUNT_EVERY) / HUNT_LASTS;
+    const { group } = this.raptor;
+    const light = this.uniforms.uWisps.value[WISPS];
+    const { position, glow } = this.wispPoints.geometry.attributes;
+    const first = WISPS * (TAIL + 1);
+    // A little past its way's end, for the last of the motes to go out.
+    group.visible = k < 1;
+    if (k > 1.4) {
+      this.hunt = -1;
+      light.w = 0;
+      for (let i = 0; i < MOTES; i++) glow.setX(first + i, 0);
       return;
     }
-    const trip = Math.floor((seconds + OWL_EVERY - 9) / OWL_EVERY);
-    if (this.crossing !== trip) [this.crossing, this.owlSide] = [trip, far];
+    const trip = Math.floor(clock / HUNT_EVERY);
+    if (this.hunt !== trip) [this.hunt, this.huntSide] = [trip, far];
     const way = trip % 2 ? 1 : -1;
-    const spot = (k: number): Spot => ({ side: this.owlSide, u: way * (k - 0.5) * 92, v: -8 - Math.sin(k * Math.PI) * 2 + Math.sin(k * 9) * 0.8, w: 18 + Math.sin(k * Math.PI) * 3 });
-    onWall(spot(t), group.position);
-    const ahead = onWall(spot(t + 0.02), this.at).sub(group.position);
-    group.rotation.set(0, Math.atan2(-ahead.x, -ahead.z), Math.sin(t * 9) * 0.14, 'YXZ');
-    // Black against the lit stone, and pale for a moment as it passes a wisp.
-    const light = this.uniforms.uWisps.value.reduce((sum, w) => sum + w.w * Math.max(0, 1 - Math.hypot(w.x - group.position.x, w.y - group.position.y, w.z - group.position.z) / 30) ** 2, 0);
-    (this.owlStone.color as THREE.Color).setScalar(Math.min(0.85, 0.03 + light * 1.3));
-    this.owl.update(seconds);
+    // It flares at a different place each time.
+    const flareAt = [0.36, 0.5, 0.28, 0.44][trip % 4];
+    const spot = (at: number): Spot => ({ side: this.huntSide, u: way * (at - 0.5) * 118, v: -1 - Math.sin(THREE.MathUtils.clamp(at, 0, 1) * Math.PI) ** 2 * 10, w: 27 + Math.sin(at * Math.PI) * 3 });
+    for (let i = 0; i < MOTES; i++) {
+      // Shed from the wings where they were, as bright as it burned then; they hang there and sink.
+      const age = 0.03 + (i / MOTES) * 0.28;
+      const from = onWall(spot(k - age), this.at);
+      const spread = Math.sin(i * 12.9) * 2;
+      const along = this.huntSide % 2 ? 'x' : 'z';
+      from.y += Math.sin(i * 7.7) * 0.8 - age * 5;
+      from[along] += spread;
+      position.setXYZ(first + i, from.x, from.y, from.z);
+      glow.setX(first + i, k - age < 0 || k - age > 1 ? 0 : raptorFlare(k - age, flareAt) * (1 - age / 0.32) * (0.6 + 0.4 * Math.sin(seconds * 21 + i * 2.4)));
+    }
+    if (!group.visible) {
+      light.w = 0;
+      return;
+    }
+    onWall(spot(k), group.position);
+    const ahead = onWall(spot(k + 0.01), this.at).sub(group.position);
+    group.rotation.set(Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z)) * 0.8, Math.atan2(-ahead.x, -ahead.z), Math.sin(k * Math.PI * 2) * -0.22 * way, 'YXZ');
+    const flare = raptorFlare(k, flareAt);
+    light.set(group.position.x, group.position.y, group.position.z, 0);
+    // Black against the lit stone; passing a wisp gives it away a little, and its own light more.
+    const caught = this.uniforms.uWisps.value.reduce((sum, w) => sum + w.w * Math.max(0, 1 - Math.hypot(w.x - light.x, w.y - light.y, w.z - light.z) / 24) ** 2, 0);
+    const shine = Math.min(0.5, 0.03 + caught * 0.3 + flare * 0.36);
+    (this.plumage.color as THREE.Color).setRGB(shine * 0.7, shine * 1.2, shine * 1.1);
+    light.w = flare * 1.5;
+    this.raptor.update(k, flare);
   }
 
   /** Where a wisp is at `t` along its way: out over the chasm between the doors, bobbing. */
@@ -360,10 +391,10 @@ void main() {
       this.wisps.push(wisp);
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(WISPS * (TAIL + 1) * 3), 3));
-    geo.setAttribute('glow', new THREE.Float32BufferAttribute(new Float32Array(WISPS * (TAIL + 1)), 1));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((WISPS * (TAIL + 1) + MOTES) * 3), 3));
+    geo.setAttribute('glow', new THREE.Float32BufferAttribute(new Float32Array(WISPS * (TAIL + 1) + MOTES), 1));
     // The head full size, the motes behind it smaller and smaller.
-    geo.setAttribute('size', new THREE.Float32BufferAttribute(Array.from({ length: WISPS * (TAIL + 1) }, (_, n) => (n % (TAIL + 1) ? 2.6 * (1 - (n % (TAIL + 1)) / (TAIL + 3)) : 6)), 1));
+    geo.setAttribute('size', new THREE.Float32BufferAttribute(Array.from({ length: WISPS * (TAIL + 1) + MOTES }, (_, n) => (n >= WISPS * (TAIL + 1) ? 1 + (n % 3) * 0.55 : n % (TAIL + 1) ? 2.6 * (1 - (n % (TAIL + 1)) / (TAIL + 3)) : 6)), 1));
     const mat = this.lightMaterial(
       `attribute float glow; attribute float size; varying float vGlow; uniform vec2 uScreen;
 void main() {

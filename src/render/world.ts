@@ -19,7 +19,7 @@ import { StarfallScenery } from './starfall';
 import { StudioScenery } from './studio';
 import { SplatterScenery } from './splatter';
 import { HollowScenery } from './hollow';
-import { Owl } from './owl';
+import { Raptor, raptorFlare } from './raptor';
 import { LagoonScenery } from './lagoon';
 import { CraterScenery } from './crater';
 import { WorkingsScenery } from './workings';
@@ -1095,15 +1095,19 @@ export class World {
     this.sampleUpdate = (s) => cat.update(s);
   }
 
-  /** The Hollow Deep's owl up close (`?sheet=hollow&owl`), circling the block, for approving it. */
-  showOwlCloseUp(): void {
-    const owl = new Owl(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-    this.layerGroups[0].add(owl.group);
+  /** The Hollow Deep's hunter up close (`?sheet=hollow&raptor`), circling the block and flaring each time round, for approving it. */
+  showRaptorCloseUp(): void {
+    const plumage = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const raptor = new Raptor(plumage);
+    this.layerGroups[0].add(raptor.group);
     this.sampleUpdate = (s) => {
       const a = s * 0.5;
-      owl.group.position.set(this.center.x + Math.cos(a) * 3, 2.4, this.center.z + Math.sin(a) * 2.4);
-      owl.group.rotation.set(0, Math.PI - a, 0.2, 'YXZ');
-      owl.update(s);
+      raptor.group.position.set(this.center.x + Math.cos(a) * 3, 2.4, this.center.z + Math.sin(a) * 2.4);
+      raptor.group.rotation.set(0, Math.PI - a, 0.2, 'YXZ');
+      const k = (s / 6) % 1;
+      const flare = raptorFlare(k);
+      plumage.color.setRGB(0.3 + flare * 0.3, 0.32 + flare * 0.5, 0.33 + flare * 0.46);
+      raptor.update(k, flare);
     };
   }
 

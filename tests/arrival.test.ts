@@ -19,6 +19,8 @@ describe('world arrivals', () => {
       for (const animal of ['bd-hop', 'bd-herd', 'bd-flutter', 'bd-glide', 'bd-bat', 'bd-patrol', 'bd-spin', 'bd-sway', 'bd-ride', 'bd-orbit', 'bd-hang', 'bd-drip'])
         for (const [tag] of scene.matchAll(new RegExp(`<[^>]*class="[^"]*\\b${animal}\\b[^>]*`, 'g')))
           expect(tag, `${id}: its ${animal} moves on the arrival`).toContain('data-live=');
+      // A wisp's guttering belongs to the map: the arrival wakes its wisps in turn instead.
+      expect(scene, id).not.toMatch(/bd-(stray|gutter|shut)/);
       // Ids of its own: the map may hold the same painting.
       expect(scene, id).not.toMatch(/id="bd-|url\(#bd-|href="#bd-/);
       expect(css, id).toContain(`.arrival[data-theme='${theme}'] {\n  --veil:`);

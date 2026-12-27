@@ -2,7 +2,7 @@
 // when making the sounds, we are going for the eeriness of the void"): the lights, timed lights running down, held
 // switches and the rewind in the dark, which every later world starts from; the block on weathered stone, every
 // knock ringing out into the void; its iron tube; and the void around the board: a deep slow-beating stillness with
-// far drips, wisps drifting, stones crumbling into nothing, an owl, the rock groaning.
+// far drips, wisps drifting, stones crumbling into nothing, the black eagle calling, the rock groaning.
 
 import { DROP_PARTS, dropIn } from './shared';
 import { METAL, STONE, air, bar, far, filtered, gainTo, hum, noise, room, tone, vary, type Kit, type SoundDef } from './synth';
@@ -324,19 +324,22 @@ export const HOLLOW_AMBIENCE: SoundDef[] = [
     },
   },
   {
-    id: 'owl',
-    name: 'An owl far off',
+    id: 'raptor',
+    name: 'The hunter calling',
     group: WORLD_GROUP,
-    seconds: 3.5,
+    seconds: 4.5,
     variants: 3,
     weight: 2,
-    parts: ['An owl somewhere in the wilderness past the cliffs: a soft hoo, then after a pause a longer hoo-oo wavering, a hollow tone near 390 Hz sagging a little at each end, with a breath in it, far and echoing.'],
+    parts: ['The black eagle somewhere down in the dark: one long hollow cry that leaps up to about 880 Hz and falls away to 520 over a second, wavering as it goes, with a ghost of the wisps\' two beating tones under it, then a shorter, lower one. Far off, and mostly echo. Smooth: no rasp in it.'],
     recipe: (k) => {
-      const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.49) }, { tone: 1600, mix: 0.55, seconds: 1.6 });
-      const f = vary(k.rand, 390, 0.05);
-      for (const [t, len] of [[0.05, 0.32], [0.75, 0.75]] as const) {
-        waver(k, { t, seconds: len, freq: (s) => f * (1 - 0.05 * Math.abs(s / len - 0.4)), gain: (s) => 0.12 * swell(s, len, 0.06, 0.18), rate: len > 0.5 ? 7 : 0.1, depth: len > 0.5 ? 0.02 : 0 }, out);
-        air(k, { t, seconds: len, filter: 'bandpass', q: 5, freq: [f, f], gain: (s) => 0.04 * swell(s, len, 0.06, 0.18) }, out);
+      const out = far({ ...k, out: gainTo(k.ctx, k.out, 0.5) }, { tone: 2000, mix: 0.6, seconds: 2 });
+      const f = vary(k.rand, 880, 0.06);
+      for (const [t, len, high, loud] of [[0.05, 1.15, 1, 1], [1.5, 0.7, 0.84, 0.6]] as const) {
+        const cry = (s: number) => f * high * (s < 0.12 ? 0.72 + 0.28 * Math.sin((s / 0.12) * Math.PI * 0.5) : 1 - 0.41 * ((s - 0.12) / (len - 0.12)) ** 1.4);
+        const g = (s: number) => loud * swell(s, len, 0.08, len * 0.6);
+        waver(k, { t, seconds: len, freq: cry, gain: (s) => 0.1 * g(s), rate: 8, depth: 0.018 }, out);
+        waver(k, { t, seconds: len, freq: (s) => cry(s) / 2, gain: (s) => 0.05 * g(s), rate: 5, depth: 0.012 }, out);
+        waver(k, { t, seconds: len, freq: (s) => (cry(s) / 2) * 1.03, gain: (s) => 0.035 * g(s), rate: 4, depth: 0.012 }, out);
       }
     },
   },

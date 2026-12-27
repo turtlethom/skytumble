@@ -4,7 +4,7 @@
 // depth's pace (parallax); `bd-drift` elements carry the one slow ambient touch. Drawn in a 1600×900 box,
 // cropped to fill the screen, and every layer runs 400 past each side so parallax never shows an edge.
 // The rule (DESIGN.md, *World picker revamp*): a playable world isn't finished without its backdrop.
-// A backdrop is a teaser: it paints only what the world's levels show (the Hollow's lights are its board lights).
+// A backdrop is a teaser: it paints only what the world's levels show (the Hollow's only lights are its wisps).
 
 /** A world whose backdrop is still to be painted; the test lets these pass. */
 export const BACKDROP_PENDING = new Set<string>([]);
@@ -1593,144 +1593,369 @@ function splatterBackdrop(): string {
 }
 
 // ---------------------------------------------------------------------------
-// The Hollow Deep: a bottomless chasm at teal dusk, cliff walls of bare rock with crumbling stairs and
-// ledges sinking into black, mist rising out of the void, pale wisps far off along the cliffs
-// (render/hollow.ts).
+// The Hollow Deep: the ruined city down its chasm walls, with no light but the wisps (render/city.ts, render/hollow.ts).
+// Every stone is shaded here by how near a wisp it lies, and the rest is a breath off black. A wisp gutters with a disc
+// of darkness laid over its pool of light (`bd-shut`), which costs far less than lighting anything anew.
 
-/** A cliff face from the screen's edge to a jagged rim at x, from `top` down past the bottom. */
-function cliffFace(edge: number, x: number, top: number, rand: () => number, side: number): string {
-  let d = `M${edge} ${top - 40}L${r1(x - side * 40)} ${top - 40}L${r1(x)} ${top}`;
-  for (let y = top + 40; y < 980; y += 40 + rand() * 30) d += `L${r1(x + side * (rand() - 0.5) * 50 + side * (y - top) * 0.06)} ${r1(y)}`;
-  return `${d}L${x} 1000L${edge} 1000Z`;
-}
+/** The wisps: where each hovers, how far its light reaches, how strong; `wave` is when it wakes on the arrival (0 is there from the start). */
+const HOLLOW_WISPS = [
+  { x: 262, y: 262, r: 250, k: 1, wave: 0 },
+  { x: 508, y: 505, r: 200, k: 0.85, wave: 1 },
+  { x: 830, y: 214, r: 230, k: 0.95, wave: 2 },
+  { x: 1064, y: 452, r: 215, k: 0.95, wave: 1 },
+  { x: 1192, y: 205, r: 225, k: 0.95, wave: 2 },
+  { x: 1452, y: 440, r: 215, k: 0.9, wave: 1 },
+  { x: 690, y: 600, r: 150, k: 0.6, wave: 2 },
+  { x: 78, y: 545, r: 180, k: 0.75, wave: 2 },
+];
+const STONE_DARK = '#050909';
+const STONE_LIT = '#5fb8a8';
+const STONE_STEPS = 14;
 
-/** Crumbling stairs zigzagging down a cliff face from (x, y), with steps missing. */
-function stairs(x: number, y: number, flights: number, dir: number, rand: () => number): string {
-  let out = '';
-  let [cx, cy] = [x, y];
-  for (let f = 0; f < flights; f++) {
-    const steps = 6 + Math.floor(rand() * 3);
-    for (let i = 0; i < steps; i++) {
-      if (rand() < 0.14) {
-        cx += dir * 16;
-        cy += 11;
-        continue;
+/** Stone laid in one go: each piece takes the light where it lies, and pieces of a shade share a path. */
+class Masonry {
+  private shades = new Map<number, string>();
+  /** `far` dims it all, for what stands farther back. */
+  constructor(
+    private far: number,
+    private rand: () => number,
+  ) {}
+
+  light(x: number, y: number): number {
+    let sum = 0;
+    for (const w of HOLLOW_WISPS) sum += w.k * Math.max(0, 1 - Math.hypot(x - w.x, (y - w.y) * 1.08) / w.r) ** 1.7;
+    return (sum / (1 + 0.35 * sum)) * this.far;
+  }
+
+  poly(points: [number, number][], tone = 1): this {
+    const n = points.length;
+    const [cx, cy] = [points.reduce((s, p) => s + p[0], 0) / n, points.reduce((s, p) => s + p[1], 0) / n];
+    return this.lay(cx, cy, tone, `M${points.map(([x, y]) => `${r1(x)} ${r1(y)}`).join('L')}Z`);
+  }
+
+  private lay(cx: number, cy: number, tone: number, d: string): this {
+    const step = Math.max(0, Math.min(STONE_STEPS, Math.round((0.045 + this.light(cx, cy)) * tone * STONE_STEPS)));
+    this.shades.set(step, (this.shades.get(step) ?? '') + d);
+    return this;
+  }
+
+  /** The dark body of a thing, under its courses: one shade all over, since a light on one side of it would tint the lot. */
+  body(points: [number, number][]): this {
+    this.shades.set(-1, (this.shades.get(-1) ?? '') + `M${points.map(([x, y]) => `${r1(x)} ${r1(y)}`).join('L')}Z`);
+    return this;
+  }
+
+  box(x: number, y: number, w: number, h: number, tone = 1): this {
+    return this.lay(x + w / 2, y + h / 2, tone, `M${Math.round(x)} ${Math.round(y)}h${Math.round(w)}v${Math.round(h)}h${-Math.round(w)}z`);
+  }
+
+  /** Courses of brick over a wall, inside `within`; only where there's light to see them by. Some have fallen out. */
+  courses(x0: number, y0: number, x1: number, y1: number, tone: number, within: (x: number, y: number) => boolean = () => true, brick = 30, course = 13): this {
+    for (let row = 0, y = y0; y < y1 - 3; row++, y += course) {
+      for (let x = x0 - (row % 2 ? brick / 2 : 0); x < x1; x += brick) {
+        const [a, b] = [Math.max(x, x0), Math.min(x + brick, x1)];
+        const [cx, cy] = [(a + b) / 2, y + course / 2];
+        const shade = this.rand();
+        if (b - a < 5 || this.light(cx, cy) < 0.045 || shade < 0.045 || !within(cx, cy)) continue;
+        this.box(a + 0.9, y + 0.9, b - a - 1.8, Math.min(course, y1 - y) - 1.8, tone * (0.72 + shade * 0.5));
       }
-      out += `<rect x="${r1(cx)}" y="${r1(cy)}" width="18" height="6" fill="#5e726d"/><rect x="${r1(cx)}" y="${r1(cy + 6)}" width="18" height="5" fill="#26302e"/>`;
-      cx += dir * 16;
-      cy += 11;
     }
-    out += `<rect x="${r1(cx - 20)}" y="${r1(cy)}" width="58" height="7" fill="#5e726d"/><rect x="${r1(cx - 20)}" y="${r1(cy + 7)}" width="58" height="9" fill="#202826"/>`;
-    dir = -dir;
-    cy += 14;
+    return this;
   }
-  return out;
+
+  /** What's been laid since the last time, as paths; what lies over it comes after. */
+  done(): string {
+    const out = [...this.shades].sort((a, b) => a[0] - b[0]).map(([step, d]) => `<path fill="${step < 0 ? '#040808' : mix(STONE_DARK, STONE_LIT, step / STONE_STEPS)}" d="${d}"/>`).join('');
+    this.shades.clear();
+    return out;
+  }
 }
 
-/**
- * One of the Hollow's lights as play draws it (render/world.ts): a will-o'-wisp in its light's color
- * floating over a carved stone plinth with a colored rim, in a soft halo, bobbing. Base at (x, y).
- */
-function hollowLight(x: number, y: number, k: number, color: string, delay: number): string {
-  const s = (n: number) => r1(n * k);
-  return `<rect x="${r1(x - 22 * k)}" y="${r1(y - 6 * k)}" width="${s(44)}" height="${s(6)}" fill="#4a4856"/>` +
-    `<rect x="${r1(x - 12 * k)}" y="${r1(y - 26 * k)}" width="${s(24)}" height="${s(20)}" fill="#5a5866"/><rect x="${r1(x + 2 * k)}" y="${r1(y - 26 * k)}" width="${s(10)}" height="${s(20)}" fill="#46444f"/>` +
-    `<rect x="${r1(x - 14 * k)}" y="${r1(y - 30 * k)}" width="${s(28)}" height="${s(4)}" rx="${s(1.5)}" fill="${color}"/>` +
-    `<ellipse cx="${x}" cy="${r1(y - 4 * k)}" rx="${s(46)}" ry="${s(8)}" fill="${color}" opacity="0.18"/>` +
-    `<g class="bd-bob" style="--delay:${delay}s"><circle cx="${x}" cy="${r1(y - 50 * k)}" r="${s(34)}" fill="url(#bd-hollow-halo-${color.slice(1)})"/>` +
-    `<circle cx="${x}" cy="${r1(y - 50 * k)}" r="${s(8)}" fill="${color}"/><circle cx="${r1(x - 2.5 * k)}" cy="${r1(y - 52.5 * k)}" r="${s(3)}" fill="#ffffff" opacity="0.7"/></g>`;
+/** A dark opening: round on top, or a hole knocked through. */
+const hollowDoor = (x: number, foot: number, w: number, h: number) =>
+  `M${r1(x - w / 2)} ${r1(foot)}V${r1(foot - h + w / 2)}a${r1(w / 2)} ${r1(w / 2)} 0 0 1 ${r1(w)} 0V${r1(foot)}Z`;
+function hollowBreach(x: number, y: number, r: number, rand: () => number): string {
+  // Course by course, wherever a brick has gone.
+  const h = 13;
+  const rows = Math.max(2, Math.round((r * 2) / h));
+  let [left, right] = ['', ''];
+  for (let i = 0; i < rows; i++) {
+    const half = r * Math.sqrt(1 - (((i + 0.5) / rows) * 2 - 1) ** 2);
+    const [a, b, top] = [x - half * (0.75 + rand() * 0.6), x + half * (0.75 + rand() * 0.6), y - r + i * h];
+    right += `L${r1(b)} ${r1(top)}L${r1(b)} ${r1(top + h)}`;
+    left = `L${r1(a)} ${r1(top + h)}L${r1(a)} ${r1(top)}${left}`;
+  }
+  return `M${(right + left).slice(1)}Z`;
+}
+const dark = (d: string) => `<path fill="#010303" d="${d}"/>`;
+
+/** A crack: straight runs, turning sharply, forking once. */
+function hollowCrack(x: number, y: number, length: number, rand: () => number): string {
+  let d = `M${r1(x)} ${r1(y)}`;
+  const n = 5;
+  for (let i = 1; i <= n; i++) {
+    x += (rand() - 0.5) * length * 0.32;
+    y += length / n;
+    d += `L${r1(x)} ${r1(y)}`;
+    if (i === 3) d += `l${r1((rand() - 0.5) * length * 0.5)} ${r1(length * 0.2)}M${r1(x)} ${r1(y)}`;
+  }
+  return d;
 }
 
-/** Dark tiles a light shows: floating slabs by a light, brightest beside it and fading into the dark. */
-function litTiles(x: number, y: number, n: number, dir: number, k: number, color: string): string {
+/** Dead vines hanging from a line. */
+function hollowVines(m: Masonry, x0: number, x1: number, y: (x: number) => number, long: number, rand: () => number): void {
+  for (let x = x0; x < x1; x += 9 + rand() * 26) {
+    const [top, l, lean] = [y(x), long * (0.3 + rand() * 0.7), (rand() - 0.5) * 8];
+    m.poly([[x - 1.8, top], [x + 1.8, top], [x + lean + 0.5, top + l], [x + lean - 0.5, top + l]], 0.55);
+    for (let k = 0.2; k < 0.95; k += 0.22) {
+      const [cx, cy, s] = [x + lean * k, top + l * k, rand() < 0.5 ? -1 : 1];
+      m.poly([[cx, cy], [cx + s * 6, cy + 6], [cx + s * 1, cy + 9]], 0.6);
+    }
+  }
+}
+
+/** Stones where they fell, heaped highest in the middle. */
+function hollowRubble(m: Masonry, x: number, y: number, spread: number, count: number, rand: () => number): void {
+  for (let i = 0; i < count; i++) {
+    const off = (rand() + rand() - 1) * spread;
+    const s = 7 + rand() ** 2 * 20;
+    const [cx, cy, a] = [x + off, y - (1 - Math.abs(off) / spread) * rand() * spread * 0.34, rand() * 1.2 - 0.6];
+    const [c, n] = [Math.cos(a) * s, Math.sin(a) * s];
+    const corner = (u: number, v: number): [number, number] => [cx + u * c - v * n * 0.65, cy + u * n + v * c * 0.65];
+    m.poly([corner(-0.6, -0.5), corner(0.6, -0.5), corner(0.6, 0.1), corner(-0.6, 0.1)], 1.1);
+    m.poly([corner(-0.6, 0.1), corner(0.6, 0.1), corner(0.6, 0.5), corner(-0.6, 0.5)], 0.6);
+  }
+}
+
+/** The city stepping up the far wall: house after house, half of them roofless. */
+function hollowCity(m: Masonry, rand: () => number): string {
   let out = '';
-  for (let i = 0; i < n; i++) {
-    const tx = x + dir * i * 50 * k;
-    const o = r1(0.85 - i * (0.75 / n));
-    out += `<g opacity="${o}"><rect x="${r1(tx - 22 * k)}" y="${y}" width="${s1(44 * k)}" height="${s1(10 * k)}" rx="${s1(2 * k)}" fill="#3e4a52"/>` +
-      `<rect x="${r1(tx - 22 * k)}" y="${y}" width="${s1(44 * k)}" height="${s1(4 * k)}" rx="${s1(2 * k)}" fill="${color}" opacity="0.55"/>` +
-      `<rect x="${r1(tx - 22 * k)}" y="${r1(y + 10 * k)}" width="${s1(44 * k)}" height="${s1(12 * k)}" fill="#151b1d"/></g>`;
+  for (const [foot, tall, tone] of [[330, 200, 0.75], [470, 120, 0.75], [640, 130, 0.85]]) {
+    let holes = '';
+    let cracks = '';
+    for (let x = -400; x < 2000; ) {
+      const w = 62 + rand() * 80;
+      const h = tall * (0.6 + rand() * 0.75);
+      const shell = rand() < 0.5;
+      const [low, lean, seed] = [0.35 + rand() * 0.4, rand() < 0.5, rand() * 9];
+      // Where its broken top runs, in whole courses.
+      const top = (at: number) => {
+        const k = (at - x) / w;
+        return foot - (shell ? Math.round((h * Math.min(1, low + (lean ? k : 1 - k) * 0.8 + Math.sin(k * 9 + seed) * 0.09)) / 13) * 13 : h);
+      };
+      const n = 7;
+      const line: [number, number][] = [];
+      for (let i = 0; i < n; i++) line.push([x + (i / n) * w, top(x + ((i + 0.5) / n) * w)], [x + ((i + 1) / n) * w, top(x + ((i + 0.5) / n) * w)]);
+      m.body([[x, foot], ...line, [x + w, foot]]);
+      m.courses(x, foot - Math.ceil((h * 1.1) / 13) * 13, x + w, foot, tone, (_x, cy) => cy > top(_x) + 4, 24);
+      if (!shell && rand() < 0.75) m.poly([[x - 5, foot - h], [x + w / 2, foot - h - w * 0.3], [x + w * (rand() < 0.5 ? 1.04 : 0.66), foot - h * 0.99]], tone * 0.95);
+      for (let y = foot - 48; y > foot - h + 24; y -= 40)
+        for (let c = x + 18; c < x + w - 14; c += 30) if (y - 24 > top(c) + 6 && rand() < 0.8) holes += hollowDoor(c, y, 11, 21);
+      holes += hollowDoor(x + w * (0.35 + rand() * 0.3), foot, 18, 34);
+      if (rand() < 0.3) holes += hollowBreach(x + w * 0.5, foot - h * 0.5, 9 + rand() * 9, rand);
+      if (rand() < 0.4) cracks += hollowCrack(x + w * rand(), foot - h * 0.9, h * 0.7, rand);
+      x += w + (rand() < 0.3 ? 14 + rand() * 26 : 1);
+    }
+    hollowRubble(m, -400 + rand() * 300, foot, 60, 5, rand);
+    for (let x = -300; x < 1950; x += 130 + rand() * 170) hollowRubble(m, x, foot + 2, 46, 9, rand);
+    // The ledge it stands on, lengths of it gone.
+    out += m.done() + dark(holes) + `<path fill="none" stroke="#010303" stroke-width="1.8" d="${cracks}"/>`;
+    m.body([[-400, foot], [2000, foot], [2000, foot + 60], [-400, foot + 60]]);
+    for (let x = -400; x < 2000; x += 58) if (rand() < 0.75) m.box(x, foot, 57, 8, 1.15);
+    m.courses(-400, foot + 10, 2000, foot + 62, tone * 0.7);
+    hollowVines(m, -400, 2000, () => foot + 6, 46, rand);
+    out += m.done();
   }
   return out;
 }
 
-const s1 = (n: number) => r1(n);
+/** The aqueduct across the back, its middle spans long gone. */
+function hollowAqueduct(m: Masonry, rand: () => number): string {
+  const [deck, step, foot] = [356, 118, 760];
+  let out = '';
+  for (let i = 0; i < 7; i++) {
+    const x = 392 + i * step;
+    // From the break: a pier standing alone, its arches down.
+    const gone = i === 5;
+    const top = gone ? 520 : deck;
+    m.body([[x, top], [x + 34, top], [x + 34, foot], [x, foot]]).courses(x, top, x + 34, foot, 1, undefined, 17);
+    if (!gone && i !== 4) {
+      // The arch to the next pier, and the wall over it.
+      const [cx, r, spring] = [x + 34 + (step - 34) / 2, (step - 34) / 2, 446];
+      const over = (at: number) => spring - Math.sqrt(Math.max(0, r * r - (at - cx) ** 2));
+      const curve = Array.from({ length: 13 }, (_, k): [number, number] => [cx - r + (k / 12) * 2 * r, over(cx - r + (k / 12) * 2 * r)]);
+      if (i < 6) {
+        m.body([[x + 33, deck], [x + step + 1, deck], [x + step + 1, spring], ...curve.reverse(), [x + 33, spring]]);
+        m.courses(x + 34, deck, x + step, spring, 1, (px, py) => py < over(px) - 9, 24);
+        for (let k = 0; k < 9; k++) {
+          const [a, b] = [Math.PI - (k / 9) * Math.PI, Math.PI - ((k + 0.88) / 9) * Math.PI];
+          const at = (q: number, rr: number): [number, number] => [cx + Math.cos(q) * rr, spring - Math.sin(q) * rr];
+          m.poly([at(a, r), at(a, r + 10), at(b, r + 10), at(b, r)], 1.3);
+        }
+      }
+      for (let k = 0; k < 4; k++) if (rand() < 0.7) m.box(x + k * (step / 4), deck - 12, step / 4 - 1, 13, 1.25);
+      if (i < 6) hollowVines(m, x, x + step, () => deck + 4, 80, rand);
+    } else if (!gone) {
+      // The spring of an arch that leads nowhere.
+      m.poly([[x + 33, deck], [x + 62, deck], [x + 54, deck + 16], [x + 44, deck + 20], [x + 42, deck + 46], [x + 33, deck + 62]], 1.2);
+      m.box(x - 4, deck - 12, 52, 13, 1.25);
+    }
+    out += m.done();
+  }
+  return out;
+}
 
-/** The lights' colors, as play draws them (GROUP_COLORS in render/world.ts): orange, purple, blue. */
-const HOLLOW_LIGHTS = ['#f4a940', '#b57edc', '#4fc3f7'];
+/** The temple: its right side come down over its own steps. */
+function hollowTemple(m: Masonry, rand: () => number): string {
+  const [x0, x1, eave, floor] = [72, 508, 292, 590];
+  const mid = (x0 + x1) / 2;
+  let out = '';
+  // The hall behind the columns, broken down to the right.
+  const wall = (x: number) => (x < 345 ? eave : Math.round((eave + 26 + (x - 345) * 1.15 + Math.sin(x * 0.11) * 14) / 13) * 13);
+  const top: [number, number][] = [];
+  for (let x = 96; x < 490; x += 26) top.push([x, wall(x + 13)], [x + 26, wall(x + 13)]);
+  m.body([[96, floor], ...top, [486, floor]]);
+  m.courses(96, eave + 4, 486, floor, 0.62, (x, y) => y > wall(x) + 6);
+  out += m.done() + dark(hollowDoor(mid - 10, floor, 82, 214) + hollowDoor(158, floor - 70, 30, 88) + hollowBreach(402, 500, 26, rand)) + `<path fill="none" stroke="#010303" stroke-width="2.4" d="${hollowCrack(212, 320, 190, rand)}${hollowCrack(350, 330, 170, rand)}"/>`;
+  // Columns, fluted: four standing, one snapped, one a stump.
+  const heights = [1, 1, 1, 1, 0.56, 0.2];
+  heights.forEach((h, i) => {
+    const [x, w] = [x0 + 28 + i * 76, 38];
+    const y = floor - 12 - (floor - 12 - eave - 14) * h;
+    for (let k = 0; k < 5; k++) {
+      const [a, b] = [x - w / 2 + (k * w) / 5, x - w / 2 + ((k + 1) * w) / 5 - 1.5];
+      const tone = [0.75, 1.15, 1.35, 1, 0.6][k];
+      for (let s = y; s < floor - 12; s += 48) m.poly([[a, h < 1 && s === y ? s + (k % 2 ? 7 : -3) + k * 2 : s], [b, h < 1 && s === y ? s + (k % 2 ? 3 : 6) + k * 2 : s], [b, Math.min(s + 47, floor - 12)], [a, Math.min(s + 47, floor - 12)]], tone);
+    }
+    m.box(x - 25, floor - 13, 50, 13, 1.2);
+    if (h === 1) m.box(x - 25, eave, 50, 15, 1.35);
+  });
+  hollowVines(m, x0, 340, () => eave, 90, rand);
+  out += m.done();
+  // The beam and the pediment, ending in the air over the snapped column.
+  const slope = (x: number) => eave - 34 - 116 * (1 - Math.abs(x - mid) / (mid - x0 + 18));
+  m.poly([[x0 - 14, eave], [x0 - 14, eave - 22], [372, eave - 22], [358, eave - 12], [366, eave]], 0.55);
+  for (let x = x0 - 14; x < 340; x += 44) m.box(x, eave - 22, 42.5, 21, 1.15 + rand() * 0.25);
+  const roof = [x0 - 18, 150, 230, mid, 330, 352].map((x): [number, number] => [x, slope(x)]);
+  m.body([[x0 - 18, eave - 22], ...roof, [366, 214], [350, 226], [372, 244], [356, eave - 22]]);
+  m.courses(x0 - 14, eave - 154, 356, eave - 22, 0.85, (x, y) => y > slope(x) + 19 && x < 346);
+  for (let i = 0; i < roof.length - 1; i++) {
+    const [[a, ya], [b, yb]] = [roof[i], roof[i + 1]];
+    m.poly([[a, ya - 6], [b - 2, yb - 6], [b - 2, yb + 13], [a, ya + 13]], 1.45);
+  }
+  out += m.done() + dark(hollowBreach(206, eave - 60, 15, rand)) + `<path fill="none" stroke="#010303" stroke-width="2.2" d="${hollowCrack(300, 178, 100, rand)}${hollowCrack(150, 238, 50, rand)}"/>`;
+  // The steps, and all that fell on them.
+  for (let i = 0; i < 5; i++) for (let x = x0 - 22 - i * 13; x < x1 + 22 + i * 13; x += 62) if (rand() < 0.93) m.box(x, floor + i * 13, 60.5, 11.5, 1.25 - (i % 2) * 0.2);
+  const drum = (x: number, y: number, l: number, r: number, a: number) => {
+    const [c, n] = [Math.cos(a), Math.sin(a)];
+    const at = (u: number, v: number): [number, number] => [x + u * c - v * n, y + u * n + v * c];
+    for (let k = 0; k < 4; k++) m.poly([at(0, -r + (k * r) / 2), at(l, -r + (k * r) / 2), at(l, -r + ((k + 1) * r) / 2 - 1.5), at(0, -r + ((k + 1) * r) / 2 - 1.5)], [1.4, 1.15, 0.85, 0.55][k]);
+    m.poly(Array.from({ length: 10 }, (_, k) => at(Math.cos((k / 5) * Math.PI) * r * 0.42, Math.sin((k / 5) * Math.PI) * r)), 1.5);
+  };
+  hollowRubble(m, 430, floor + 6, 110, 34, rand);
+  out += m.done();
+  drum(372, floor + 8, 66, 19, 0.16);
+  out += m.done();
+  drum(474, floor + 34, 58, 19, -0.3);
+  out += m.done();
+  m.poly([[398, 566], [512, 520], [520, 541], [406, 588]], 1.4).poly([[406, 588], [520, 541], [521, 549], [408, 597]], 0.7);
+  return out + m.done();
+}
 
-function hollowBackdrop(): string {
-  const rand = seeded(17);
-  const farPts = [380, 350, 372, 342, 366, 352, 378, 346, 360, 340, 370];
-  let wisps = '';
-  for (let i = 0; i < 6; i++) {
-    const x = [90, 260, 1340, 1480, 180, 1420][i];
-    const y = 360 + rand() * 300;
-    wisps += `<circle class="bd-drift bd-wisp" r="${r1(10 + rand() * 6)}" fill="url(#bd-hollow-wisp)" style="--x:${x}px;--y:${r1(y)}px;--delay:${r1(-rand() * 30)}s;--dur:${r1(18 + rand() * 12)}s"/>`;
+/** The great arch, a river pouring out of it into the dark, one of its towers snapped off. */
+function hollowFalls(m: Masonry, rand: () => number): string {
+  const [cx, r, spring, sill] = [1306, 92, 262, 386];
+  let out = '';
+  const crown = (x: number) => Math.round((124 + (x > 1370 ? (x - 1370) * 0.9 : 0) + Math.sin(x * 0.09) * 11) / 13) * 13;
+  const line: [number, number][] = [];
+  for (let x = 1168; x < 1444; x += 23) line.push([x, crown(x + 11)], [x + 23, crown(x + 11)]);
+  m.body([[1168, 800], ...line, [1444, 800]]);
+  m.courses(1168, 104, 1444, 780, 0.85, (x, y) => y > crown(x) + 5 && !(y > spring - 4 && y < sill && Math.abs(x - cx) < r + 14) && Math.hypot(x - cx, y - spring) > r + 24);
+  for (let k = 0; k < 13; k++) {
+    const [a, b] = [Math.PI - (k / 13) * Math.PI, Math.PI - ((k + 0.9) / 13) * Math.PI];
+    const at = (q: number, rr: number): [number, number] => [cx + Math.cos(q) * rr, spring - Math.sin(q) * rr];
+    if (k !== 9) m.poly([at(a, r), at(a, r + 23), at(b, r + 23), at(b, r)], 1.35 + rand() * 0.2);
   }
-  // Ledges along the far wall, lit on top, and strata across the near cliffs.
-  let ledges = '';
-  for (let i = 0; i < 9; i++) {
-    const x = -300 + rand() * 2200;
-    const y = 420 + rand() * 160;
-    const w = 40 + rand() * 70;
-    ledges += `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="4" fill="#4d5f5a" opacity="${r1(1 - (y - 420) / 260)}"/>`;
+  for (const s of [-1, 1]) for (let y = spring; y < sill; y += 25) m.box(s < 0 ? cx - r - 22 : cx + r, y, 22, 23.5, 1.25 + rand() * 0.2);
+  // Its towers: the left near its height, the right broken off.
+  for (const [x, w, y] of [[1118, 62, 92], [1436, 66, 330]]) {
+    const jag = (at: number) => Math.round((y + ((at - x) / w) * (y > 200 ? 44 : 18) + Math.sin(at * 0.3) * 8) / 13) * 13;
+    const rim: [number, number][] = [];
+    for (let k = 0; k < 4; k++) rim.push([x + (k * w) / 4, jag(x + ((k + 0.5) * w) / 4)], [x + ((k + 1) * w) / 4, jag(x + ((k + 0.5) * w) / 4)]);
+    m.body([[x, 800], ...rim, [x + w, 800]]);
+    m.courses(x, y - 13, x + w, 780, 1.1, (px, py) => py > jag(px) + 4);
   }
-  let strata = '';
-  for (let i = 0; i < 12; i++) {
-    const y = 260 + i * 46 + rand() * 20;
-    strata += `<path d="M-400 ${r1(y)}L${r1(150 + rand() * 80)} ${r1(y + 10)}M${r1(1440 + rand() * 60)} ${r1(y + 6)}L2000 ${r1(y - 4)}"/>`;
+  out += m.done();
+  out += dark(hollowDoor(cx, sill, r * 2, sill - spring + r) + hollowDoor(1149, 236, 16, 44) + hollowDoor(1149, 372, 16, 44) + hollowDoor(1470, 474, 18, 46) + hollowBreach(1398, 470, 24, rand) + hollowBreach(1216, 520, 19, rand));
+  out += `<path fill="none" stroke="#010303" stroke-width="2.4" d="${hollowCrack(1196, 160, 150, rand)}${hollowCrack(1420, 250, 160, rand)}${hollowCrack(1186, 400, 130, rand)}"/>`;
+  hollowVines(m, cx - r - 60, cx + r + 40, (x) => (Math.abs(x - cx) < r ? spring - Math.sqrt(r * r - (x - cx) ** 2) : crown(x) + 8), 84, rand);
+  m.box(cx - r - 8, sill, r * 2 + 16, 11, 1.3);
+  hollowRubble(m, 1420, 640, 70, 16, rand);
+  out += m.done();
+  // The water: threads, each as bright as the light on it, spreading as they fall.
+  const water = new Map<number, string>();
+  for (let i = 0; i < 46; i++) {
+    const k = rand() * 2 - 1;
+    for (let y = sill - 6; y < 760; y += 34) {
+      if (rand() < 0.2) continue;
+      const [a, b] = [cx + k * (62 + (y - sill) * 0.05), cx + k * (62 + (y + 34 - sill) * 0.05)];
+      const step = Math.round(Math.min(1, 0.07 + m.light(a, y) * 1.5) * 8);
+      water.set(step, (water.get(step) ?? '') + `M${r1(a)} ${y}L${r1(b)} ${y + 30}`);
+    }
   }
-  let mist = '';
-  for (let i = 0; i < 10; i++) mist += `<ellipse cx="${r1(-300 + rand() * 2200)}" cy="${r1(700 + rand() * 180)}" rx="${r1(200 + rand() * 240)}" ry="${r1(20 + rand() * 24)}"/>`;
+  out += `<path fill="#04100f" opacity="0.8" d="M${cx - 70} ${sill - 4}H${cx + 70}L${cx + 92} 780H${cx - 92}Z"/>`;
+  for (const [step, d] of water) out += `<path fill="none" stroke="#a8f0e2" stroke-linecap="round" stroke-width="3" opacity="${r1((step / 8) * 7) / 10}" d="${d}"/>`;
+  return out;
+}
+
+/** A wisp: a hot heart in a soft glow, with the motes it trails. */
+function hollowWisp(x: number, y: number, k: number, way: number): string {
+  let motes = '';
+  for (let i = 1; i < 8; i++) motes += `<circle cx="${r1(x - way * i * 9 * k)}" cy="${r1(y + i * i * 0.55 * k)}" r="${r1((3.6 - i * 0.4) * k)}" opacity="${r1(8 - i) / 10}"/>`;
+  return `<circle cx="${x}" cy="${y}" r="${r1(54 * k)}" fill="url(#bd-hollow-wisp)"/><g fill="#a5ecdf">${motes}</g><circle cx="${x}" cy="${y}" r="${r1(6.5 * k)}" fill="#eafff9"/>`;
+}
+
+function hollowBackdrop(arriving = false): string {
+  const rand = seeded(29);
+  const far = new Masonry(0.62, rand);
+  const near = new Masonry(1, rand);
+  const shade = (w: (typeof HOLLOW_WISPS)[number]) => `<circle cx="${w.x}" cy="${w.y}" r="${r1(w.r * 1.12)}" fill="url(#bd-hollow-shut)"/>`;
+  const wisp = (w: (typeof HOLLOW_WISPS)[number], i: number) => hollowWisp(w.x, w.y, 0.75 + w.k * 0.4, i % 2 ? 1 : -1);
+  let lights = '';
+  if (arriving) {
+    // One wisp in the black; then the others wake, and the dark lifts round each.
+    for (const wave of [1, 2]) lights += `<g data-drift="dark${wave}">${HOLLOW_WISPS.filter((w) => w.wave === wave).map(shade).join('')}</g>`;
+    for (const wave of [0, 1, 2]) lights += `<g data-drift="${wave ? `wake${wave}` : 'swim'}">${HOLLOW_WISPS.map((w, i) => (w.wave === wave ? wisp(w, i) : '')).join('')}</g>`;
+  } else {
+    HOLLOW_WISPS.forEach((w, i) => {
+      const time = `style="--dur:${r1(9 + ((i * 3.7) % 6))}s;--delay:${r1(-i * 4.3)}s"`;
+      lights += `<g class="bd-shut" ${time}>${shade(w)}</g>`;
+    });
+    HOLLOW_WISPS.forEach((w, i) => {
+      const time = `style="--dur:${r1(9 + ((i * 3.7) % 6))}s;--delay:${r1(-i * 4.3)}s"`;
+      lights += `<g class="bd-stray" style="--dur:${r1(7 + ((i * 2.3) % 5))}s;--delay:${r1(-i * 2.9)}s"><g class="bd-gutter" ${time}>${wisp(w, i)}</g></g>`;
+    });
+  }
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <linearGradient id="bd-hollow-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#2a5250"/><stop offset="0.26" stop-color="#173332"/><stop offset="0.52" stop-color="#0a1717"/><stop offset="0.78" stop-color="#030707"/><stop offset="1" stop-color="#000000"/>
-      </linearGradient>
-      <linearGradient id="bd-hollow-far" x1="0" y1="330" x2="0" y2="720" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#3f504c"/><stop offset="0.12" stop-color="#2c3735"/><stop offset="1" stop-color="#000000"/>
-      </linearGradient>
-      <linearGradient id="bd-hollow-rock" x1="0" y1="120" x2="0" y2="860" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#5e726d"/><stop offset="0.1" stop-color="#34403d"/><stop offset="0.7" stop-color="#0d1110"/><stop offset="1" stop-color="#000000"/>
-      </linearGradient>
-      <linearGradient id="bd-hollow-near" x1="0" y1="40" x2="0" y2="900" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#3a4744"/><stop offset="0.08" stop-color="#1c2422"/><stop offset="0.6" stop-color="#050707"/><stop offset="1" stop-color="#000000"/>
+      <linearGradient id="bd-hollow-deep" x1="0" y1="560" x2="0" y2="770" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#000000" stop-opacity="0"/><stop offset="0.6" stop-color="#000000" stop-opacity="0.8"/><stop offset="1" stop-color="#000000"/>
       </linearGradient>
       <radialGradient id="bd-hollow-wisp" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#d8fff4" stop-opacity="0.85"/><stop offset="1" stop-color="#9fd2c8" stop-opacity="0"/>
+        <stop offset="0" stop-color="#d8fff4" stop-opacity="0.85"/><stop offset="0.25" stop-color="#8fe6d6" stop-opacity="0.4"/><stop offset="1" stop-color="#5fc9b8" stop-opacity="0"/>
       </radialGradient>
-      ${HOLLOW_LIGHTS.map((c) => `<radialGradient id="bd-hollow-halo-${c.slice(1)}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c}" stop-opacity="0.6"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('')}
-      <radialGradient id="bd-hollow-dusk" cx="0.5" cy="0.1" r="0.6">
-        <stop offset="0" stop-color="#4f8a83" stop-opacity="0.5"/><stop offset="1" stop-color="#4f8a83" stop-opacity="0"/>
+      <radialGradient id="bd-hollow-shut" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#010303"/><stop offset="0.55" stop-color="#010303" stop-opacity="0.96"/><stop offset="0.8" stop-color="#010303" stop-opacity="0.6"/><stop offset="1" stop-color="#010303" stop-opacity="0"/>
       </radialGradient>
     </defs>
-    <rect width="1600" height="900" fill="url(#bd-hollow-sky)"/>
-    <rect width="1600" height="900" fill="url(#bd-hollow-dusk)"/>
-    <g class="bd-layer" data-depth="0.08">
-      <path fill="url(#bd-hollow-far)" d="${ridge(farPts, -400, 2000, 900)}"/>
-      ${ledges}
-      <rect x="520" y="548" width="90" height="5" fill="#4d5f5a"/><rect x="1010" y="560" width="80" height="5" fill="#4d5f5a"/>
-      ${hollowLight(565, 548, 0.55, HOLLOW_LIGHTS[1], -1.2)}${hollowLight(1050, 560, 0.55, HOLLOW_LIGHTS[2], -2.1)}
-      <g fill="#9fd2c8" opacity="0.08">${mist}</g>
-    </g>
+    <rect x="-400" width="2400" height="900" fill="#010303"/>
+    <g class="bd-layer" data-depth="0.08">${hollowCity(far, rand)}</g>
+    <g class="bd-layer" data-depth="0.15">${hollowAqueduct(new Masonry(0.8, rand), rand)}</g>
     <g class="bd-layer" data-depth="0.24">
-      <path fill="url(#bd-hollow-rock)" d="${cliffFace(-400, 250, 170, rand, 1)}"/>
-      <path fill="url(#bd-hollow-rock)" d="${cliffFace(2000, 1350, 150, rand, -1)}"/>
-      <g fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="3">${strata}</g>
-      ${stairs(110, 250, 3, 1, rand)}${stairs(1480, 230, 3, -1, rand)}
-      <g fill="#5e726d"><rect x="40" y="532" width="150" height="9"/><rect x="1380" y="552" width="150" height="9"/></g>
-      <g fill="#1a2120"><rect x="40" y="541" width="150" height="12"/><rect x="1380" y="561" width="150" height="12"/></g>
-      ${litTiles(240, 528, 4, 1, 1, HOLLOW_LIGHTS[0])}${litTiles(1330, 548, 3, -1, 1, HOLLOW_LIGHTS[1])}
-      ${hollowLight(130, 532, 1, HOLLOW_LIGHTS[0], 0)}${hollowLight(1460, 552, 1, HOLLOW_LIGHTS[1], -0.8)}
-      <g data-drift="rise">${wisps}</g>
-    </g>
-    <g class="bd-layer" data-depth="0.5">
-      <g data-drift="swim" fill="#9fd2c8" opacity="0.13">${mist}</g>
-      <path fill="url(#bd-hollow-near)" d="${cliffFace(-400, 40, 60, rand, 1)}"/>
-      <path fill="url(#bd-hollow-near)" d="${cliffFace(2000, 1560, 40, rand, -1)}"/>
-      <rect x="-400" y="820" width="2400" height="100" fill="#9fd2c8" opacity="0.07"/>
+      ${hollowTemple(near, rand)}${hollowFalls(near, rand)}
+      <rect x="-400" y="560" width="2400" height="340" fill="url(#bd-hollow-deep)"/>
+      ${lights}
     </g>
   </svg>`;
 }

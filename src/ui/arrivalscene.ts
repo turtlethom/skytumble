@@ -13,7 +13,7 @@ export const ARRIVAL_SHOTS: Partial<Record<Theme['id'], { world: string; frame: 
   night: { world: 'star', frame: [100, 14, 1400] },
   toybox: { world: 'toy', frame: [100, 90, 1400] },
   splatter: { world: 'paint', frame: [100, 24, 1400] },
-  hollow: { world: 'hollow', frame: [100, 60, 1400] },
+  hollow: { world: 'hollow', frame: [30, 10, 1540] },
   lagoon: { world: 'cay', frame: [100, 60, 1400] },
   crater: { world: 'cinder', frame: [100, 60, 1400] },
   mine: { world: 'mine', frame: [100, 60, 1400] },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { blockGeometry } from '../src/render/blocks';
 import { LANDMARKS, WALL, buildCity } from '../src/render/city';
 import { LOWEST_DOOR, gutter, wispGlow } from '../src/render/hollow';
-import { owlWings } from '../src/render/owl';
+import { raptorFlare, raptorPose } from '../src/render/raptor';
 
 describe("The Hollow Deep's drowned city", () => {
   const { geometry, doors } = buildCity();
@@ -37,9 +37,24 @@ describe("The Hollow Deep's drowned city", () => {
     }
   });
 
-  it('fades wisps in and out at the doors, and flies the owl without a jerk', () => {
+  it('fades wisps in and out at the doors, and flies the hunter without a jerk', () => {
     expect([wispGlow(0), wispGlow(0.5), wispGlow(1)]).toEqual([0, 1, 0]);
-    for (let i = 1; i < 60 * 14; i++) expect(Math.abs(owlWings(i / 60) - owlWings((i - 1) / 60))).toBeLessThan(0.1);
+    const frames = 4.5 * 60;
+    for (let i = 1; i <= frames; i++) {
+      const [a, b] = [raptorPose((i - 1) / frames), raptorPose(i / frames)];
+      expect(Math.abs(a.lift - b.lift)).toBeLessThan(0.1);
+      expect(Math.abs(a.tuck - b.tuck)).toBeLessThan(0.05);
+    }
+  });
+
+  it('keeps the hunter dark for most of its way, with one good flare in it', () => {
+    for (const at of [0.28, 0.36, 0.44, 0.5]) {
+      const light = Array.from({ length: 200 }, (_, i) => raptorFlare(i / 199, at));
+      expect(Math.max(...light)).toBeGreaterThan(0.9);
+      expect(Math.min(...light)).toBeGreaterThanOrEqual(0);
+      expect(light.filter((l) => l < 0.05).length).toBeGreaterThan(100);
+      expect([light[0], light[199]]).toEqual([0, 0]);
+    }
   });
 
   it('gives a split cube and a tall block limestone sides of their own', () => {
