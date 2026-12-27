@@ -1275,50 +1275,208 @@ function toyboxBackdrop(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Splatter Studio: the painter's room at dusk, warm plaster over a dark wainscot, tall windows on a
-// blue-to-amber sky, abstract paintings, pendant lamps, the sofa with the cat, easels and spilt paint
-// (render/splatter.ts, cat.ts).
+// Splatter Studio: the grand atelier at golden hour, as in the level (render/atelier.ts, atelierart.ts). Arched windows
+// with the low sun in one, a mural half painted behind its scaffold, tins sorted by color, a bust and a pot on the
+// wheel against the light, the cat on its sofa, and real splats running down the plaster.
 
 const MESS = ['#b8473e', '#3e64b0', '#d9b84a', '#7b52a0', '#d4803e', '#4e8f57'];
 
-/** A tall window: a dusk sky behind mullions, in a dark frame, top-left at (x, y). */
-function studioWindow(x: number, y: number, w: number, h: number): string {
-  return `<rect x="${x - 10}" y="${y - 10}" width="${w + 20}" height="${h + 20}" rx="6" fill="#2a1d15"/>` +
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#bd-paint-dusk)"/>` +
-    `<g fill="#ffe7c6" opacity="0.5"><ellipse cx="${x + w * 0.3}" cy="${y + h * 0.62}" rx="${w * 0.3}" ry="8"/><ellipse cx="${x + w * 0.72}" cy="${y + h * 0.45}" rx="${w * 0.22}" ry="6"/></g>` +
-    `<g fill="#2a1d15"><rect x="${x + w / 2 - 4}" y="${y}" width="8" height="${h}"/><rect x="${x}" y="${y + h * 0.38 - 4}" width="${w}" height="8"/></g>` +
-    `<rect x="${x - 18}" y="${y + h + 8}" width="${w + 36}" height="12" rx="3" fill="#4f3523"/>`;
-}
-
-/** An abstract painting in a dark frame: big blots and strokes of color on cream. */
-function painting(x: number, y: number, w: number, h: number, rand: () => number): string {
-  let marks = '';
-  for (let i = 0; i < 5; i++) {
-    const c = MESS[Math.floor(rand() * MESS.length)];
-    if (i % 2) {
-      marks += `<path fill="none" stroke="${c}" stroke-width="${r1(6 + rand() * 8)}" stroke-linecap="round" d="M${r1(x + rand() * w * 0.4)} ${r1(y + rand() * h)}Q${r1(x + w * 0.5)} ${r1(y + rand() * h)} ${r1(x + w * (0.6 + rand() * 0.4))} ${r1(y + rand() * h)}"/>`;
-    } else {
-      marks += `<ellipse fill="${c}" cx="${r1(x + w * (0.15 + rand() * 0.7))}" cy="${r1(y + h * (0.2 + rand() * 0.6))}" rx="${r1(w * (0.08 + rand() * 0.14))}" ry="${r1(h * (0.1 + rand() * 0.18))}"/>`;
-    }
+/** Paint thrown at a surface: a ragged blob with fingers, beads beyond them, and trickles `run` long. `flat` squashes it onto the floor. */
+function thrownPaint(x: number, y: number, r: number, color: string, rand: () => number, run = 0, flat = 1): string {
+  const n = 9 + Math.floor(rand() * 5);
+  const rim = Array.from({ length: n }, (_, i) => [((i + rand() * 0.5) / n) * Math.PI * 2, r * (rand() < 0.35 ? 1.3 + rand() * 0.6 : 0.85 + rand() * 0.3)]);
+  const p = (a: number, out: number) => `${r1(x + Math.cos(a) * out)} ${r1(y + Math.sin(a) * out * flat)}`;
+  let d = `M${p(rim[0][0] - 0.09, rim[0][1])}`;
+  rim.forEach(([a, out], i) => {
+    const [b, next] = rim[(i + 1) % n];
+    const mid = (a + b + (b < a ? Math.PI * 2 : 0)) / 2;
+    d += `Q${p(a, out * 1.12)} ${p(a + 0.09, out)}Q${p(mid, r * 0.7)} ${p(b - 0.09, next)}`;
+  });
+  let beads = '';
+  for (let i = 0; i < 8; i++) {
+    const [a, out] = [rand() * Math.PI * 2, r * (1.4 + rand() * 1.1)];
+    beads += `<circle cx="${r1(x + Math.cos(a) * out)}" cy="${r1(y + Math.sin(a) * out * flat)}" r="${r1(r * (0.03 + rand() * 0.07))}"/>`;
   }
-  return `<rect x="${x - 9}" y="${y - 9}" width="${w + 18}" height="${h + 18}" rx="3" fill="#2a1d15"/>` +
-    `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}" overflow="hidden"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e8dcc0"/>${marks}</svg>`;
+  let runs = '';
+  for (let i = 0; run && i < 3; i++) {
+    const [dx, w, l] = [x + (i - 1) * r * 0.5 + rand() * r * 0.2, r * (0.09 + rand() * 0.07), r * 0.6 + run * (0.35 + rand() * 0.65)];
+    runs += `<rect x="${r1(dx - w)}" y="${r1(y)}" width="${r1(w * 2)}" height="${r1(l)}" rx="${r1(w)}"/><circle cx="${r1(dx)}" cy="${r1(y + l - w)}" r="${r1(w * 1.5)}"/>`;
+  }
+  return `<g fill="${color}"><path d="${d}Z"/>${beads}${runs}</g>`;
 }
 
-/** A pendant lamp hanging on its cord to (x, y): a pale metal shade over a warm bulb, and its glow. */
-function pendant(x: number, y: number, k: number): string {
-  return `<circle cx="${x}" cy="${r1(y + 18 * k)}" r="${r1(150 * k)}" fill="url(#bd-paint-glow)"/>` +
-    `<rect x="${x - 1.5}" y="-40" width="3" height="${y + 40}" fill="#2a211b"/>` +
-    `<path fill="#d9c8a4" d="M${r1(x - 10 * k)} ${y}L${r1(x + 10 * k)} ${y}L${r1(x + 40 * k)} ${r1(y + 34 * k)}L${r1(x - 40 * k)} ${r1(y + 34 * k)}Z"/>` +
-    `<path fill="#b5a27e" d="M${r1(x + 4 * k)} ${y}L${r1(x + 10 * k)} ${y}L${r1(x + 40 * k)} ${r1(y + 34 * k)}L${r1(x + 18 * k)} ${r1(y + 34 * k)}Z"/>` +
-    `<ellipse cx="${x}" cy="${r1(y + 36 * k)}" rx="${r1(16 * k)}" ry="${r1(9 * k)}" fill="#ffe2a6"/>`;
+/** An arched window, its middle at x, from the top of its arch down to the sill: evening sky and hills, `sunny` with the sun low in it. */
+function archWindow(x: number, top: number, w: number, sill: number, sunny: boolean): string {
+  const h = w / 2;
+  const spring = top + h;
+  const arch = (g: number) => `M${x - h - g} ${sill}V${spring}A${h + g} ${h + g} 0 0 1 ${x + h + g} ${spring}V${sill}Z`;
+  const rows = [1, 2, 3].map((i) => `M${x - h} ${r1(spring + ((sill - spring) * i) / 4)}H${x + h}`).join('');
+  const rays = [0.25, 0.5, 0.75].map((a) => {
+    const [c, s] = [Math.cos(a * Math.PI), Math.sin(a * Math.PI)];
+    return `M${r1(x + c * h * 0.38)} ${r1(spring - s * h * 0.38)}L${r1(x + c * h)} ${r1(spring - s * h)}`;
+  }).join('');
+  const id = `bd-paint-pane${Math.round(x)}`;
+  const [far, near] = sunny ? ['#dda75f', '#b77c42'] : ['#b58f8a', '#7f7560'];
+  const poplars = [-0.62, -0.42, 0.3, 0.7].map((k, i) => `<ellipse cx="${r1(x + k * h)}" cy="${sill - 62}" rx="7" ry="${26 + (i % 3) * 8}"/>`).join('');
+  return `<ellipse cx="${x}" cy="${r1((top + sill) / 2)}" rx="${w * 1.5}" ry="${r1((sill - top) * 0.85)}" fill="url(#bd-paint-glow)" opacity="${sunny ? 1 : 0.5}"/>
+    <path fill="#ecd6b0" d="${arch(22)}"/><path fill="#a8845f" d="${arch(13)}"/>
+    <clipPath id="${id}"><path d="${arch(0)}"/></clipPath>
+    <g clip-path="url(#${id})">
+      <rect x="${x - h}" y="${top}" width="${w}" height="${sill - top}" fill="url(#bd-paint-${sunny ? 'gold' : 'dusk'})"/>
+      <g fill="${sunny ? '#fff6d6' : '#ffe2c8'}" opacity="0.5"><ellipse cx="${x - h * 0.4}" cy="${top + 120}" rx="${h * 0.7}" ry="7"/><ellipse cx="${x + h * 0.5}" cy="${top + 175}" rx="${h * 0.6}" ry="9"/><ellipse cx="${x - h * 0.2}" cy="${top + 225}" rx="${h * 0.8}" ry="6"/></g>
+      ${sunny ? `<circle cx="${x - h * 0.3}" cy="${sill - 130}" r="120" fill="url(#bd-paint-sun)"/><circle cx="${x - h * 0.3}" cy="${sill - 130}" r="30" fill="#fffbe6"/>` : ''}
+      <path fill="${far}" d="M${x - h} ${sill}V${sill - 66}Q${x - h * 0.4} ${sill - 104} ${x + h * 0.1} ${sill - 70}T${x + h} ${sill - 84}V${sill}Z"/>
+      <g fill="${near}">${poplars}<path d="M${x - h} ${sill}V${sill - 40}Q${x} ${sill - 68} ${x + h} ${sill - 34}V${sill}Z"/></g>
+      <g fill="none" stroke="#7a5636"><path stroke-width="5" d="${rows}${rays}M${x - h / 2} ${spring}V${sill}M${x + h / 2} ${spring}V${sill}M${r1(x - h * 0.38)} ${spring}A${r1(h * 0.38)} ${r1(h * 0.38)} 0 0 1 ${r1(x + h * 0.38)} ${spring}"/><path stroke-width="10" d="M${x} ${spring}V${sill}M${x - h} ${spring}H${x + h}"/><path stroke-width="12" d="${arch(0)}"/></g>
+    </g>
+    <rect x="${x - h - 30}" y="${sill - 2}" width="${w + 60}" height="15" rx="3" fill="#f0ddb9"/><rect x="${x - h - 24}" y="${sill + 13}" width="${w + 48}" height="8" fill="#92704f"/>`;
 }
 
-/** An easel of light wood with a splashed canvas on it, feet at y. */
-function easel(x: number, y: number, k: number, rand: () => number): string {
-  const wood = '#a98256';
-  const legs = `<path fill="none" stroke="${wood}" stroke-width="${r1(7 * k)}" stroke-linecap="round" d="M${r1(x - 46 * k)} ${y}L${r1(x)} ${r1(y - 230 * k)}L${r1(x + 46 * k)} ${y}M${r1(x)} ${r1(y - 230 * k)}L${r1(x + 8 * k)} ${y}M${r1(x - 56 * k)} ${r1(y - 70 * k)}L${r1(x + 56 * k)} ${r1(y - 70 * k)}"/>`;
-  return legs + painting(x - 60 * k, y - 200 * k, 120 * k, 124 * k, rand);
+/** The mural: islands afloat over cloud at sunrise. Painted on the left; on the right only the painter's grid and charcoal. */
+function muralWall(x0: number, y0: number, w: number, h: number, rand: () => number): string {
+  const islands = [[0.1, 0.3, 58], [0.33, 0.13, 46], [0.57, 0.2, 52], [0.83, 0.13, 44], [0.92, 0.42, 48], [0.06, 0.68, 42], [0.95, 0.76, 40]].map(([x, y, r]) => [x0 + x * w, y0 + y * h, r]);
+  const rock = ([x, y, r]: number[]) => `M${r1(x - r)} ${r1(y)}L${r1(x - r * 0.62)} ${r1(y + r * 0.36)}L${r1(x - r * 0.42)} ${r1(y + r * 0.42)}L${r1(x - r * 0.08)} ${r1(y + r * 0.92)}L${r1(x + r * 0.2)} ${r1(y + r * 0.6)}L${r1(x + r * 0.56)} ${r1(y + r * 0.4)}L${r1(x + r)} ${r1(y)}Z`;
+  const trees = [[-0.5, 0.42], [-0.08, 0.62], [0.42, 0.36]];
+  const painted = islands.map(([x, y, r]) => `<path fill="#7d5a4b" d="${rock([x, y, r])}"/><path fill="#a5785c" d="M${r1(x + r * 0.05)} ${r1(y)}L${r1(x - r * 0.08)} ${r1(y + r * 0.92)}L${r1(x + r * 0.2)} ${r1(y + r * 0.6)}L${r1(x + r * 0.56)} ${r1(y + r * 0.4)}L${r1(x + r)} ${r1(y)}Z"/><ellipse fill="#7f9a5c" cx="${r1(x)}" cy="${r1(y)}" rx="${r1(r * 1.03)}" ry="${r1(r * 0.2)}"/>` +
+    trees.map(([dx, s]) => {
+      const [tx, k] = [x + dx * r, r * s];
+      return `<rect fill="#6a4a38" x="${r1(tx - k * 0.06)}" y="${r1(y - k * 0.65)}" width="${r1(k * 0.12)}" height="${r1(k * 0.65)}"/><circle fill="#4f7350" cx="${r1(tx)}" cy="${r1(y - k * 0.98)}" r="${r1(k * 0.44)}"/><circle fill="#86a263" cx="${r1(tx + k * 0.12)}" cy="${r1(y - k * 1.08)}" r="${r1(k * 0.27)}"/>`;
+    }).join('')).join('');
+  const charcoal = islands.map(([x, y, r]) => `<path d="${rock([x, y, r])}"/><ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(r * 1.03)}" ry="${r1(r * 0.2)}"/>` +
+    trees.map(([dx, s]) => `<path d="M${r1(x + dx * r)} ${r1(y)}v${r1(-r * s * 0.55)}"/><circle cx="${r1(x + dx * r)}" cy="${r1(y - r * s * 0.97)}" r="${r1(r * s * 0.42)}"/>`).join('')).join('');
+  let grid = '';
+  for (let i = 1; i < 10; i++) grid += `M${r1(x0 + (i * w) / 10)} ${y0}V${y0 + h}`;
+  for (let i = 1; i < 8; i++) grid += `M${x0} ${r1(y0 + (i * h) / 8)}H${x0 + w}`;
+  // The painted part ends in the brush's own strokes.
+  let edge = `M${x0} ${y0}`;
+  for (let i = 0; i < 22; i++) {
+    const [y, x] = [y0 + (i / 22) * h, x0 + w * 0.66 - i * 3];
+    edge += `L${r1(x + 16 + rand() * 44)} ${r1(y + 2)}L${r1(x + 12 + rand() * 40)} ${r1(y + h / 44)}L${r1(x - 14 + rand() * 14)} ${r1(y + h / 22)}`;
+  }
+  let strokes = '';
+  for (let i = 0; i < 34; i++) strokes += `M${r1(x0 + rand() * w * 0.7)} ${r1(y0 + rand() * h * 0.75)}q${r1(20 + rand() * 30)} -5 ${r1(50 + rand() * 60)} ${r1(rand() * 5)}`;
+  let clouds = '';
+  ['#e9cdb2', '#dcb7a4', '#c49c98'].forEach((c, row) => {
+    clouds += `<g fill="${c}">`;
+    for (let i = 0; i < 9; i++) clouds += `<circle cx="${r1(x0 + (i / 8) * w * 0.8 + rand() * 20)}" cy="${r1(y0 + h * (0.83 + row * 0.07) + rand() * 10)}" r="${r1(28 + rand() * 18)}"/>`;
+    clouds += `<rect x="${x0}" y="${r1(y0 + h * (0.87 + row * 0.07))}" width="${w}" height="${h}"/></g>`;
+  });
+  let runs = '';
+  for (let i = 0; i < 15; i++) {
+    const [x, l] = [x0 + 8 + rand() * w * 0.56, 12 + rand() * 46];
+    runs += `<path fill="none" stroke="${['#c49c98', '#dcb7a4', '#a5785c', '#7f9cae'][i % 4]}" stroke-width="${r1(4 + rand() * 3)}" stroke-linecap="round" d="M${r1(x)} ${y0 + h - 4}v${r1(l)}"/>`;
+  }
+  return `${runs}<clipPath id="bd-paint-mural"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="4"/></clipPath><clipPath id="bd-paint-done"><path d="${edge}L${x0} ${y0 + h}Z"/></clipPath>
+    <g clip-path="url(#bd-paint-mural)">
+      <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#e9dcc2"/>
+      <path fill="none" stroke="#6e5c4a" stroke-opacity="0.22" stroke-width="2" d="${grid}"/>
+      <g fill="none" stroke="#463a32" stroke-opacity="0.72" stroke-width="3" stroke-linejoin="round">${charcoal}</g>
+      <g clip-path="url(#bd-paint-done)">
+        <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="url(#bd-paint-dawn)"/>
+        <path fill="none" stroke="#fff0d6" stroke-opacity="0.17" stroke-width="10" stroke-linecap="round" d="${strokes}"/>
+        <g fill="#f8dfa2"><circle cx="${r1(x0 + w * 0.3)}" cy="${r1(y0 + h * 0.74)}" r="78" opacity="0.35"/><circle cx="${r1(x0 + w * 0.3)}" cy="${r1(y0 + h * 0.74)}" r="54"/></g>
+        ${clouds}${painted}
+      </g>
+    </g>`;
+}
+
+/** A tin of paint, its foot at (x, y): its color round the middle, on top, and run over the lip. */
+const tin = (x: number, y: number, r: number, c: string) =>
+  `<rect x="${r1(x - r)}" y="${r1(y - r * 2)}" width="${r1(r * 2)}" height="${r1(r * 2)}" rx="${r1(r * 0.18)}" fill="#c9c3b8"/><rect x="${r1(x - r)}" y="${r1(y - r * 1.5)}" width="${r1(r * 2)}" height="${r1(r * 1.1)}" fill="${c}"/><rect x="${r1(x + r * 0.35)}" y="${r1(y - r * 1.5)}" width="${r1(r * 0.65)}" height="${r1(r * 1.1)}" fill="#3a2418" opacity="0.16"/>` +
+  `<ellipse cx="${r1(x)}" cy="${r1(y - r * 2)}" rx="${r1(r)}" ry="${r1(r * 0.28)}" fill="#e3ddd0"/><ellipse cx="${r1(x)}" cy="${r1(y - r * 2)}" rx="${r1(r * 0.84)}" ry="${r1(r * 0.2)}" fill="${c}"/><rect x="${r1(x - r * 0.6)}" y="${r1(y - r * 1.95)}" width="${r1(r * 0.3)}" height="${r1(r * 0.8)}" rx="${r1(r * 0.15)}" fill="${c}"/>`;
+
+/** Shelves of tins sorted by color, their foot on the floor. */
+function tinShelves(x: number, y: number, w: number, h: number): string {
+  const rows = [
+    ['#9e3a34', '#b8473e', '#c86a4e', '#d4803e', '#d99a48'],
+    ['#d9b84a', '#e0cc7a', '#a9a552', '#7c9a55', '#4e8f57'],
+    ['#3f7a6a', '#4a8791', '#4f7bb4', '#3e64b0', '#3b4f8c'],
+    ['#5c4b96', '#7b52a0', '#9a6aa6', '#b06f8c', '#c48f98'],
+    ['#e6dcc6', '#d8cdb4', '#b39a78', '#8a6a4a', '#5a4a40'],
+  ];
+  const step = h / rows.length;
+  let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#4a3222"/>`;
+  rows.forEach((colors, i) => {
+    const shelf = y + (i + 1) * step - 12;
+    for (let k = 0; k < 6; k++) out += tin(x + 30 + (k * (w - 60)) / 5, shelf, 16.5, colors[Math.floor((k / 6) * 5)]);
+    out += `<rect x="${x}" y="${r1(shelf)}" width="${w}" height="11" fill="#7a5638"/><rect x="${x}" y="${r1(shelf)}" width="${w}" height="3" fill="#a67d57"/>`;
+  });
+  return `${out}<rect x="${x - 8}" y="${y - 10}" width="${w + 16}" height="12" rx="2" fill="#7a5638"/><rect x="${x - 6}" y="${y}" width="12" height="${h}" fill="#6a4a30"/><rect x="${x + w - 6}" y="${y}" width="12" height="${h}" fill="#5a3d29"/>`;
+}
+
+/** The bookcase, full. */
+function bookcase(x: number, y: number, w: number, h: number, rand: () => number): string {
+  const books = ['#7a4a3c', '#9b958c', '#b98f4e', '#5e6b72', '#dccba6', '#74805e', '#86603f'];
+  let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#4a3222"/>`;
+  for (let i = 0; i < 5; i++) {
+    const shelf = y + ((i + 1) * h) / 5 - 8;
+    for (let bx = x + 10; bx < x + w - 22; ) {
+      const [bw, bh] = [9 + rand() * 9, 44 + rand() * 24];
+      out += `<rect x="${r1(bx)}" y="${r1(shelf - bh)}" width="${r1(bw)}" height="${r1(bh)}" fill="${books[Math.floor(rand() * 7)]}"/>`;
+      bx += bw + (rand() < 0.1 ? 20 : 1.5);
+    }
+    out += `<rect x="${x}" y="${r1(shelf)}" width="${w}" height="8" fill="#6a4a30"/>`;
+  }
+  return `${out}<rect x="${x - 6}" y="${y - 9}" width="${w + 12}" height="11" rx="2" fill="#7a5638"/><rect x="${x - 4}" y="${y}" width="10" height="${h}" fill="#6a4a30"/><rect x="${x + w - 6}" y="${y}" width="10" height="${h}" fill="#5a3d29"/>`;
+}
+
+/** A plaster head and shoulders on a stand, the sun behind it: its middle at x, the stand's foot at y. */
+function plasterBust(x: number, y: number, k: number): string {
+  let curls = '';
+  for (let i = 0; i < 9; i++) curls += `<circle cx="${r1(-23 + (i / 8) * 46)}" cy="${r1(-262 - Math.sin((i / 8) * Math.PI) * 27)}" r="11"/>`;
+  return `<g transform="translate(${x} ${y}) scale(${k})">
+    <path fill="#c4b59a" d="M-38 0V-12H-32V-150H-40V-164H40V-150H32V-12H38V0Z"/><path fill="#a08f76" d="M8 0V-164H40V-150H32V-12H38V0Z"/>
+    <path fill="#e4dccd" d="M-14 -164C-14 -172 -58 -176 -56 -196C-54 -212 -22 -212 -13 -220V-236H13V-220C22 -212 54 -212 56 -196C58 -176 14 -172 14 -164Z"/>
+    <path fill="#c2b49c" d="M4 -164C14 -178 30 -190 26 -210C46 -208 55 -206 56 -196C58 -176 14 -172 14 -164ZM-13 -224Q2 -214 13 -226V-236H-13Z"/>
+    <path fill="#e4dccd" d="M-24 -262C-24 -290 24 -290 24 -262C24 -244 14 -226 0 -226C-14 -226 -24 -244 -24 -262Z"/>
+    <path fill="#c2b49c" d="M9 -282C20 -280 24 -272 24 -262C24 -244 14 -226 0 -226C12 -236 14 -260 9 -282Z"/>
+    <path fill="none" stroke="#a3937b" stroke-width="2.4" stroke-linecap="round" d="M-15 -259Q-10 -263 -5 -259M6 -259Q11 -263 16 -259M0 -258L-3 -247H3M-6 -239Q0 -236 6 -239"/>
+    <g fill="#d9cfbc">${curls}</g>
+  </g>`;
+}
+
+/** The potter's wheel with a pot on it, its foot at (x, y): a thumb mark in the clay goes round with it. */
+function pottersWheel(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y})">
+    <path fill="#5a3d29" d="M-62 -84H-48V0H-62ZM48 -84H62V0H48Z"/><rect x="-8" y="-84" width="16" height="76" fill="#8f8a82"/><ellipse cx="0" cy="-12" rx="44" ry="9" fill="#75695d"/><ellipse cx="0" cy="-15" rx="44" ry="9" fill="#93867a"/>
+    <rect x="-76" y="-98" width="152" height="18" rx="4" fill="#b48b5c"/><rect x="-76" y="-88" width="152" height="8" rx="3" fill="#8d6440"/>
+    <ellipse cx="0" cy="-102" rx="60" ry="12" fill="#7e6a58"/><ellipse cx="0" cy="-105" rx="46" ry="8" fill="#c0b6a8"/>
+    <path fill="#b98a6c" d="M-22 -106C-46 -130 -44 -160 -18 -176C-12 -181 -13 -188 -19 -196H19C13 -188 12 -181 18 -176C44 -160 46 -130 22 -106Z"/>
+    <path fill="#8f6348" opacity="0.55" d="M6 -106C26 -130 26 -160 6 -178C4 -184 5 -190 8 -196H19C13 -188 12 -181 18 -176C44 -160 46 -130 22 -106Z"/>
+    <ellipse cx="0" cy="-196" rx="19" ry="5" fill="#6f4a36"/><path fill="none" stroke="#8f6348" stroke-width="2.4" opacity="0.7" d="M-36 -146Q0 -136 36 -146M-33 -128Q0 -118 33 -128"/>
+    <g transform="translate(0 -137) scale(0.27)"><g data-live="1 0.2" class="bd-ride" style="--dur:1.5s;--delay:0s"><path fill="none" stroke="#97694d" stroke-width="12" stroke-linecap="round" d="M-26 -62Q30 -10 -6 74M20 -70Q62 -8 26 70"/></g></g>
+  </g>`;
+}
+
+/** A hoop on a thread from above, drops of paint hanging round it, turning a little one way and the other. */
+function paintMobile(x: number, y: number, k: number, delay: number): string {
+  const drops = [[-62, 30, 0], [-34, 62, 2], [0, 92, 4], [33, 50, 1], [62, 36, 5]].map(([dx, hang, c]) => {
+    const at = Math.abs(dx) < 50 && dx ? 9 : 0;
+    return `<path stroke="#cbb28e" stroke-width="1.6" d="M${dx} ${at}V${hang}"/><path fill="${MESS[c]}" d="M${dx} ${hang}C${dx + 4} ${hang + 14} ${dx + 13} ${hang + 21} ${dx + 13} ${hang + 32}A13 13 0 0 1 ${dx - 13} ${hang + 32}C${dx - 13} ${hang + 21} ${dx - 4} ${hang + 14} ${dx} ${hang}Z"/><ellipse fill="#fff6e4" opacity="0.4" cx="${dx - 5}" cy="${hang + 30}" rx="2.6" ry="5"/>`;
+  }).join('');
+  return `<g transform="translate(${x} ${y}) scale(${k})"><g data-live="1.6" class="bd-hang" style="--delay:${delay}s"><path stroke="#cbb28e" stroke-width="1.8" d="M0 -300V0"/><path fill="none" stroke="#6a4a30" stroke-width="5" d="M-64 0A64 13 0 0 1 64 0"/>${drops}<path fill="none" stroke="#a67d57" stroke-width="6" d="M-64 0A64 13 0 0 0 64 0"/></g></g>`;
+}
+
+/** The scaffold before the mural's bare end, from x to x + w, with a tin tipped over at its edge, dripping. */
+function scaffold(x: number, y: number, w: number, deck: number): string {
+  const steel = '#9a948a';
+  const foot = y - 8;
+  return `<g fill="none" stroke-linecap="round"><path stroke="#7f786e" stroke-width="5" d="M${x} ${foot - 30}L${x + w} ${deck}M${x + w} ${foot - 30}L${x} ${deck}"/><path stroke="${steel}" stroke-width="8" d="M${x} ${foot}V${deck - 128}M${x + w} ${foot}V${deck - 128}"/><path stroke="${steel}" stroke-width="6" d="M${x} ${deck - 120}H${x + w}M${x} ${deck - 64}H${x + w}M${x} ${foot - 30}H${x + w}"/></g>
+    <circle cx="${x}" cy="${foot}" r="8" fill="#4b4540"/><circle cx="${x + w}" cy="${foot}" r="8" fill="#4b4540"/>
+    <rect x="${x - 16}" y="${deck}" width="${w + 32}" height="13" rx="2" fill="#b48b5c"/><rect x="${x - 16}" y="${deck + 8}" width="${w + 32}" height="5" fill="#8d6440"/>
+    ${tin(x + 34, deck, 15, MESS[1])}${tin(x + 72, deck, 13, MESS[5])}
+    <g transform="translate(${x + w - 4} ${deck - 14}) rotate(90)"><rect x="-14" y="0" width="28" height="34" rx="3" fill="#c9c3b8"/><rect x="-14" y="8" width="28" height="18" fill="${MESS[4]}"/><ellipse rx="14" ry="4.5" fill="#e3ddd0"/><ellipse rx="11" ry="3.4" fill="${MESS[4]}"/></g>
+    <path fill="${MESS[4]}" d="M${x + w - 6} ${deck - 4}H${x + w + 14}Q${x + w + 22} ${deck - 2} ${x + w + 21} ${deck + 10}V${deck + 32}a5 5 0 0 1 -10 0V${deck + 14}a4 4 0 0 0 -7 0V${deck + 20}a4 4 0 0 1 -8 0Z"/>
+    <g transform="translate(${x + w + 16} ${deck + 36})"><g data-live="1 0.1" class="bd-drip" style="--fall:${y - deck - 34}px"><path fill="${MESS[4]}" d="M0 -4C2 4 7 8 7 14A7 7 0 0 1 -7 14C-7 8 -2 4 0 -4Z"/></g></g>`;
+}
+
+/** An easel of light wood, feet at y, with a picture on it: `cat` the studio's own cat, sat for its portrait, or else hills. */
+function easel(x: number, y: number, k: number, cat: boolean): string {
+  const art = cat
+    ? '<rect x="-70" y="-232" width="140" height="160" fill="#c07f52"/><path fill="#262322" d="M-50 -72Q-52 -128 0 -130Q52 -128 50 -72Z"/><circle cy="-152" r="37" fill="#262322"/><path fill="#262322" d="M-36 -160L-31 -204L-5 -182ZM36 -160L31 -204L5 -182Z"/><path fill="#d99a94" d="M-29 -172L-27 -193L-14 -181ZM29 -172L27 -193L14 -181Z"/><path fill="#f1ede4" d="M0 -180L-7 -146H7ZM-17 -72Q-20 -112 0 -114Q20 -112 17 -72Z"/><ellipse cy="-138" rx="17" ry="11" fill="#f1ede4"/><g fill="#c4d65a"><ellipse cx="-16" cy="-157" rx="8" ry="7"/><ellipse cx="16" cy="-157" rx="8" ry="7"/></g><g fill="#161414"><ellipse cx="-16" cy="-157" rx="2.8" ry="6"/><ellipse cx="16" cy="-157" rx="2.8" ry="6"/></g><path fill="#d99a94" d="M-4 -147H4L0 -142Z"/>'
+    : '<rect x="-70" y="-232" width="140" height="160" fill="#b9cbc6"/><circle cx="32" cy="-196" r="14" fill="#e9c777"/><path fill="#9caf74" d="M-70 -72V-138Q-20 -168 70 -128V-72Z"/><path fill="#7f9a5c" d="M-70 -72V-108Q10 -132 70 -98V-72Z"/><path fill="#4b6a46" d="M-46 -128L-37 -164L-28 -128ZM-24 -124L-16 -156L-8 -124ZM34 -112L43 -148L52 -112Z"/>';
+  return `<g transform="translate(${x} ${y}) scale(${k})"><path fill="none" stroke="#7a5638" stroke-width="8" stroke-linecap="round" d="M0 -262L8 -8"/><path fill="none" stroke="#b48b5c" stroke-width="9" stroke-linecap="round" d="M-54 0L-8 -262M54 0L8 -262"/>
+    <rect x="-76" y="-238" width="152" height="172" rx="2" fill="#e9dcc4"/>${art}<rect x="-84" y="-68" width="168" height="12" rx="3" fill="#a67d57"/></g>`;
 }
 
 /** The black-and-white cat curled on the sofa's seat at (x, y), facing the viewer's left; its tail swishes. */
@@ -1339,70 +1497,97 @@ function sofaCat(x: number, y: number, k: number): string {
 
 function splatterBackdrop(): string {
   const rand = seeded(13);
-  const floor = 720;
+  const floor = 700;
+  // Boards running to the wall, opening out toward us, their joints staggered.
   let boards = '';
-  for (let i = 0; i < 9; i++) boards += `<rect x="-400" y="${floor + i * 26}" width="2400" height="2" fill="#5e3f26" opacity="0.6"/>`;
-  let splats = '';
-  for (let i = 0; i < 14; i++) {
-    const x = -300 + rand() * 2200;
-    if (x > 300 && x < 1300) continue;
-    splats += `<ellipse fill="${MESS[Math.floor(rand() * MESS.length)]}" opacity="0.85" cx="${r1(x)}" cy="${r1(floor + 30 + rand() * 150)}" rx="${r1(20 + rand() * 30)}" ry="${r1(6 + rand() * 8)}"/>`;
+  for (let i = -26; i <= 26; i++) boards += `M${800 + i * 62} ${floor}L${800 + i * 118} 960`;
+  let joints = '';
+  for (let i = -26; i < 26; i++) {
+    const t = 0.12 + rand() * 0.8;
+    joints += `M${r1(800 + i * (62 + 56 * t))} ${r1(floor + 260 * t)}H${r1(800 + (i + 1) * (62 + 56 * t))}`;
   }
-  let mottle = '';
-  for (let i = 0; i < 18; i++) mottle += `<ellipse cx="${r1(-400 + rand() * 2400)}" cy="${r1(100 + rand() * 480)}" rx="${r1(60 + rand() * 120)}" ry="${r1(30 + rand() * 60)}"/>`;
-  const jar = (x: number, y: number, k: number, c: string) =>
-    `<path fill="none" stroke="#a98256" stroke-width="${r1(4 * k)}" stroke-linecap="round" d="M${r1(x - 6 * k)} ${r1(y - 40 * k)}l${r1(-10 * k)} ${r1(-40 * k)}M${r1(x)} ${r1(y - 40 * k)}l${r1(2 * k)} ${r1(-48 * k)}M${r1(x + 6 * k)} ${r1(y - 40 * k)}l${r1(14 * k)} ${r1(-38 * k)}"/>` +
-    `<g fill="${c}"><circle cx="${r1(x - 16 * k)}" cy="${r1(y - 82 * k)}" r="${r1(4 * k)}"/><circle cx="${r1(x + 2 * k)}" cy="${r1(y - 90 * k)}" r="${r1(4 * k)}"/><circle cx="${r1(x + 20 * k)}" cy="${r1(y - 80 * k)}" r="${r1(4 * k)}"/></g>` +
-    `<rect x="${r1(x - 20 * k)}" y="${r1(y - 44 * k)}" width="${r1(40 * k)}" height="${r1(44 * k)}" rx="${r1(6 * k)}" fill="#c9d6d4" opacity="0.85"/><rect x="${r1(x - 20 * k)}" y="${r1(y - 18 * k)}" width="${r1(40 * k)}" height="${r1(18 * k)}" rx="${r1(5 * k)}" fill="${c}"/>`;
+  let sweeps = '';
+  for (let i = 0; i < 26; i++) sweeps += `<ellipse fill="${i % 2 ? '#f0d9b0' : '#94704c'}" opacity="0.08" cx="${r1(-400 + rand() * 2400)}" cy="${r1(40 + rand() * 600)}" rx="${r1(70 + rand() * 130)}" ry="${r1(18 + rand() * 36)}" transform="rotate(${r1(-14 + rand() * 28)} 800 350)"/>`;
+  // The sun through a window, its panes laid out long over the boards.
+  const panes = (x: number) => {
+    let d = '';
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      const at = (u: number, v: number) => `${r1(x + (u - 2) * (44 + v * 15) - v * 74)} ${r1(floor + 14 + v * 42)}`;
+      d += `M${at(c + 0.06, r + 0.07)}L${at(c + 0.94, r + 0.07)}L${at(c + 0.94, r + 0.93)}L${at(c + 0.06, r + 0.93)}Z`;
+    }
+    return d;
+  };
+  const wall = [[500, 372, 13, 5], [1098, 298, 22, 0], [1116, 404, 11, 2], [140, 190, 28, 1], [70, 120, 17, 4], [1455, 95, 20, 5], [-250, 300, 34, 4], [1760, 260, 32, 3]]
+    .map(([x, y, r, c]) => thrownPaint(x, y, r, MESS[c], rand, r * 3.4)).join('');
+  const spilt = [[610, 738, 24, 2], [980, 742, 22, 4], [1105, 765, 26, 0], [560, 800, 30, 1], [90, 770, 26, 3], [1420, 775, 30, 5], [1540, 835, 34, 2], [240, 850, 34, 4], [1240, 850, 32, 1], [-200, 800, 34, 0], [1780, 800, 34, 3]]
+    .map(([x, y, r, c]) => thrownPaint(x, y, r, MESS[c], rand, 0, 0.36)).join('');
+  const shade = (x: number, y: number, rx: number) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${r1(rx * 0.1 + 4)}" fill="#3a2114" opacity="0.32"/>`;
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="bd-paint-wall" x1="0" y1="0" x2="0" y2="${floor}" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#5a3f2e"/><stop offset="0.55" stop-color="#a07a58"/><stop offset="0.85" stop-color="#b88f69"/><stop offset="0.851" stop-color="#4a3122"/><stop offset="1" stop-color="#3a261a"/>
+        <stop offset="0" stop-color="#b0885f"/><stop offset="0.5" stop-color="#c9a57a"/><stop offset="1" stop-color="#bd966c"/>
       </linearGradient>
       <linearGradient id="bd-paint-dusk" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#34477e"/><stop offset="0.5" stop-color="#b0809a"/><stop offset="1" stop-color="#ffc27a"/>
+        <stop offset="0" stop-color="#8fa3c2"/><stop offset="0.4" stop-color="#d3b3ac"/><stop offset="0.75" stop-color="#f5c78f"/><stop offset="1" stop-color="#f7d9a4"/>
+      </linearGradient>
+      <linearGradient id="bd-paint-gold" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f0b25e"/><stop offset="0.45" stop-color="#ffd584"/><stop offset="0.8" stop-color="#fff0bf"/><stop offset="1" stop-color="#ffd98f"/>
+      </linearGradient>
+      <linearGradient id="bd-paint-dawn" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#4a6a8f"/><stop offset="0.35" stop-color="#7f9cae"/><stop offset="0.62" stop-color="#dba883"/><stop offset="0.8" stop-color="#e6c391"/><stop offset="1" stop-color="#d9b59a"/>
       </linearGradient>
       <linearGradient id="bd-paint-floor" x1="0" y1="${floor}" x2="0" y2="900" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#6e4a2e"/><stop offset="1" stop-color="#8c6239"/>
+        <stop offset="0" stop-color="#7f5535"/><stop offset="1" stop-color="#9d6e47"/>
       </linearGradient>
-      <radialGradient id="bd-paint-glow" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0" stop-color="#ffc977" stop-opacity="0.55"/><stop offset="1" stop-color="#ffc977" stop-opacity="0"/>
-      </radialGradient>
-      <radialGradient id="bd-paint-pool" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0" stop-color="#ffd9a0" stop-opacity="0.35"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/>
-      </radialGradient>
+      <linearGradient id="bd-paint-shine" x1="0" y1="${floor}" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ffcf7c" stop-opacity="0.75"/><stop offset="1" stop-color="#ffba66" stop-opacity="0.3"/>
+      </linearGradient>
+      <linearGradient id="bd-paint-ray" x1="1290" y1="200" x2="820" y2="800" gradientUnits="userSpaceOnUse">
+        <stop offset="0.1" stop-color="#ffe7a8" stop-opacity="0"/><stop offset="0.38" stop-color="#ffe7a8" stop-opacity="0.3"/><stop offset="1" stop-color="#ffd58a" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="bd-paint-glow"><stop offset="0.3" stop-color="#ffe0a0" stop-opacity="0.7"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient>
+      <radialGradient id="bd-paint-sun"><stop offset="0" stop-color="#fffdf0"/><stop offset="0.3" stop-color="#fff4cc" stop-opacity="0.8"/><stop offset="1" stop-color="#fff0c0" stop-opacity="0"/></radialGradient>
     </defs>
     <g class="bd-layer" data-depth="0.06">
-      <rect x="-400" width="2400" height="${floor}" fill="url(#bd-paint-wall)"/>
-      <g fill="#c49a72" opacity="0.09">${mottle}</g>
-      <rect x="-400" y="${floor * 0.85 - 6}" width="2400" height="8" fill="#6e4d39"/>
-      ${studioWindow(200, 90, 240, 400)}${studioWindow(1160, 90, 240, 400)}
-      ${painting(690, 40, 220, 120, rand)}${painting(-210, 160, 150, 190, rand)}${painting(1660, 140, 160, 120, rand)}
+      <rect x="-400" width="2400" height="${floor + 40}" fill="url(#bd-paint-wall)"/>
+      ${sweeps}
+      ${archWindow(340, 52, 224, 500, false)}${archWindow(1285, 52, 224, 500, true)}
+      ${muralWall(560, 36, 480, 520, rand)}
+      ${wall}
     </g>
-    <g class="bd-layer" data-depth="0.26">
+    <g class="bd-layer" data-depth="0.12">${paintMobile(496, 112, 0.92, 0)}${paintMobile(1112, 60, 0.85, -2)}</g>
+    <g class="bd-layer" data-depth="0.2">
+      <rect x="-400" y="${floor - 26}" width="2400" height="30" fill="#7a563a"/><rect x="-400" y="${floor - 26}" width="2400" height="5" fill="#a67d57"/>
       <rect x="-400" y="${floor}" width="2400" height="300" fill="url(#bd-paint-floor)"/>
-      ${boards}
-      <ellipse cx="320" cy="${floor + 60}" rx="300" ry="50" fill="url(#bd-paint-pool)"/><ellipse cx="1280" cy="${floor + 60}" rx="300" ry="50" fill="url(#bd-paint-pool)"/>
-      <ellipse cx="330" cy="${floor + 18}" rx="230" ry="26" fill="#cbb894"/>
+      <path fill="none" stroke="#55361f" stroke-opacity="0.55" stroke-width="2.4" d="${boards}${joints}"/>
+      <path fill="url(#bd-paint-shine)" d="${panes(1230)}${panes(820)}${panes(400)}"/>
+      ${spilt}
+      ${shade(-10, floor + 8, 110)}${shade(1510, floor + 8, 140)}${shade(320, floor + 14, 230)}${shade(1215, floor + 8, 60)}${shade(1352, floor + 10, 90)}${shade(1020, floor + 8, 90)}
+      ${bookcase(-95, 262, 172, floor - 262, rand)}${bookcase(-330, 262, 200, floor - 262, rand)}
+      ${tinShelves(1420, 196, 206, floor - 196)}${tinShelves(1680, 196, 206, floor - 196)}
+      ${scaffold(960, floor + 8, 118, 470)}
+      ${plasterBust(1212, floor + 6, 1.12)}
+      ${pottersWheel(1346, floor + 12)}
       <g>
-        <rect x="150" y="600" width="360" height="90" rx="22" fill="#6c7556"/>
-        <rect x="132" y="566" width="40" height="124" rx="16" fill="#5d6649"/><rect x="488" y="566" width="40" height="124" rx="16" fill="#5d6649"/>
-        <rect x="170" y="636" width="320" height="40" rx="12" fill="#7d8665"/>
-        <rect x="170" y="688" width="12" height="24" fill="#4f3523"/><rect x="476" y="688" width="12" height="24" fill="#4f3523"/>
+        <path stroke="#6a4a30" stroke-width="6" d="M548 ${floor + 4}V500"/><ellipse cx="548" cy="${floor + 5}" rx="30" ry="6" fill="#6a4a30"/><circle cx="548" cy="482" r="90" fill="url(#bd-paint-glow)"/><path fill="#ffe3a8" d="M526 450H570L590 510H506Z"/><path fill="#ecc582" d="M556 450H570L590 510H564Z"/>
+        <rect x="150" y="556" width="360" height="100" rx="30" fill="#66714f"/><rect x="160" y="562" width="166" height="80" rx="24" fill="#7c8866"/><rect x="334" y="562" width="166" height="80" rx="24" fill="#7c8866"/>
+        <rect x="150" y="640" width="360" height="56" rx="14" fill="#5d6748"/><rect x="164" y="628" width="164" height="36" rx="15" fill="#87936f"/><rect x="332" y="628" width="164" height="36" rx="15" fill="#87936f"/>
+        <rect x="426" y="574" width="60" height="58" rx="14" fill="#c79a4d" transform="rotate(12 456 603)"/>
+        <rect x="126" y="590" width="48" height="108" rx="22" fill="#748060"/><rect x="486" y="590" width="48" height="108" rx="22" fill="#6c7857"/><path fill="#a9533f" d="M482 598q28 -18 56 0V668H482Z"/>
+        <path fill="#5a3d29" d="M160 694h12v18h-12zM488 694h12v18h-12z"/>
       </g>
-      ${sofaCat(300, 640, 1)}
-      <g>
-        <rect x="1090" y="620" width="320" height="16" rx="3" fill="#a98256"/>
-        <rect x="1104" y="636" width="12" height="84" fill="#4f3523"/><rect x="1384" y="636" width="12" height="84" fill="#4f3523"/>
-        ${jar(1150, 620, 0.9, MESS[1])}${jar(1210, 620, 0.8, MESS[0])}${jar(1350, 620, 0.85, MESS[2])}
-      </g>
-      ${easel(1500, floor + 20, 1, rand)}${easel(60, floor + 20, 0.9, rand)}
+      ${sofaCat(266, 634, 1.08)}
     </g>
-    <g class="bd-layer" data-depth="0.55">
-      ${splats}
-      ${pendant(80, 150, 1.3)}${pendant(1530, 130, 1.3)}
-      ${jar(-60, 900, 1.8, MESS[3])}${jar(1700, 890, 1.8, MESS[4])}
+    <path fill="url(#bd-paint-ray)" d="M1190 170L1370 90L1110 ${floor + 170}L650 ${floor + 170}Z"/>
+    <g class="bd-layer" data-depth="0.4">
+      ${shade(40, 846, 74)}${easel(40, 842, 1.02, true)}
+      ${shade(1520, 852, 76)}${easel(1522, 848, 1, false)}
+      ${tin(150, 868, 26, MESS[1])}${tin(205, 884, 21, MESS[2])}${tin(1408, 870, 25, MESS[0])}${tin(1352, 888, 20, MESS[3])}${tin(1640, 884, 26, MESS[4])}
+      <g data-drift="back" fill="#ffedbd">${Array.from({ length: 34 }, () => {
+        const k = rand();
+        return `<circle cx="${r1(1290 - k * 470 + (rand() - 0.5) * 300)}" cy="${r1(130 + k * 640 + (rand() - 0.5) * 110)}" r="${r1(1.2 + rand() * 2)}" opacity="${r1(0.4 + rand() * 0.5)}"/>`;
+      }).join('')}</g>
     </g>
   </svg>`;
 }

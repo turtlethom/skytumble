@@ -12,7 +12,7 @@ export const ARRIVAL_SHOTS: Partial<Record<Theme['id'], { world: string; frame: 
   peaks: { world: 'wind', frame: [100, 5, 1400] },
   night: { world: 'star', frame: [100, 14, 1400] },
   toybox: { world: 'toy', frame: [100, 90, 1400] },
-  splatter: { world: 'paint', frame: [100, 60, 1400] },
+  splatter: { world: 'paint', frame: [100, 24, 1400] },
   hollow: { world: 'hollow', frame: [100, 60, 1400] },
   lagoon: { world: 'cay', frame: [100, 60, 1400] },
   crater: { world: 'cinder', frame: [100, 60, 1400] },
@@ -24,15 +24,11 @@ const LEAF = 'M9 -9C-1 -9 -7 -4 -7 3c0 2 .6 3 1 4l-3 3 1.5 1.5 3-3c1 .6 2 1 3.5 
 const bits = (shape: string, list: Bit[]) =>
   list.map(([x, y, k, turn, c]) => `<path fill="${c}" d="${shape}" transform="translate(${x} ${y}) rotate(${turn}) scale(${k})"/>`).join('');
 
-/** Something of the world's own in the air where its painting has little: leaves and blossom, specks of paint. */
+/** Something of the world's own in the air where its painting has little: leaves and blossom. */
 const IN_THE_AIR: Partial<Record<Theme['id'], string>> = {
   forest:
     bits(LEAF, [[330, 215, 1.9, 20, '#6f9a3e'], [1210, 190, 1.6, -60, '#8ab04c'], [1330, 330, 1.2, 140, '#6f9a3e'], [470, 330, 1.2, 80, '#a9c25a'], [860, 150, 1.3, -20, '#8ab04c'], [640, 690, 1.7, 200, '#557f34'], [1030, 720, 1.3, 30, '#6f9a3e']]) +
     bits('M-6 0Q0 -6 7 0Q0 6 -6 0Z', [[420, 480, 1.4, 20, '#ee90b4'], [250, 380, 1.1, 70, '#f7b8d0'], [1150, 470, 1.3, -30, '#ee90b4'], [1260, 600, 1.1, 50, '#f7b8d0'], [700, 240, 1, 10, '#f7b8d0'], [540, 600, 1.2, -50, '#ee90b4'], [930, 640, 1, 80, '#f7b8d0']]),
-  splatter: bits(
-    'M0 -9C7 -9 9 -2 7 4C5 9 -4 11 -7 5C-11 0 -7 -9 0 -9Z',
-    [[470, 200, 1.3, 0, '#cf3b30'], [560, 330, 0.9, 40, '#f2b92e'], [640, 180, 0.8, 10, '#2f74d0'], [730, 640, 1.2, 70, '#2f74d0'], [870, 250, 0.9, 20, '#4f9a52'], [980, 330, 1.2, 50, '#cf3b30'], [1090, 220, 0.9, 90, '#f2b92e'], [900, 660, 1, 30, '#f2b92e'], [600, 560, 0.9, 15, '#4f9a52'], [1050, 560, 1, 60, '#7a4bb0'], [790, 160, 0.7, 0, '#7a4bb0']],
-  ),
 };
 
 /** The painting for a theme's arrival; empty where a theme has none. */
@@ -75,8 +71,8 @@ function readWay(piece: SVGGraphicsElement, toPainting: DOMMatrix): Alive | null
   // CSS turns it round its own origin, which the computed matrix leaves out.
   const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat);
   const box = style.transformBox === 'fill-box' ? piece.getBBox() : { x: 0, y: 0 };
-  // A hop is over in half a second, so it needs the finest steps; the herd's way is nearly straight.
-  const steps = piece.classList.contains('bd-hop') ? 120 : piece.classList.contains('bd-herd') ? 8 : 30;
+  // A hop, a drip or a turn of the potter's wheel is over in a moment, so it needs the finest steps; the herd's way is nearly straight.
+  const steps = piece.matches('.bd-hop, .bd-drip, .bd-ride') ? 120 : piece.classList.contains('bd-herd') ? 8 : 30;
   const way: DOMMatrix[] = [];
   for (let i = 0; i <= steps; i++) {
     anim.currentTime = from + (LIVE_MS * rate * i) / steps;

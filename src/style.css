@@ -1057,11 +1057,11 @@ body.in-lesson .score {
   }
 }
 .arrival[data-theme='splatter'] {
-  --veil: rgba(38, 24, 18, 0.7);
-  color: #fbe9cf;
-  text-shadow: 0 3px 0 #24170f;
+  --veil: rgba(70, 38, 22, 0.66);
+  color: #fff1d8;
+  text-shadow: 0 3px 0 #4a2415;
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath fill='%23b23a2e' d='M5 13C45 6 125 3 195 8c3 3 2 7-4 8-60-3-128-1-185 4-4-1-5-5-1-7z'/%3E%3C/svg%3E") center 57% / min(66vw, 720px) clamp(26px, 4vw, 50px) no-repeat;
-  background: radial-gradient(ellipse at 50% 55%, #5b3d2a 0%, #3a281d 60%, #2a1c14 100%);
+  background: radial-gradient(ellipse at 50% 55%, #b48c66 0%, #9a7150 60%, #7a5236 100%);
 }
 .arrival[data-theme='forest'] {
   --veil: rgba(240, 248, 214, 0.8);
@@ -2441,6 +2441,40 @@ body.at-menu .bottom {
   animation: bd-sway 2.6s ease-in-out infinite alternate;
 }
 
+/* Splatter Studio's hanging paint drops swing from their thread, and a drop swells at the tipped tin's lip and falls. */
+.bd-hang {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: bd-hang 4.6s ease-in-out var(--delay, 0s) infinite alternate;
+}
+@keyframes bd-hang {
+  from {
+    transform: rotate(-1.6deg);
+  }
+  to {
+    transform: rotate(1.6deg);
+  }
+}
+.bd-drip {
+  animation: bd-drip 3.4s linear infinite;
+}
+@keyframes bd-drip {
+  0%,
+  100% {
+    transform: translateY(0) scale(0);
+  }
+  58% {
+    transform: translateY(0) scale(1);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  78% {
+    transform: translateY(var(--fall)) scale(1);
+  }
+  79% {
+    transform: translateY(var(--fall)) scale(0);
+  }
+}
+
 /* Windy Peaks' windmills: the sails turn round their hub, drawn at the group's origin. */
 .bd-spin {
   animation: bd-spin var(--dur, 12s) linear infinite;
@@ -2567,6 +2601,8 @@ body.asleep .bd-spin,
 body.asleep .bd-orbit,
 body.asleep .bd-ride,
 body.asleep .bd-sway,
+body.asleep .bd-hang,
+body.asleep .bd-drip,
 body.asleep .bd-bob,
 body.asleep .bd-lift,
 body.asleep .bd-flow,
@@ -2592,6 +2628,8 @@ body.asleep .sm-float {
   .bd-orbit,
   .bd-ride,
   .bd-sway,
+  .bd-hang,
+  .bd-drip,
   .bd-bob,
   .bd-lift,
   .bd-flow,
