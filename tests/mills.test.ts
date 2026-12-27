@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CHAPTERS } from '../src/levels';
 import { AerieRing, makeStructure } from '../src/render/aerie';
+import { HUB, millSails, millTower } from '../src/render/gale';
 import { millSpots, pillars, settleMills } from '../src/render/peaks';
 import { framed, HUD } from './framed';
 
@@ -14,6 +15,21 @@ it("Windy Peaks' landmark rocks face outward, not inside out", () => {
       for (let i = 0; i < at.count; i += 3) volume += a.fromBufferAttribute(at, i).dot(b.fromBufferAttribute(at, i + 1).cross(c.fromBufferAttribute(at, i + 2)));
       expect(volume, kind).toBeGreaterThan(0);
     }
+  }
+});
+
+it("a windmill's sails turn clear of its tower", () => {
+  const sails = millSails().getAttribute('position');
+  const tower = millTower().getAttribute('position');
+  let [back, reach] = [-Infinity, 0];
+  for (let i = 0; i < sails.count; i++) {
+    back = Math.max(back, HUB.z + sails.getZ(i));
+    reach = Math.max(reach, Math.hypot(sails.getX(i), sails.getY(i)));
+  }
+  // Everything the sails sweep past, but the axle they hang on.
+  for (let i = 0; i < tower.count; i++) {
+    const out = Math.hypot(tower.getX(i), tower.getY(i) - HUB.y);
+    if (out > 0.2 && out < reach + 0.1) expect(tower.getZ(i)).toBeGreaterThan(back + 0.08);
   }
 });
 

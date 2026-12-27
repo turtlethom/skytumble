@@ -78,7 +78,8 @@ function growBranch(
     const flare = isTrunk ? 1 + 1.3 * Math.max(1 - u * 3.2, 0) ** 2 : 1;
     const r = radius * (1 - u * TAPER) * flare;
     for (let j = 0; j <= sides; j++) {
-      const a = (j / sides) * Math.PI * 2;
+      // The last corner is the first again, exactly: the knots don't come round to where they began, and left a slit up the trunk.
+      const a = ((j % sides) / sides) * Math.PI * 2;
       // Buttresses at the foot, furrows running along the limb, and an occasional knot.
       const roots = isTrunk ? 0.26 * Math.max(1 - u * 2.4, 0) * Math.sin(a * 5 + 1) : 0;
       const furrows = 0.07 * Math.sin(a * 7 + u * 3 + start.x);
@@ -249,14 +250,19 @@ const HILL_TOP = -25;
 /** Below this far under a hill's top, it takes the shade of the forest floor, so it can't show as stray grass between crowns. */
 const HILL_SHADE: [number, number] = [3, 5.5];
 const HILL_EDGE_PAST_CLEARING = 3;
+/** How far a trunk's roots reach, and how high up it they start to run down to the grass, in the tree's own units. */
+const FOOT = 7.5;
+const ROOTS_FROM = 6;
 
 /** A soft grassy dome, sinking away under the treetops past its clearing. Height is relative to its top. */
-function hillHeight(g: Grove, x: number, z: number): number {
+export function hillHeight(g: Grove, x: number, z: number): number {
   const r = Math.hypot(x, z * 1.1) / g.radius;
   const lump = 0.07 * Math.sin(x * 0.28 + g.x) * Math.cos(z * 0.31 + g.z) + 0.03 * Math.sin(x * 0.7 + z * 0.6 + g.z);
   // A second, offset swell, so no two hills have the same outline, and none is a perfect ball.
   const shoulder = 0.16 * Math.exp(-(((x - g.radius * 0.35 * Math.sin(g.x)) / (g.radius * 0.45)) ** 2) - ((z - g.radius * 0.3 * Math.cos(g.z)) / (g.radius * 0.5)) ** 2);
-  const under = 12 * THREE.MathUtils.smoothstep(Math.hypot(x, z), g.clearing - 1.5, g.clearing + HILL_EDGE_PAST_CLEARING);
+  // It holds up under a tree near its rim, whose foot would otherwise stand over the drop.
+  const held = Math.max(...g.trees.map(([tx, tz, size]) => 1 - smoothstep(Math.hypot(x - tx, z - tz), size * FOOT, size * FOOT + 3)));
+  const under = 12 * smoothstep(Math.hypot(x, z), g.clearing - 1.5, g.clearing + HILL_EDGE_PAST_CLEARING) * (1 - held);
   return g.height * (Math.exp(-r * r * 2.6) - 1 + shoulder + lump * Math.max(1 - r, 0)) - under;
 }
 
@@ -389,17 +395,30 @@ function secretPath(parts: Part[], glow: THREE.Vector3[], g: Grove): void {
   }
 }
 
+/** A grove's tree standing on its hill: on a slope its roots run down to the grass all the way round, so no side of it hangs in the air. */
+export function plantTree(g: Grove, [x, z, size, seed, quality, blossom]: TreeSpot): { tree: Part; tips: THREE.Vector3[] } {
+  const { tree, tips } = makeTree(seed, quality, blossom ? BLOSSOM_COLORS : LEAF_PAD_COLORS);
+  const middle = hillHeight(g, x, z);
+  // Sunk in, so the roots grow out of the grass and their thin ends stay under it.
+  const foot = middle - 0.25 - size * 1.4;
+  const stand = new THREE.Matrix4().makeTranslation(x, foot, z).multiply(new THREE.Matrix4().makeRotationY(seed)).multiply(new THREE.Matrix4().makeScale(size, size, size));
+  movePart(tree, stand);
+  const { position } = tree;
+  for (let v = 0; v < position.length; v += 3) {
+    const low = 1 - smoothstep(position[v + 1] - foot, 0, size * ROOTS_FROM);
+    if (low > 0) position[v + 1] += Math.min(hillHeight(g, position[v], position[v + 2]) - middle, 0) * low;
+  }
+  return { tree, tips: tips.map((t) => t.applyMatrix4(stand)) };
+}
+
 /** One hill with its trees, bushes and lanterns, in coordinates relative to the board's middle. */
 function groveGeometry(g: Grove, lights: THREE.Vector3[]): THREE.BufferGeometry {
   const parts: Part[] = [makeHill(g)];
   const glow: THREE.Vector3[] = [];
-  g.trees.forEach(([x, z, size, seed, quality, blossom], i) => {
-    const { tree, tips } = makeTree(seed, quality, blossom ? BLOSSOM_COLORS : LEAF_PAD_COLORS);
-    // Sunk in a little, so the roots grow out of the grass.
-    const stand = new THREE.Matrix4().makeTranslation(x, hillHeight(g, x, z) - 0.25, z).multiply(new THREE.Matrix4().makeRotationY(seed)).multiply(new THREE.Matrix4().makeScale(size, size, size));
-    movePart(tree, stand);
+  g.trees.forEach((spot, i) => {
+    const { tree, tips } = plantTree(g, spot);
     parts.push(tree);
-    if (i === 0 && NEAR.includes(g)) hangLanterns(parts, glow, g, tips.map((t) => t.applyMatrix4(stand)));
+    if (i === 0 && NEAR.includes(g)) hangLanterns(parts, glow, g, tips);
   });
   if (g === GROVES[0]) secretPath(parts, glow, g);
   bushes(g).forEach(([x, z, size], i) => parts.push(leafPad(x, hillHeight(g, x, z) + size * 0.2, z, size, size * 0.6, size, i * 3.1, 8, 5)));

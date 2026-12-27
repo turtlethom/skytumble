@@ -130,8 +130,8 @@ function paint(geom: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
 
-/** Where a mill's sails turn, on its front (its -z side). */
-export const HUB = new THREE.Vector3(0, 2.3, -0.62);
+/** Where a mill's sails turn, on its front (its -z side): out far enough on their axle to pass the tower's wide foot and its door. */
+export const HUB = new THREE.Vector3(0, 2.3, -1.02);
 
 /** A windmill about three units tall: a tapered plaster tower on a stone foot, a red cap, a door and windows, facing -z. */
 export function millTower(): THREE.BufferGeometry {
@@ -143,7 +143,7 @@ export function millTower(): THREE.BufferGeometry {
     paint(cap, 0xc2553f),
     box(0.36, 0.66, 0.1, 0, 0.6, -0.76, 0x7a4a30),
     box(0.22, 0.26, 0.08, 0, 1.5, -0.65, 0x5b4a4a),
-    paint(new THREE.CylinderGeometry(0.09, 0.09, 0.3, 8).rotateX(Math.PI / 2).translate(0, HUB.y, -0.52), 0x6b4630),
+    paint(new THREE.CylinderGeometry(0.09, 0.13, 0.7, 8).rotateX(-Math.PI / 2).translate(0, HUB.y, HUB.z + 0.29), 0x6b4630),
   ])!;
 }
 
