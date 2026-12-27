@@ -2472,240 +2472,327 @@ function cinderSalamander(x: number, y: number, k: number, walk: number): string
       </g>`;
 }
 
-// Copperhill Mines: looking across the timbered shaft, as in play (render/workings.ts), with no sky (the open working
-// read as mountains). Daylight falls from high up the shaft through dust; the cribbed walls, framed in beams and
-// posts, sink into the dark, the side walls running toward the far one so it reads as a shaft. A side tunnel in
-// the far wall glows with its lanterns either side of the islands, track running out onto a plank shelf, a cart
-// in one; the lift cage hangs on its cables; a ladder runs down; slabs of the board's slate float in the dark,
-// veined with copper; the bats loop (the user: "i like the bats").
+// Copperhill Mines: the working copper mine, as in play (render/mineshaft.ts, workings.ts, bats.ts): a closed timber
+// shaft, no sky. A great seam of raw copper broken through the planks over the island, weathered green in places; the
+// waterwheel turning under its flume in the gap to the left, the lift riding beside its landing to the right; loaded
+// carts crossing a trestle from wall to wall; galleries below, their lanterns shrinking into the dark. Little brown bats
+// fly and hang asleep. The bottom corners stay clear.
 
 /** Where the shaft's walls run to: its far corners' lines meet here. */
 const SHAFT_VP = { x: 800, y: 470 };
+/** The far wall's corners, and where the trestle runs out of one side wall and into the other. */
+const SHAFT = { left: 230, right: 1370, mouthL: 176, mouthR: 1424, track: 600 };
+const minePoly = (color: string, ...pts: Dot[]) => `<path fill="${color}" d="${outline(pts)}"/>`;
+/** A squared timber from a to b: a dark side, a face, a worn light edge. */
+function timber(a: Dot, b: Dot, w: number, face = '#5d4731', edge = '#94744e', side = '#33251a'): string {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [nx, ny] = [(-(b[1] - a[1]) / l) * w * 0.5, ((b[0] - a[0]) / l) * w * 0.5];
+  // The light edge is whichever looks up, or left on an upright.
+  const s = ny > 0.01 || (Math.abs(ny) <= 0.01 && nx > 0) ? -1 : 1;
+  const strip = (from: number, to: number, c: string) =>
+    minePoly(c, [a[0] + nx * from * s, a[1] + ny * from * s], [b[0] + nx * from * s, b[1] + ny * from * s], [b[0] + nx * to * s, b[1] + ny * to * s], [a[0] + nx * to * s, a[1] + ny * to * s]);
+  return strip(-1, 1, face) + strip(-1, -0.45, side) + strip(0.72, 1, edge);
+}
 
-/**
- * The far wall's cribbing from x0 to x1, y0 to y1: courses of square timbers, butt joints staggered, a heavy
- * beam every eighth course and posts at `posts`.
- */
-function cribWall(x0: number, x1: number, y0: number, y1: number, rand: () => number, posts: number[]): string {
-  const course = 30;
-  let lines = '';
-  let lit = '';
-  let joints = '';
-  let beams = '';
-  for (let y = y0, i = 0; y < y1; y += course, i++) {
-    lines += `M${x0} ${y}H${x1}`;
-    lit += `M${x0} ${y + 2}H${x1}`;
-    if (i % 6 === 3) beams += `<rect x="${x0}" y="${y - 4}" width="${x1 - x0}" height="20" fill="#3a2b1e"/><rect x="${x0}" y="${y - 4}" width="${x1 - x0}" height="3" fill="#8a6a48" opacity="0.45"/>`;
-    for (let x = x0 + (i % 2) * 140 + rand() * 60; x < x1; x += 260 + rand() * 80) joints += `M${r1(x)} ${y + 1}v${course - 2}`;
+/** Long planks from post to post, no two courses alike, their grain running along them. */
+function mineWall(rand: () => number): string {
+  const f = new Facets();
+  let [seams, grain] = ['', ''];
+  for (let y = -6, h = 0; y < 900; y += h) {
+    h = 22 + rand() * 9;
+    for (let x = -340; x < 2000; x += 285) f.add(toward('#33271c', '#57442f', Math.round(rand() * 5) / 5), [x, y], [x + 285, y], [x + 285, y + h], [x, y + h]);
+    seams += `M-400 ${r1(y)}H2000`;
+    for (let i = 0; i < 9; i++) grain += `M${Math.round(-380 + rand() * 2300)} ${r1(y + 5 + rand() * (h - 9))}q50 ${r1(rand() * 5 - 2.5)} ${Math.round(70 + rand() * 90)} 0`;
   }
   let frame = '';
-  for (const px of posts) frame += `<rect x="${px - 9}" y="${y0}" width="18" height="${y1 - y0}" fill="#36281b"/><rect x="${px - 9}" y="${y0}" width="4" height="${y1 - y0}" fill="#8a6a48" opacity="0.4"/>`;
-  return `<path fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="3" d="${lines}"/><path fill="none" stroke="#a8865e" stroke-opacity="0.18" stroke-width="1.5" d="${lit}"/><path fill="none" stroke="#000" stroke-opacity="0.4" stroke-width="2" d="${joints}"/>${beams}${frame}`;
+  for (const y of [18, 296, 560, 742]) frame += timber([-400, y], [2000, y], 22);
+  for (const x of [-55, 515, 800, 1085, 1655]) frame += timber([x, -10], [x, 910], 24);
+  return `${f.svg()}<path fill="none" stroke="#150e09" stroke-width="2.6" d="${seams}"/><path fill="none" stroke="#1d140d" stroke-opacity="0.55" stroke-width="1.3" d="${grain}"/>${frame}`;
 }
 
-/**
- * A side wall of the shaft, seen running from its far corner at `corner` out to `outer` (off screen): courses
- * along lines toward the shaft's vanishing point, timbers growing toward the viewer, beams and posts likewise.
- */
-function cribSide(corner: number, outer: number, rand: () => number): string {
+/** A side wall, its planks running from the far corner out past the screen's edge, posts growing toward you. */
+function mineSide(corner: number, outer: number, rand: () => number): string {
   const t = (outer - SHAFT_VP.x) / (corner - SHAFT_VP.x);
-  const at = (cy: number, u: number) => [corner + (outer - corner) * u, cy + (SHAFT_VP.y + (cy - SHAFT_VP.y) * t - cy) * u];
-  const course = 30;
-  let lines = '';
-  let joints = '';
-  let beams = '';
-  for (let cy = -10, i = 0; cy < 920; cy += course, i++) {
-    const [ox, oy] = at(cy, 1);
-    lines += `M${corner} ${cy}L${r1(ox)} ${r1(oy)}`;
-    if (i % 6 === 3) {
-      const [bx, by] = at(cy + 11, 1);
-      beams += `M${corner} ${cy - 2}L${r1(ox)} ${r1(oy - 4)}L${r1(bx)} ${r1(by)}L${corner} ${cy + 11}Z`;
-    }
-    for (let u = (i % 2) * 0.16 + rand() * 0.06; u < 1; u += 0.32 + u * 0.2) {
-      const [ax, ay] = at(cy, u);
-      const [, by] = at(cy + course, u);
-      joints += `M${r1(ax)} ${r1(ay + 1)}L${r1(ax)} ${r1(by - 1)}`;
-    }
+  const far = (y: number) => SHAFT_VP.y + (y - SHAFT_VP.y) * t;
+  const f = new Facets();
+  let [seams, beams, posts] = ['', '', ''];
+  for (let y = -30; y < 930; y += 26) {
+    f.add(toward('#2a1f16', '#4d3b29', Math.round(rand() * 5) / 5), [corner, y], [corner, y + 26], [outer, far(y + 26)], [outer, far(y)]);
+    seams += `M${corner} ${y}L${outer} ${Math.round(far(y))}`;
   }
-  let posts = '';
-  for (const u of [0.3, 0.68]) {
-    const [px] = at(0, u);
-    const w = (14 + 40 * u) * Math.sign(outer - corner);
-    posts += `<rect x="${r1(Math.min(px, px + w))}" y="-10" width="${r1(Math.abs(w))}" height="920" fill="#33261a"/>`;
-  }
-  return `<path fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="3" d="${lines}"/><path fill="none" stroke="#000" stroke-opacity="0.4" stroke-width="2.5" d="${joints}"/><path fill="#3a2b1e" d="${beams}"/>${posts}`;
+  for (const y of [18, 296, 742]) beams += minePoly('#5a452f', [corner, y - 11], [corner, y + 11], [outer, far(y + 11)], [outer, far(y - 11)]) + minePoly('#8a6c48', [corner, y - 11], [corner, y - 8], [outer, far(y - 8)], [outer, far(y - 11)]);
+  const way = Math.sign(outer - corner);
+  for (const [out, w] of [[118, 30], [330, 46]]) posts += timber([corner + way * out, -10], [corner + way * out, 910], w);
+  return `${f.svg()}<path fill="none" stroke="#120c08" stroke-width="3" d="${seams}"/>${beams}${posts}${timber([corner, -10], [corner, 910], 28, '#654d35', '#a08059')}`;
 }
 
-/**
- * A side tunnel in the far wall at `x` (its middle), its sill at `y`: a square timber set, rock inside darkening to
- * black with smaller sets receding, a lantern at the mouth and one inside, track running out onto a plank shelf,
- * and a cart just inside if `cart`.
- */
-function mineTunnel(x: number, y: number, cart: boolean): string {
-  const [w, h] = [150, 150];
-  const [x0, top] = [x - w / 2, y - h];
+/** The seam: broken facets of raw copper in a bed of dark slate, green where it has weathered. Its body lies between `top` and `foot`. */
+function mineSeam(rand: () => number): string {
+  const [x0, x1, ways, beds] = [286, 1106, 34, 13];
+  const top = (x: number) => 34 + 0.00016 * (x - 640) ** 2 + Math.sin(x * 0.021) * 15;
+  const foot = (x: number) => 446 - 0.00102 * (x - 760) ** 2 + Math.sin(x * 0.017 + 1) * 24;
+  const f = new Facets();
+  const grid = Array.from({ length: beds + 1 }, (_, j) =>
+    Array.from({ length: ways + 1 }, (_, i) => {
+      const x = x0 + ((x1 - x0) * i) / ways;
+      const [a, b] = [top(x) - 20, foot(x) + 24];
+      const rim = j === 0 || j === beds;
+      return { x: x + (rand() - 0.5) * 22, y: a + ((b - a) * j) / beds + (rand() - 0.5) * (rim ? 34 : 20), z: 0 };
+    }),
+  );
+  // Bosses of rock stand out of the face, each lit on its upper left and dark in the hollows round it.
+  const bosses = Array.from({ length: 21 }, (_, i): [number, number, number] => {
+    const x = x0 + 40 + ((x1 - x0 - 80) * ((i * 0.618) % 1));
+    return [x, top(x) + (foot(x) - top(x)) * (0.1 + rand() * 0.8), 44 + rand() * 46];
+  });
+  const swell = (x: number, y: number) => Math.max(0, ...bosses.map(([bx, by, r]) => 1 - ((x - bx) ** 2 + ((y - by) * 1.2) ** 2) / r ** 2));
+  for (const row of grid) for (const p of row) p.z = Math.sqrt(swell(p.x, p.y)) * 1.9 + rand() * 0.75;
+  type Knot = (typeof grid)[number][number];
+  const facet = (a: Knot, b: Knot, c: Knot) => {
+    const [x, y] = [(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3];
+    // Which way it faces, from its corners' heights; lit from the upper left.
+    const [ux, uy, uz, vx, vy, vz] = [b.x - a.x, b.y - a.y, (b.z - a.z) * 30, c.x - a.x, c.y - a.y, (c.z - a.z) * 30];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.hypot(...n) * (Math.sign(n[2]) || 1);
+    const lit = Math.max(0, Math.min(1, 0.5 + (-n[0] * 0.45 - n[1] * 0.62) / l + (n[2] / l - 0.7) * 0.3 - (swell(x, y) < 0.12 ? 0.24 : 0)));
+    // In the bed: 0 at the middle of the seam, 1 at its rim. A bar of slate runs through it.
+    const across = Math.abs((y - top(x)) / (foot(x) - top(x)) - 0.5) * 2;
+    const along = Math.abs((x - (x0 + x1) / 2) / ((x1 - x0) / 2));
+    const bar = Math.abs(y - (250 + Math.sin(x * 0.012) * 46 + (x - 700) * 0.12)) < 17 + Math.sin(x * 0.03) * 13;
+    // Brightest at its heart, darker out toward the rock.
+    const k = Math.round(Math.max(0, lit * (1.12 - 0.42 * across ** 2 - 0.3 * along ** 3)) * 7) / 7;
+    const green = Math.sin(x * 0.0165 + 0.6) + Math.sin(y * 0.03 + x * 0.006) > 1.34;
+    if (across > 0.86 || along > 0.92 || bar) f.add(toward('#181414', '#4f4743', k), [a.x, a.y], [b.x, b.y], [c.x, c.y]);
+    else if (green) f.add(toward('#1f5145', '#86c4a6', k), [a.x, a.y], [b.x, b.y], [c.x, c.y]);
+    else f.add(k < 0.5 ? toward('#5f2818', '#b4552a', k * 2) : toward('#b4552a', '#f7a570', k * 2 - 1), [a.x, a.y], [b.x, b.y], [c.x, c.y]);
+  };
+  for (let j = 0; j < beds; j++)
+    for (let i = 0; i < ways; i++) {
+      const [a, b, c, d] = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]];
+      if ((i + j) % 2) facet(a, b, d), facet(b, c, d);
+      else facet(a, b, c), facet(a, c, d);
+    }
+  // The hole it broke: black behind it, the planks' torn ends sticking out over the rock.
+  const hole: Dot[] = [...grid[0].map((p): Dot => [p.x, p.y - 12]), ...grid[beds].map((p): Dot => [p.x, p.y + 12]).reverse()];
+  let torn = '';
+  for (let i = 0; i < 9; i++)
+    for (const side of [0, 1]) {
+      const row = side ? grid.map((r) => r[ways]) : grid.map((r) => r[0]);
+      const p = row[1 + i];
+      const [way, long, h] = [side ? -1 : 1, 16 + rand() * 40, 13];
+      const x = p.x - way * 14;
+      torn += minePoly(i % 2 ? '#4a3827' : '#58432e', [x, p.y - h], [x + way * long, p.y - h + 3], [x + way * long * 0.6, p.y - 2], [x + way * long * 0.85, p.y + h - 4], [x, p.y + h]);
+    }
+  return `${minePoly('#0d0907', ...hole)}${f.svg()}${torn}<circle cx="700" cy="230" r="430" fill="url(#bd-mine-sheen)"/>`;
+}
+
+/** A light on something: a glow, and a lantern hung in it. */
+const mineGlow = (x: number, y: number, r: number, o = 1) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" fill="url(#bd-mine-lamp)" opacity="${o}"/>`;
+function mineLantern(x: number, y: number, k = 1): string {
+  return `${mineGlow(x, y, 104 * k)}<g transform="translate(${x} ${y}) scale(${k})"><path fill="none" stroke="#17100b" stroke-width="2" d="M0 -24V-13M-5 -10A5 5 0 0 1 5 -10"/><path fill="#ffd590" d="M-6 -7H6L7 8H-7Z"/><path fill="#fff3cf" d="M-3 -3H3V6H-3Z"/><path fill="#2a1d14" d="M-9 -7L-4 -12H4L9 -7ZM-9 8H9V12H-9Z"/></g>`;
+}
+
+/** A side tunnel, its sill at (x, y): timber sets running back to a far lantern, track coming out of it. */
+function mineTunnel(x: number, y: number, k: number): string {
   let sets = '';
-  for (const k of [0.78, 0.6, 0.46, 0.36]) {
-    const [sw, sh] = [w * k, h * k];
-    const sy = y - h * 0.12 * (1 - k) * 2 - sh;
-    sets += `<path fill="none" stroke="#3a2a1c" stroke-opacity="${r1(k)}" stroke-width="${r1(8 * k)}" d="M${r1(x - sw / 2)} ${r1(sy + sh)}V${r1(sy)}H${r1(x + sw / 2)}V${r1(sy + sh)}"/>`;
+  for (const [s, c] of [[0.8, '#4a3624'], [0.62, '#3b2a1c'], [0.47, '#2c1f15']] as const) sets += `<path fill="none" stroke="${c}" stroke-width="${r1(11 * s)}" d="M${r1(-52 * s)} ${r1(-20 * (1 - s))}V${r1(-112 * s - 14 * (1 - s))}H${r1(52 * s)}V${r1(-20 * (1 - s))}"/>`;
+  return `<g transform="translate(${x} ${y}) scale(${k})"><path fill="#0a0705" d="M-58 0V-116H58V0Z"/><path fill="#261a12" d="M-58 0H58L20 -20H-20Z"/>${sets}${mineGlow(0, -58, 52, 0.9)}<circle cy="-58" r="4" fill="#ffd590"/>
+      <path fill="none" stroke="#77706a" stroke-width="3" d="M-22 0L-8 -19M22 0L8 -19"/>${timber([-60, 0], [-60, -118], 17)}${timber([60, 0], [60, -118], 17)}${timber([-78, -122], [78, -122], 19, '#6b5239', '#a08059')}</g>`;
+}
+
+/** A deck with its rail, from x0 to x1, its front edge at y. */
+function mineDeck(x0: number, x1: number, y: number, k: number, rail = true): string {
+  let [boards, posts] = ['', ''];
+  for (let x = x0 + 19 * k; x < x1; x += 21 * k) boards += `M${r1(x)} ${y}L${r1(x + (800 - x) * 0.03)} ${r1(y - 26 * k)}`;
+  for (let x = x0 + 14; x < x1; x += 92 * k) posts += timber([x, y - 2], [x, y - 42 * k], 6 * k);
+  return `${minePoly('#6d5740', [x0, y], [x1, y], [x1 + (800 - x1) * 0.03, y - 26 * k], [x0 + (800 - x0) * 0.03, y - 26 * k])}<path fill="none" stroke="#2c2016" stroke-width="${r1(1.8 * k)}" d="${boards}"/>${timber([x0 - 4, y + 5 * k], [x1 + 4, y + 5 * k], 13 * k)}${rail ? posts + timber([x0, y - 42 * k], [x1, y - 42 * k], 6 * k) + timber([x0, y - 24 * k], [x1, y - 24 * k], 4 * k) : ''}`;
+}
+
+/** Cut ore heaped on a floor: rock, copper and a little green. Its foot is at (x, y), `w` wide. */
+function mineOre(x: number, y: number, w: number, h: number, rand: () => number): string {
+  const f = new Facets();
+  const tones = [['#6d2f1b', '#c8683a', '#f09a64'], ['#6d2f1b', '#c8683a', '#f09a64'], ['#26211f', '#4f4845', '#6f6762'], ['#255a4c', '#4fa088', '#86c4a6']];
+  const rows = Math.max(2, Math.round(h / 11));
+  for (let j = rows - 1; j >= 0; j--) {
+    const [cy, half] = [y - ((h - 8) * j) / rows, (w / 2) * (1 - (j / rows) ** 1.3)];
+    const n = Math.max(1, Math.round(half / 9));
+    for (let i = 0; i < n; i++) {
+      const [cx, r] = [x - half + ((i + 0.5) / n) * half * 2 + (rand() - 0.5) * 5, 9 + rand() * 4];
+      const [dark, mid, lit] = tones[Math.floor(rand() ** 1.2 * 4)];
+      const p = Array.from({ length: 6 }, (_, q): Dot => [cx + Math.cos((q / 6) * Math.PI * 2 + 0.3) * r * (0.8 + rand() * 0.35), Math.min(y, cy - r * 0.4 + Math.sin((q / 6) * Math.PI * 2 + 0.3) * r * (0.75 + rand() * 0.3))]);
+      const c: Dot = [cx - r * 0.1, cy - r * 0.55];
+      f.add(dark, p[0], p[1], p[2], c), f.add(mid, p[2], p[3], c), f.add(mid, p[5], p[0], c), f.add(lit, p[3], p[4], p[5], c);
+    }
   }
-  // The track: rails from the dark out over the sill onto the shelf, spreading toward the viewer.
-  const rails = `M${x - 14} ${y - 36}L${x - 30} ${y + 30}M${x + 14} ${y - 36}L${x + 30} ${y + 30}`;
-  let sleepers = '';
-  for (const [k, sy] of [[0.5, y - 28], [0.7, y - 12], [0.9, y + 6], [1.1, y + 24]]) sleepers += `M${r1(x - 24 * k)} ${r1(sy)}h${r1(48 * k)}`;
-  const shelf = `M${x0 - 6} ${y}H${x0 + w + 6}L${x0 + w + 26} ${y + 34}H${x0 - 26}Z`;
-  let planks = '';
-  for (let i = 1; i < 7; i++) planks += `M${r1(x0 - 6 + ((w + 12) * i) / 7)} ${y}L${r1(x0 - 26 + ((w + 52) * i) / 7)} ${y + 34}`;
-  const theCart = cart
-    ? `<path fill="#2a1d14" d="M${x - 32} ${y - 64}h64l-7 26h-50z"/><path fill="none" stroke="#c8773a" stroke-opacity="0.5" stroke-width="2" d="M${x - 32} ${y - 64}h64"/><circle cx="${x - 17}" cy="${y - 36}" r="6" fill="#16100b"/><circle cx="${x + 17}" cy="${y - 36}" r="6" fill="#16100b"/>`
-    : '';
-  return `
-      <circle cx="${x}" cy="${y - h * 0.55}" r="${w * 0.95}" fill="url(#bd-mine-lamp)" opacity="0.55"/>
-      <rect x="${x0}" y="${top}" width="${w}" height="${h}" fill="url(#bd-mine-mouth)"/>
-      ${sets}
-      <circle cx="${x}" cy="${y - h * 0.62}" r="20" fill="url(#bd-mine-lamp)"/>
-      <path fill="none" stroke="#6e655c" stroke-width="2.5" d="${rails}"/>
-      <path fill="none" stroke="#3a2a1c" stroke-width="4" d="${sleepers}"/>
-      ${theCart}
-      <path fill="#5a432e" d="${shelf}"/><path fill="none" stroke="#2a1d14" stroke-width="2" d="${planks}"/><path fill="none" stroke="#9a7650" stroke-opacity="0.5" stroke-width="2" d="M${x0 - 6} ${y + 1}H${x0 + w + 6}"/>
-      <rect x="${x0 - 12}" y="${top - 18}" width="${w + 24}" height="20" fill="#5e4630"/><rect x="${x0 - 12}" y="${top - 18}" width="${w + 24}" height="4" fill="#a07a50" opacity="0.6"/>
-      <rect x="${x0 - 10}" y="${top}" width="16" height="${h}" fill="#4f3b28"/><rect x="${x0 + w - 6}" y="${top}" width="16" height="${h}" fill="#4f3b28"/>
-      <path fill="none" stroke="#8a6a48" stroke-opacity="0.5" stroke-width="3" d="M${x0 - 8} ${top}V${y}M${x0 + w - 4} ${top}V${y}"/>
-      ${mineLantern(x0 - 26, top + 18)}`;
+  return f.svg();
 }
 
-/** A lantern hung on a nail, its glass lit and a pool of light round it. */
-function mineLantern(x: number, y: number): string {
-  return `<circle cx="${x}" cy="${y + 12}" r="46" fill="url(#bd-mine-lamp)"/><path fill="none" stroke="#1c140e" stroke-width="2" d="M${x} ${y - 6}v6"/><rect x="${x - 6}" y="${y}" width="12" height="16" rx="2" fill="#ffd98a"/><path fill="none" stroke="#2a1d14" stroke-width="2" d="M${x - 6} ${y}h12M${x - 6} ${y + 16}h12M${x} ${y}v16"/>`;
+/** An iron ore cart, heaped, its wheels on the rails at y = 0. */
+function mineCart(x: number, rand: () => number): string {
+  return `<g transform="translate(${x} 0)">${mineOre(0, -42, 66, 26, rand)}${minePoly('#7a4a34', [-39, -46], [39, -46], [30, -12], [-30, -12])}${minePoly('#543021', [-34, -29], [34, -29], [30, -12], [-30, -12])}${minePoly('#a2694a', [-42, -48], [42, -48], [41, -42], [-41, -42])}<path fill="none" stroke="#3b231a" stroke-width="3" d="M-18 -42L-14 -13M18 -42L14 -13"/>
+      ${[-19, 19].map((w) => `<circle cx="${w}" cy="-8" r="9" fill="#2b2929"/><circle cx="${w}" cy="-8" r="5.5" fill="#5b595b"/><circle cx="${w}" cy="-8" r="2" fill="#2b2929"/>`).join('')}</g>`;
 }
 
-/** The lift cage on its cables, its lantern inside, riding slowly up and down (`bd-lift`). */
-function mineCage(x: number, y: number): string {
-  const [w, h] = [96, 112];
-  let bars = '';
-  for (let i = 1; i < 6; i++) bars += `M${r1(x - w / 2 + (w * i) / 6)} ${y}v${h}`;
-  return `
-      <g class="bd-lift">
-        <path fill="none" stroke="#14100c" stroke-width="3" d="M${x - 30} ${y - 12}V-600M${x + 30} ${y - 12}V-600"/>
-        <path fill="none" stroke="#2a2018" stroke-width="3" d="M${x - 30} ${y - 12}L${x - w / 2} ${y}M${x + 30} ${y - 12}L${x + w / 2} ${y}"/>
-        <circle cx="${x}" cy="${y + h * 0.45}" r="${w}" fill="url(#bd-mine-lamp)" opacity="0.7"/>
-        <rect x="${x - w / 2}" y="${y}" width="${w}" height="${h}" fill="#1a130d" opacity="0.55"/>
-        <circle cx="${x}" cy="${y + 26}" r="9" fill="#ffd98a"/>
-        <path fill="none" stroke="#2e231a" stroke-width="3" d="${bars}"/>
-        <rect x="${x - w / 2 - 4}" y="${y - 4}" width="${w + 8}" height="9" fill="#4e3b29"/>
-        <rect x="${x - w / 2 - 4}" y="${y + h - 5}" width="${w + 8}" height="11" fill="#4e3b29"/>
-        <path fill="none" stroke="#4e3b29" stroke-width="6" d="M${x - w / 2} ${y}v${h}M${x + w / 2} ${y}v${h}M${x - w / 2} ${y + h * 0.55}h${w}"/>
-        <path fill="none" stroke="#9a7650" stroke-opacity="0.45" stroke-width="2" d="M${x - w / 2 - 4} ${y - 4}h${w + 8}"/>
-      </g>`;
-}
-
-/** A ladder down the far wall from `y0`, its rungs into the dark. */
-function mineLadder(x: number, y0: number): string {
-  let rungs = '';
-  for (let y = y0 + 14; y < 900; y += 26) rungs += `M${x} ${y}h36`;
-  return `<path fill="none" stroke="#3e2e20" stroke-width="5" d="M${x} ${y0}V900M${x + 36} ${y0}V900"/><path fill="none" stroke="#3e2e20" stroke-width="4" d="${rungs}"/>`;
-}
-
-/**
- * A floating slab of the board's slate, seen a little from above: slabs on top with a copper vein running
- * across one, a rock face, shards hanging beneath.
- */
-function mineSlab(x: number, y: number, w: number, fade: number): string {
-  const dep = w * 0.2;
-  const face = w * 0.08;
-  const [x0, x1] = [x - w / 2, x + w / 2];
-  const sk = w * 0.06;
-  const top = `M${r1(x0)} ${r1(y)}L${r1(x1)} ${r1(y)}L${r1(x1 - sk)} ${r1(y - dep)}L${r1(x0 + sk)} ${r1(y - dep)}Z`;
-  let tiles = '';
-  const cols = 5;
-  for (let i = 1; i < cols; i++) tiles += `M${r1(x0 + (w * i) / cols)} ${r1(y)}L${r1(x0 + sk + ((w - 2 * sk) * i) / cols)} ${r1(y - dep)}`;
-  tiles += `M${r1(x0 + sk / 2)} ${r1(y - dep / 2)}L${r1(x1 - sk / 2)} ${r1(y - dep / 2)}`;
-  let shards = `M${r1(x0)} ${r1(y + face)}`;
-  const n = 7;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    shards += `L${r1(x0 + w * t)} ${r1(y + face + (i % 2 ? w * (0.14 + 0.2 * Math.sin(t * Math.PI)) : w * 0.04))}`;
+/** The trestle from wall to wall: splayed bents with their braces going down out of sight, sleepers and rails on top. */
+function mineTrestle(): string {
+  const { mouthL, mouthR, track } = SHAFT;
+  let [bents, sleepers] = ['', ''];
+  const step = (mouthR - mouthL) / 9;
+  for (let i = 0; i < 9; i++) {
+    const x = mouthL + step * (i + 0.5);
+    const at = (side: number, y: number): Dot => [x + side * (16 + (y - track) * 0.13), y];
+    bents += timber(at(-1, track + 12), at(-1, 910), 13) + timber(at(1, track + 12), at(1, 910), 13);
+    for (const y of [664, 760, 860]) bents += timber([at(-1, y)[0] - 9, y], [at(1, y)[0] + 9, y], 9);
+    bents += timber(at(-1, 672), at(1, 752), 6) + timber(at(1, 672), at(-1, 752), 6);
+    // Braces to the next bent.
+    if (i < 8) bents += timber([x + 28, 668], [x + step - 26, track + 26], 8, '#4c3926', '#775c3d');
   }
-  shards += `L${r1(x1)} ${r1(y + face)}Z`;
-  // The vein: a thin bright line wandering across the top, and down the face.
-  const vein = `M${r1(x0 + w * 0.22)} ${r1(y - dep * 0.08)}L${r1(x0 + w * 0.3)} ${r1(y - dep * 0.42)}L${r1(x0 + w * 0.42)} ${r1(y - dep * 0.5)}L${r1(x0 + w * 0.5)} ${r1(y - dep * 0.86)}M${r1(x0 + w * 0.22)} ${r1(y)}l${r1(-w * 0.01)} ${r1(face * 0.9)}`;
-  return `<g opacity="${fade}"><path fill="#241e1b" d="${shards}"/><rect x="${r1(x0)}" y="${r1(y)}" width="${r1(w)}" height="${r1(face)}" fill="#3e3935"/><path fill="#6a6560" d="${top}"/><path fill="none" stroke="#4a4541" stroke-width="${r1(Math.max(1, w * 0.005))}" d="${tiles}"/><path fill="none" stroke="#e09050" stroke-width="${r1(Math.max(1.2, w * 0.007))}" stroke-linecap="round" d="${vein}"/></g>`;
+  for (let x = mouthL + 8; x < mouthR; x += 26) sleepers += minePoly('#7d6549', [x, track + 7], [x + 15, track + 7], [x + 15, track - 1], [x, track - 1]) + minePoly('#4a3725', [x, track + 7], [x + 15, track + 7], [x + 15, track + 14], [x, track + 14]);
+  return `${bents}${timber([mouthL, track + 20], [mouthR, track + 20], 16, '#5d4731', '#8f7150')}${sleepers}<path stroke="#8d8782" stroke-width="4" d="M${mouthL} ${track - 1}H${mouthR}"/><path stroke="#3a3637" stroke-width="2" d="M${mouthL} ${track + 2}H${mouthR}"/>`;
 }
 
-/** A bat, wings out, looping (`bd-bat`) and beating fast. */
+/** Where the trestle's track goes into a side wall, seen at a slant: `at` its near edge, `corner` the far one. */
+function mineMouth(at: number, corner: number): string {
+  const way = Math.sign(at - corner);
+  const [near, back] = [at + way * 26, at - way * 24];
+  const { track } = SHAFT;
+  return `${minePoly('#090605', [near, track + 25], [near, track - 128], [back, track - 128], [back, track + 13])}${mineGlow(at + way * 6, track - 62, 60, 0.55)}${timber([near, track + 27], [near, track - 130], 17)}${timber([back, track + 15], [back, track - 130], 11)}${timber([near + way * 12, track - 134], [back - way * 7, track - 133], 16, '#6b5239', '#a08059')}`;
+}
+
+/** The waterwheel on its bearers, its hub at (x, y): the flume over it, its water down one side and away down the shaft. */
+function mineWheel(x: number, y: number, R: number): string {
+  const spokes = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2);
+  const at = (a: number, r: number): Dot => [Math.cos(a) * r, Math.sin(a) * r];
+  let [buckets, arms] = ['', ''];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    buckets += minePoly(i % 2 ? '#6f5a42' : '#5f4b36', at(a, R - 25), at(a + 0.07, R - 25), at(a + 0.16, R + 3), at(a + 0.08, R + 3));
+  }
+  for (const a of spokes) arms += timber(at(a, 14), at(a, R - 22), 9);
+  const ring = (r: number, w: number, c: string) => `<circle r="${r}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+  const wheel = `${ring(R - 11, 25, '#2a1f16')}${buckets}${ring(R - 25, 8, '#7b6246')}${ring(R, 5, '#8c7152')}${ring(R - 11, 2, '#3a2b1d')}${arms}<circle r="19" fill="#3d3b3e"/><circle r="12" fill="#66646a"/><circle r="5" fill="#2b2929"/>`;
+  const legs = (o: number, c: string, e: string) => timber([x + o - 8, y], [x + o - 82, y + R + 34], 14, c, e) + timber([x + o + 8, y], [x + o + 82, y + R + 34], 14, c, e);
+  const lip = y - R - 14;
+  const fall = `M${x + 4} ${lip}C${x + R * 0.62} ${lip + 2} ${x + R + 14} ${y - R * 0.55} ${x + R + 13} ${y + 14}L${x + R - 3} ${y + 14}C${x + R - 6} ${y - R * 0.45} ${x + R * 0.5} ${lip + 24} ${x + 4} ${lip + 17}Z`;
+  let streaks = '';
+  for (let i = 0; i < 9; i++) for (const lap of [-1, 0, 1, 2, 3, 4]) streaks += `M${r1(x + R - 6 + i * 4.6 + Math.sin(i * 7) * 2)} ${r1(y + 30 + ((i * 37) % 90) + lap * 90)}v${r1(24 + (i % 3) * 13)}`;
+  const tail: Dot[] = [[x + R - 5, y + 6], [x + R + 13, y + 6], [x + R + 24, y + 90], [x + R + 32, 910], [x + R - 16, 910], [x + R - 10, y + 90]];
+  let trough = '';
+  for (let i = 0; i < 5; i++) trough += timber([240 + i * 44, lip + 22], [240 + i * 44, lip - 14], 6);
+  return `${minePoly('#0e0a07', [x - R - 14, y + R + 36], [x + R + 10, y + R + 36], [x + R + 10, y - 20], [x - R - 14, y - 20])}${timber([x - R - 14, y + R + 36], [x - R - 14, y - 26], 13)}${timber([x + R + 10, y + R + 36], [x + R + 10, y - 26], 13)}${timber([x - R - 24, y - 24], [x + R + 20, y - 24], 15)}
+      ${legs(-9, '#3d2d1f', '#5d4731')}
+      <clipPath id="bd-mine-fall"><path d="${outline(tail)}"/></clipPath>${minePoly('#5d8f99', ...tail)}<g clip-path="url(#bd-mine-fall)"><g class="bd-pour bd-mill" style="--len:90px"><path fill="none" stroke="#b9dcde" stroke-width="2.4" stroke-linecap="round" opacity="0.8" d="${streaks}"/></g></g>
+      <g transform="translate(${x} ${y})"><g data-live="1.6" class="bd-spin" style="--dur:30s">${wheel}</g></g>
+      <path fill="#6fa3ab" opacity="0.9" d="${fall}"/><path fill="none" stroke="#d3ebea" stroke-width="2.6" stroke-linecap="round" opacity="0.85" d="M${x + 20} ${lip + 5}C${x + R * 0.6} ${lip + 8} ${x + R + 5} ${y - R * 0.5} ${x + R + 6} ${y - 4}M${x + 46} ${lip + 13}C${x + R * 0.62} ${lip + 22} ${x + R - 1} ${y - R * 0.4} ${x + R} ${y - 22}"/>
+      ${timber([228, lip + 21], [x + 16, lip + 21], 12)}${minePoly('#6fa3ab', [228, lip - 1], [x + 14, lip - 1], [x + 14, lip + 6], [228, lip + 6])}${timber([228, lip + 9], [x + 10, lip + 9], 13, '#6b5239', '#a08059')}${trough}
+      ${legs(7, '#654d35', '#a08059')}<circle cx="${x}" cy="${y}" r="9" fill="#4b4a4c"/>${timber([x - R - 20, y + R + 38], [x + R - 24, y + R + 38], 18, '#654d35', '#a08059')}`;
+}
+
+/** The lift: its winding wheel up under the beams, guide posts down the shaft, the cage between them with its lantern lit. */
+function mineLift(x: number, rand: () => number): string {
+  const [w, h, y] = [104, 122, 262];
+  const cage = `
+        <path fill="none" stroke="#1c1715" stroke-width="3.5" d="M0 ${y - 32}V${y - 122}"/><path fill="none" stroke="#4b4a4c" stroke-width="4" d="M-42 ${y - 2}L0 ${y - 32}L42 ${y - 2}"/>
+        ${minePoly('#1a120c', [-w / 2, y], [w / 2, y], [w / 2, y + h], [-w / 2, y + h])}${mineGlow(0, y + 44, 84)}
+        ${mineOre(4, y + h - 4, 74, 38, rand)}
+        ${[-1, 1].map((s) => timber([s * (w / 2 - 4), y], [s * (w / 2 - 4), y + h], 10, '#7d6245', '#b8956a')).join('')}${timber([-w / 2, y + 74], [w / 2, y + 74], 7, '#7d6245', '#b8956a')}
+        ${minePoly('#8a4530', [-w / 2 - 10, y + 5], [w / 2 + 10, y + 5], [w / 2 - 6, y - 17], [-w / 2 + 6, y - 17])}${minePoly('#5e2d20', [-w / 2 - 10, y + 5], [w / 2 + 10, y + 5], [w / 2 + 10, y + 12], [-w / 2 - 10, y + 12])}
+        ${timber([-w / 2 - 6, y + h], [w / 2 + 6, y + h], 13, '#7d6245', '#b8956a')}
+        <path fill="none" stroke="#17100b" stroke-width="2" d="M0 ${y + 12}V${y + 28}"/><path fill="#ffd590" d="M-6 ${y + 30}H6L7 ${y + 45}H-7Z"/><path fill="#fff3cf" d="M-3 ${y + 34}H3V${y + 43}H-3Z"/><path fill="#2a1d14" d="M-9 ${y + 30}L-4 ${y + 25}H4L9 ${y + 30}ZM-9 ${y + 45}H9V${y + 49}H-9Z"/>`;
+  const sheave = Array.from({ length: 6 }, (_, i) => `M0 0L${r1(Math.cos((i / 6) * Math.PI * 2) * 31)} ${r1(Math.sin((i / 6) * Math.PI * 2) * 31)}`).join('');
+  const deck = y + h + 98;
+  return `
+      ${minePoly('#0c0806', [x - 66, 60], [x + 66, 60], [x + 66, 910], [x - 66, 910])}
+      ${timber([x - 118, 66], [x - 62, 128], 11)}${timber([x + 118, 66], [x + 62, 128], 11)}
+      ${timber([x - 66, 40], [x - 66, 910], 17, '#654d35', '#a08059')}${timber([x + 66, 40], [x + 66, 910], 17, '#654d35', '#a08059')}
+      <g transform="translate(${x + 31} 92)"><circle r="33" fill="none" stroke="#2f3c4a" stroke-width="8"/><circle r="33" fill="none" stroke="#5d7186" stroke-width="3"/><path stroke="#46586a" stroke-width="5" d="${sheave}"/><circle r="7" fill="#8d8782"/></g>
+      <path stroke="#1c1715" stroke-width="3.5" d="M${x} 92V${y - 32}"/>
+      ${timber([x - 128, 58], [x + 128, 58], 20, '#6b5239', '#a08059')}
+      <g transform="translate(${x} 0)"><g data-live="3 0.1" class="bd-lift">${cage}</g></g>
+      ${mineDeck(x + 76, 1372, deck, 1, false)}${timber([x + 96, deck + 10], [x + 78, deck + 74], 10)}${timber([1340, deck + 10], [1364, deck + 74], 10)}
+      ${mineOre(x + 160, deck - 7, 104, 48, rand)}
+      <g transform="translate(${x + 98} ${deck - 8})"><path fill="#6b5239" d="M-13 0V-30H13V0Z"/><path fill="#8c6f4e" d="M-13 -30H-5V0H-13Z"/><path fill="#4b4a4c" d="M-14 -25H14V-21H-14ZM-14 -9H14V-5H-14Z"/><ellipse cy="-30" rx="13" ry="4" fill="#a08059"/></g>`;
+}
+
+/** A little brown bat as in play: round ears, a pale belly, dark wings with their finger bones showing. It loops (`bd-bat`), beating. */
 function mineBat(x: number, y: number, k: number, delay: number, dur: number): string {
+  const wing = `<path fill="#594638" d="M3 -5L18 -14L34 -10L47 2C41 0 36 2 33 8C28 4 22 4 18 10C13 6 8 6 4 8Z"/><path fill="#453529" d="M18 -14L33 8C28 4 22 4 18 10Z"/><path fill="none" stroke="#8a6d52" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" d="M3 -5L18 -14L34 -10L47 2M18 -14L33 8M18 -14L18 10"/>`;
   return `
       <g data-live="2" class="bd-drift bd-bat" style="--x:${x}px;--y:${y}px;--delay:${delay}s;--dur:${dur}s">
-        <g transform="scale(${k})"><g class="bd-wings bd-flit"><path fill="#0d0907" d="M0 -3C-4 -7 -10 -9 -22 -6C-18 -3 -18 0 -20 3C-15 1 -12 2 -10 5C-7 2 -4 2 -2 5H2C4 2 7 2 10 5C12 2 15 1 20 3C18 0 18 -3 22 -6C10 -9 4 -7 0 -3Z"/></g><ellipse cy="0" rx="3" ry="5" fill="#0d0907"/><path fill="#0d0907" d="M-3 -4l-1 -4 3 2zM3 -4l1 -4 -3 2z"/></g>
+        <g transform="scale(${k})"><g class="bd-wings bd-flit">${wing}<g transform="scale(-1 1)">${wing}</g></g>
+        <path fill="#6d4b31" d="${cayBlob(0, 3, 7.5, 11, 0.06, 1)}"/><path fill="#c79f74" d="${cayBlob(0, 4, 4.6, 7.5, 0.08, 2)}"/>
+        <path fill="#8b6240" d="M-7 -8L-9.5 -20L-1.5 -13ZM7 -8L9.5 -20L1.5 -13Z"/><path fill="#a06c58" d="M-6.2 -11L-8 -17L-3.4 -13ZM6.2 -11L8 -17L3.4 -13Z"/>
+        <path fill="#8b6240" d="${cayBlob(0, -8, 7.6, 6.8, 0.04, 3)}"/><path fill="#4a3226" d="${cayBlob(0, -5.4, 3.4, 2.6, 0.05, 1)}"/><circle cx="-3.5" cy="-8.6" r="1.5" fill="#0b0807"/><circle cx="3.5" cy="-8.6" r="1.5" fill="#0b0807"/></g>
       </g>`;
+}
+/** One asleep, hanging by its feet from (x, y), wrapped in its wings. */
+function mineBatAsleep(x: number, y: number, k: number): string {
+  return `<g transform="translate(${x} ${y}) scale(${k})"><path stroke="#4a3226" stroke-width="2" d="M-3 0V8M3 0V8"/><path fill="#8b6240" d="M-5 38L-9 51L-1 45ZM5 38L9 51L1 45Z"/><path fill="#8b6240" d="${cayBlob(0, 39, 7, 6.5, 0.04, 3)}"/><path fill="#4a3226" d="${cayBlob(0, 41.5, 3, 2.4, 0.05, 1)}"/><path fill="none" stroke="#0b0807" stroke-width="1.3" stroke-linecap="round" d="M-5 38q1.5 1.2 3 0M2 38q1.5 1.2 3 0"/>
+      <path fill="#a98058" d="M-3.5 12H3.500V35H-3.500Z"/><path fill="#5a4637" d="M-1 5C-10 8 -13 20 -10 33L0.5 27Z"/><path fill="#48382c" d="M1 5C10 8 13 20 10 33L-0.5 27Z"/><path fill="none" stroke="#7a604a" stroke-width="1" d="M-1 5C-10 8 -13 20 -10 33L0 27M-3 8L-6 30M1 5C10 8 13 20 10 33L0 27M3 8L6 30"/></g>`;
 }
 
 function mineBackdrop(): string {
   const rand = seeded(31);
+  const { mouthL, mouthR, track, left, right } = SHAFT;
   let dust = '';
-  for (let i = 0; i < 30; i++) {
-    const x = 560 + rand() * 480;
-    dust += `<circle class="bd-drift bd-dust" r="${r1(1.2 + rand() * 1.8)}" fill="#f4e6c8" style="--x:${r1(x)}px;--y:${r1(-20 + rand() * 300)}px;--delay:${r1(-rand() * 30)}s;--dur:${r1(18 + rand() * 14)}s"/>`;
+  for (let i = 0; i < 26; i++)
+    dust += `<circle class="bd-drift bd-dust" r="${r1(1.2 + rand() * 1.6)}" fill="#ffdca6" style="--x:${r1(260 + rand() * 1100)}px;--y:${r1(rand() * 420)}px;--delay:${r1(-rand() * 30)}s;--dur:${r1(18 + rand() * 14)}s"/>`;
+  // The seam's glints, flashing one after another.
+  let glints = '';
+  for (const [x, y, k] of [[372, 118, 1], [470, 186, 0.8], [566, 92, 1.1], [668, 142, 0.8], [742, 84, 1], [862, 118, 1.1], [958, 176, 0.8], [1040, 232, 1], [630, 356, 0.9], [900, 372, 1]])
+    glints += `<g class="bd-drift bd-glint" style="--x:${x}px;--y:${y}px;--delay:${r1(-rand() * 9)}s;--dur:${r1(5 + rand() * 5)}s"><path fill="#fff0cf" d="M0 ${-15 * k}L${2.6 * k} ${-2.6 * k}L${15 * k} 0L${2.6 * k} ${2.6 * k}L0 ${15 * k}L${-2.6 * k} ${2.6 * k}L${-15 * k} 0L${-2.6 * k} ${-2.6 * k}Z"/></g>`;
+  // The galleries below: each lower one smaller and dimmer.
+  let below = '';
+  for (const [y, k, lamps] of [[706, 0.95, [300, 640, 960, 1290]], [806, 0.78, [420, 700, 900, 1180]], [878, 0.6, [560, 800, 1040]]] as const) {
+    below += mineDeck(left, right, y, k);
+    for (const x of lamps) below += mineLantern(x, y - 34 * k, 0.62 * k);
   }
-  let farLamps = '';
-  for (const [fx, fy] of [[330, 700], [700, 760], [980, 720], [1270, 790], [520, 820]]) farLamps += `<circle cx="${fx}" cy="${fy}" r="16" fill="url(#bd-mine-lamp)" opacity="0.55"/><circle cx="${fx}" cy="${fy}" r="2.5" fill="#ffd98a" opacity="0.8"/>`;
+  const train = `${[0, 92, 184].map((x) => mineCart(x, rand)).join('')}<path stroke="#2b2929" stroke-width="4" d="M34 -14H58M126 -14H150"/>${mineLantern(236, -40, 0.7)}<path stroke="#2b2929" stroke-width="3" d="M214 -16L236 -28"/>`;
   return `
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <linearGradient id="bd-mine-far" x1="0" y1="0" x2="0" y2="900" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#4a3b2c"/><stop offset="0.2" stop-color="#2e241a"/><stop offset="0.45" stop-color="#1a130d"/><stop offset="0.75" stop-color="#0c0806"/><stop offset="1" stop-color="#060403"/>
+      <linearGradient id="bd-mine-deep" x1="0" y1="0" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#070403" stop-opacity="0.5"/><stop offset="0.14" stop-color="#070403" stop-opacity="0"/><stop offset="0.52" stop-color="#070403" stop-opacity="0"/><stop offset="0.76" stop-color="#070403" stop-opacity="0.45"/><stop offset="1" stop-color="#070403" stop-opacity="0.92"/>
       </linearGradient>
-      <linearGradient id="bd-mine-side" x1="0" y1="0" x2="0" y2="900" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#56442f"/><stop offset="0.2" stop-color="#36291d"/><stop offset="0.55" stop-color="#18110b"/><stop offset="1" stop-color="#050302"/>
+      <linearGradient id="bd-mine-shade" x1="0" y1="0" x2="1600" y2="0" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#070403" stop-opacity="0.6"/><stop offset="0.15" stop-color="#070403" stop-opacity="0.12"/><stop offset="0.85" stop-color="#070403" stop-opacity="0.12"/><stop offset="1" stop-color="#070403" stop-opacity="0.6"/>
       </linearGradient>
-      <linearGradient id="bd-mine-deep" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#050302" stop-opacity="0"/><stop offset="0.45" stop-color="#050302" stop-opacity="0"/><stop offset="1" stop-color="#050302" stop-opacity="0.85"/>
-      </linearGradient>
-      <linearGradient id="bd-mine-beam" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#f6ecd2" stop-opacity="0.34"/><stop offset="0.6" stop-color="#f6ecd2" stop-opacity="0.08"/><stop offset="1" stop-color="#f6ecd2" stop-opacity="0"/>
-      </linearGradient>
-      <radialGradient id="bd-mine-day" cx="0.5" cy="0" r="0.6">
-        <stop offset="0" stop-color="#ece2c8" stop-opacity="0.42"/><stop offset="1" stop-color="#ece2c8" stop-opacity="0"/>
+      <radialGradient id="bd-mine-sheen" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#ff9a4a" stop-opacity="0.2"/><stop offset="1" stop-color="#ff9a4a" stop-opacity="0"/>
       </radialGradient>
       <radialGradient id="bd-mine-lamp" cx="0.5" cy="0.5" r="0.5">
-        <stop offset="0" stop-color="#ffcf7a" stop-opacity="0.85"/><stop offset="0.35" stop-color="#e8903e" stop-opacity="0.35"/><stop offset="1" stop-color="#c8773a" stop-opacity="0"/>
+        <stop offset="0" stop-color="#ffd48a" stop-opacity="0.85"/><stop offset="0.3" stop-color="#f0a04a" stop-opacity="0.34"/><stop offset="1" stop-color="#c8773a" stop-opacity="0"/>
       </radialGradient>
-      <radialGradient id="bd-mine-mouth" cx="0.5" cy="0.15" r="0.9">
-        <stop offset="0" stop-color="#5a4232"/><stop offset="0.35" stop-color="#2a1d14"/><stop offset="0.7" stop-color="#0c0806"/><stop offset="1" stop-color="#050302"/>
-      </radialGradient>
+      <clipPath id="bd-mine-track"><path d="M${mouthL - 4} 300H${mouthR + 4}V700H${mouthL - 4}Z"/></clipPath>
     </defs>
-    <rect width="1600" height="900" fill="#0a0705"/>
-    <g class="bd-layer" data-depth="0.06">
-      <rect x="-400" y="0" width="2400" height="900" fill="url(#bd-mine-far)"/>
-      ${cribWall(-400, 2000, -2, 900, rand, [-60, 520, 800, 1080, 1660])}
-      ${mineLadder(1150, 150)}
-      ${farLamps}
-      <path fill="#1a120c" d="M-400 806H2000v20H-400zM-400 868H2000v18H-400z" opacity="0.8"/>
-      ${mineTunnel(380, 440, false)}
-      ${mineTunnel(1230, 560, true)}
+    <rect x="-400" width="2400" height="900" fill="#0a0705"/>
+    <g class="bd-layer" data-depth="0.08">
+      ${mineWall(rand)}
+      ${below}
+      ${mineSeam(rand)}
+      ${glints}
+      ${timber([612, 520], [588, 30], 26, '#6b5239', '#a88660')}${timber([1002, 520], [1026, 30], 26, '#6b5239', '#a88660')}${timber([548, 52], [1066, 52], 28, '#6b5239', '#a88660')}
+      ${mineTunnel(800, 548, 0.78)}${mineDeck(588, 1026, 552, 0.9)}
+      ${mineLantern(602, 330)}${mineLantern(1012, 322)}
+    </g>
+    <g class="bd-layer" data-depth="0.12">
+      ${mineWheel(420, 398, 122)}
+      ${mineLift(1150, rand)}
+      ${mineLantern(322, 236, 0.9)}${mineLantern(1296, 262, 1.1)}
+      ${timber([1232, 132], [1380, 132], 14)}${mineBatAsleep(1268, 138, 1)}${mineBatAsleep(1302, 138, 1.1)}${mineBatAsleep(1338, 138, 0.95)}
     </g>
     <g class="bd-layer" data-depth="0.14">
-      ${mineCage(1040, 40)}
+      ${mineSide(left, -400, rand)}${mineSide(right, 2000, rand)}
+      ${mineMouth(mouthL, left)}${mineMouth(mouthR, right)}
+      ${mineTrestle()}
+      <g clip-path="url(#bd-mine-track)"><g data-live="1.5 0.24" class="bd-drift bd-train" style="--x:-260px;--y:${track - 2}px;--delay:-9s;--dur:40s">${train}</g></g>
+      ${mineLantern(110, 236, 1.2)}${mineLantern(1494, 236, 1.2)}
     </g>
-    <g class="bd-layer" data-depth="0.22">
-      <path fill="url(#bd-mine-side)" d="M-400 -10H230V910H-400Z"/>
-      ${cribSide(230, -400, rand)}
-      <path fill="url(#bd-mine-side)" d="M1370 -10H2000V910H1370Z"/>
-      ${cribSide(1370, 2000, rand)}
-      <rect x="216" y="-10" width="26" height="920" fill="#3e2f20"/><rect x="216" y="-10" width="5" height="920" fill="#9a7650" opacity="0.5"/>
-      <rect x="1358" y="-10" width="26" height="920" fill="#3e2f20"/><rect x="1379" y="-10" width="5" height="920" fill="#9a7650" opacity="0.35"/>
-    </g>
+    <rect width="1600" height="900" fill="url(#bd-mine-shade)"/>
     <rect width="1600" height="900" fill="url(#bd-mine-deep)"/>
-    <rect width="1600" height="900" fill="url(#bd-mine-day)"/>
-    <path fill="url(#bd-mine-beam)" d="M640 0H960L1090 900H510Z"/>
-    <g class="bd-layer" data-depth="0.38">
-      ${mineSlab(300, 700, 230, 1)}
-      ${mineSlab(1400, 770, 150, 0.75)}
-    </g>
-    <g class="bd-layer" data-depth="0.56">
+    <g class="bd-layer" data-depth="0.5">
       <g data-drift="fall">${dust}</g>
-      ${mineBat(260, 250, 1.6, -3, 16)}${mineBat(1320, 330, 1.3, -11, 19)}${mineBat(1060, 170, 1.1, -7, 22)}
+      ${mineBat(196, 236, 1.05, -3, 17)}${mineBat(1240, 330, 0.9, -11, 20)}${mineBat(1010, 178, 0.75, -7, 23)}
     </g>
   </svg>`;
 }

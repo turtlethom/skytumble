@@ -2284,7 +2284,7 @@ body.at-menu .bottom {
 
 .bd-wings.bd-flit {
   animation-name: bd-flit;
-  animation-duration: 0.16s;
+  animation-duration: 0.24s;
 }
 
 @keyframes bd-flit {
@@ -2371,6 +2371,10 @@ body.at-menu .bottom {
 /* Cinderfall's lava runs down its streams: the same crusts every --len, so it repeats without a jump. */
 .bd-pour {
   animation: bd-pour 7s linear infinite;
+}
+/* Copperhill Mines' tail water, off the waterwheel. */
+.bd-pour.bd-mill {
+  animation-duration: 0.9s;
 }
 @keyframes bd-pour {
   to {

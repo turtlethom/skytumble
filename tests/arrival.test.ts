@@ -16,7 +16,7 @@ describe('world arrivals', () => {
       }
       expect(scene, id).toContain('class="ar-scene"');
       expect(scene, `${id}: something in it drifts`).toContain('data-drift=');
-      for (const animal of ['bd-hop', 'bd-herd', 'bd-flutter', 'bd-glide', 'bd-bat', 'bd-patrol', 'bd-spin', 'bd-sway', 'bd-ride', 'bd-orbit', 'bd-hang', 'bd-drip'])
+      for (const animal of ['bd-hop', 'bd-herd', 'bd-flutter', 'bd-glide', 'bd-bat', 'bd-patrol', 'bd-spin', 'bd-sway', 'bd-ride', 'bd-orbit', 'bd-hang', 'bd-drip', 'bd-lift'])
         for (const [tag] of scene.matchAll(new RegExp(`<[^>]*class="[^"]*\\b${animal}\\b[^>]*`, 'g')))
           expect(tag, `${id}: its ${animal} moves on the arrival`).toContain('data-live=');
       // A wisp's guttering belongs to the map: the arrival wakes its wisps in turn instead.
