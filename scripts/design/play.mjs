@@ -22,6 +22,7 @@
 // {text} types text at the / prompt, then Enter (MOVES='{frost}': a world, a level id, a phrase).
 // FRAMERATE=1 skips playing: on the first level it reports how often the scene draws after a key, idle,
 // and after a minute alone (it should draw nothing then), then once a key wakes it.
+// CDP_PORT=9334 moves Chrome's own port, so two of these can run side by side on one server.
 // Uses CHROME (path to a Chrome/Chromium binary) or Playwright's cached Chromium. Talks to Chrome over
 // the DevTools protocol with a tiny built-in WebSocket client, so it needs no npm dependencies.
 import { spawn, spawnSync } from 'node:child_process';
@@ -43,7 +44,7 @@ function findChrome() {
   throw new Error('No Chrome found: set CHROME=/path/to/chrome');
 }
 
-const port = 9333;
+const port = Number(process.env.CDP_PORT ?? 9333);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'skytumble-play-'));
 const chrome = spawn(findChrome(), [
   '--headless=new', '--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',

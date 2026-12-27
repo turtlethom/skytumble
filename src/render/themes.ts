@@ -172,7 +172,7 @@ const TOYBOX: Theme = {
   sky: 'toybox',
   hemi: { sky: 0xf3e2f0, ground: 0xb18f9c, intensity: 0.9 },
   sun: { color: 0xffe6d0, intensity: 1.95 },
-  block: { color: 0xf5c518, edge: 0x7f5a05, roughness: 0.2 },
+  block: { color: 0xf5c518, edge: 0x7f5a05, roughness: 0.2, look: 'bricks' },
   floor: { color: 0xa04a46, detail: [0x5e2522, 0xa04a46, 0xb86660], style: 'pegboard' },
   earth: { soil: 0x7c3733, hanging: 0xcfc2a6, style: 'pegs' },
   fragile: { light: 0xa98a60, dark: 0x93754e },

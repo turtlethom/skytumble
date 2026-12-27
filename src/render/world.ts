@@ -537,9 +537,8 @@ export class World {
   private gemTiles = new Map<number, THREE.Mesh>();
   /** The solid block's face pattern, to go back to from clear crystal. */
   private solidMap: THREE.Texture | null = null;
-  /** The block's shape with one picture on every face, and with ends and sides of their own (blocks.ts). */
+  /** The block's shape with one picture on every face; a dressed one's has ends and sides of their own (blocks.ts). */
   private plainBlock!: THREE.BufferGeometry;
-  private dressedBlock = blockGeometry();
   /**
    * The coats changing (`wearCoat`), by which cube, with a token that a newer change or a fresh placing bumps to
    * stop it; and the idle cube's ash, as shown.
@@ -5290,6 +5289,7 @@ export class World {
       c.position.x += c.userData.speed * dt;
       if (c.position.x > this.center.x + 30) c.position.x = this.center.x - 30;
     }
+    this.dressBlock();
     this.scenery?.update(now / 1000, dt, this.renderer.domElement.height, this.camera);
     this.sampleUpdate?.(now / 1000);
     for (const bird of this.sampleBirds) (bird.userData.flap as (s: number) => void)(now / 1000);
@@ -5636,7 +5636,7 @@ export class World {
     // Cut crystal (world 11) carries its own colors.
     const { facets, look } = theme.block;
     if (facets || look) this.blockMat.color.set(0xffffff);
-    this.block.geometry = look ? this.dressedBlock : this.plainBlock;
+    this.dressBlock();
     const grain = look ? blockMap(look) : facets ? crystalBlockMap(facets, theme.block.corners) : theme.block.grain === undefined ? null : blockGrainMap(theme.block.color, theme.block.grain, theme.block.corners);
     this.solidMap = grain;
     if (this.blockMat.map !== grain) {
@@ -5667,6 +5667,12 @@ export class World {
     this.scenery = this.hasCeiling && theme.sky !== 'stars' && theme.sky !== 'hollow' ? null : this.sceneryFor(theme.sky);
     if (this.scenery) this.scenery.group.visible = true;
     if (this.scenery) this.scenery.cue = (id, into) => this.cue(id, into);
+  }
+
+  /** The block's sides for its length now: a shape switch adds or takes a brick in a world that draws them (blocks.ts). */
+  private dressBlock(): void {
+    const { look } = this.theme.block;
+    this.block.geometry = look ? blockGeometry(look, THREE.MathUtils.clamp(Math.round(this.block.scale.y * 2), 1, 3)) : this.plainBlock;
   }
 
   /** For each 90° camera position, the closest distance that keeps the whole island on screen. */

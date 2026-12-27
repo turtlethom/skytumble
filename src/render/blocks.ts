@@ -10,16 +10,20 @@ import { seeded } from './scenery';
  * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
  * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
  */
-export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain';
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks';
+
+/** Looks for worlds whose block changes length: they draw a side for each, one to three cubes long (the others only the normal block's). */
+const GROWS: BlockLook[] = ['bricks'];
 
 /** Pixels to a tile. An end is one tile square, a side one by two. */
 const U = 384;
 const TAU = Math.PI * 2;
 
-/** One face, drawn in tiles from its middle: `h` its half-length (0.5 an end, 1 a long side). */
+/** One face, drawn in tiles from its middle: `h` its half-length (0.5 an end, 1 a long side). `side` tells a cube's side from an end. */
 interface Face {
   ctx: CanvasRenderingContext2D;
   h: number;
+  side: boolean;
   rnd: () => number;
 }
 
@@ -283,25 +287,89 @@ function plain(f: Face): void {
   gathered(f, ['#4a5675', '#5b688a', '#74819f'], 0.2);
 }
 
-const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain };
+/**
+ * Toybox: yellow building bricks, one to a cube, clicked together, so a shape switch adds or takes one. The plastic goes a
+ * little deeper where it curves over at each brick's edges, with fine scuffs from play; on the ends, the round of the peg.
+ */
+function bricks(f: Face): void {
+  const { ctx, h, side, rnd } = f;
+  ctx.fillStyle = '#f7c81c';
+  ctx.fillRect(-0.5, -h, 1, h * 2);
+  // Every brick alike, and each the same after half a turn.
+  const scuffs = Array.from({ length: side ? 9 : 6 }, () => [rnd() * 0.8 - 0.4, rnd() * 0.8 - 0.4, rnd() * TAU, 0.05 + rnd() * 0.13]);
+  for (let y = -h + 0.5; y < h; y++) {
+    const brick: Face = { ...f, h: 0.5, ctx };
+    ctx.save();
+    ctx.translate(0, y);
+    // Rounded over at all four edges.
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate((i / 4) * TAU);
+      const edge = ctx.createLinearGradient(0, -0.5, 0, -0.3);
+      edge.addColorStop(0, '#d9980a90');
+      edge.addColorStop(0.25, '#e8ae1040');
+      edge.addColorStop(1, '#e8ae1000');
+      fill(ctx, edge, () => ctx.rect(-0.5, -0.5, 1, 0.2));
+      ctx.restore();
+    }
+    if (!side) {
+      for (const [r, color] of [[0.275, '#d99c0a'], [0.262, '#ffe27a'], [0.245, '#f9cd2a']] as const) fill(ctx, color, () => ctx.arc(0, 0, r, 0, TAU));
+    }
+    ctx.lineCap = 'round';
+    for (const [x, sy, a, l] of scuffs) {
+      const draw = () => {
+        ctx.beginPath();
+        ctx.moveTo(x, sy);
+        ctx.lineTo(x + Math.cos(a) * l, sy + Math.sin(a) * l);
+        ctx.strokeStyle = '#ffeea866';
+        ctx.lineWidth = 0.006;
+        ctx.stroke();
+      };
+      if (side) for (const turn of [0, Math.PI]) {
+        ctx.save();
+        ctx.rotate(turn);
+        draw();
+        ctx.restore();
+      }
+      else turned(brick, draw);
+    }
+    ctx.restore();
+  }
+  // The joins, where one brick meets the next.
+  for (let y = -h + 1; y < h - 0.5; y++) fill(ctx, '#8a5c04', () => ctx.rect(-0.5, y - 0.011, 1, 0.022));
+}
+
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks };
 const maps = new Map<BlockLook, THREE.CanvasTexture>();
 
-/** A look's faces in one picture, in full color: a long side below, an end on top (see `blockGeometry`). */
+/** Where a look's faces lie in its picture, in tiles from the top: an end, then its sides by the cubes in them. */
+function sheet(look: BlockLook): { sides: { cubes: number; top: number }[]; height: number } {
+  let height = 1;
+  const sides = (GROWS.includes(look) ? [1, 2, 3] : [2]).map((cubes) => {
+    const top = height;
+    height += cubes;
+    return { cubes, top };
+  });
+  return { sides, height };
+}
+
+/** A look's faces in one picture, in full color: an end on top, its sides below (see `blockGeometry`). */
 export function blockMap(look: BlockLook): THREE.CanvasTexture {
   const cached = maps.get(look);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = U;
-  canvas.height = U * 3;
+  const { sides, height } = sheet(look);
+  canvas.height = U * height;
   const ctx = canvas.getContext('2d')!;
-  for (const [top, h] of [[0, 0.5], [1, 1]]) {
+  for (const { top, h, side } of [{ top: 0, h: 0.5, side: false }, ...sides.map(({ cubes, top }) => ({ top, h: cubes / 2, side: true }))]) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, top * U, U, h * 2 * U);
     ctx.clip();
     ctx.translate(U / 2, (top + h) * U);
     ctx.scale(U, U);
-    LOOKS[look]({ ctx, h, rnd: seeded(29) });
+    LOOKS[look]({ ctx, h, side, rnd: seeded(29) });
     ctx.restore();
   }
   const map = new THREE.CanvasTexture(canvas);
@@ -311,15 +379,26 @@ export function blockMap(look: BlockLook): THREE.CanvasTexture {
   return map;
 }
 
-/** The block standing, its ends and sides each taking their own part of `blockMap`'s picture, so nothing is stretched. */
-export function blockGeometry(): THREE.BoxGeometry {
+const geometries = new Map<string, THREE.BoxGeometry>();
+
+/**
+ * The block standing, its ends and sides each taking their own part of `blockMap`'s picture, so nothing is stretched. The
+ * box is always the normal block's, which world.ts scales to its length: `cubes` only picks the side drawn for that length.
+ */
+export function blockGeometry(look: BlockLook, cubes: number): THREE.BoxGeometry {
+  const { sides, height } = sheet(look);
+  const side = sides.find((s) => s.cubes === cubes) ?? sides.find((s) => s.cubes === 2)!;
+  const key = `${height} ${side.cubes}`;
+  const cached = geometries.get(key);
+  if (cached) return cached;
   const geom = new THREE.BoxGeometry(0.98, 1.96, 0.98);
   const { uv, normal } = geom.attributes;
   for (let i = 0; i < uv.count; i++) {
     const end = Math.abs(normal.getY(i)) > 0.5;
+    const [top, tall] = end ? [0, 1] : [side.top, side.cubes];
     // Half a pixel in, so an end never picks up a line of the side.
-    const v = end ? 2 / 3 + (0.5 + uv.getY(i) * (U - 1)) / (3 * U) : (0.5 + uv.getY(i) * (2 * U - 1)) / (3 * U);
-    uv.setY(i, v);
+    uv.setY(i, (height - top - tall + (0.5 + uv.getY(i) * (tall * U - 1)) / U) / height);
   }
+  geometries.set(key, geom);
   return geom;
 }

@@ -316,7 +316,8 @@ Shipped releases and finished build notes are in `DESIGN-archive.md`, word for w
 - **Where we are:** the labs after Amethyst Spires (*After World 10*). Three are built, played, liked and committed on `main`: turntables (`turnlab`, `c70db9d`), portals (`portallab`, `bcee729`) and belts that switches turn (`beltlab`). **None of these, nor Frost Isle's and First Glade's reworks, nor the theme pass, are pushed**: ask before pushing. The belts' rules are frozen (2026-12-25); the turntables' and portals' aren't.
 - **To resume:** `git status` (clean), `npm test` (1041 pass), then start on Toybox (*The next step*).
 - **The theme pass** (talked over 2026-12-26; the user: "let's go with your picks, start with frost isle"). Scenery, color and light only, never tiles, blocks or switches; each world keeps its identity and best piece; one world at a time, played before the next. What the strong worlds share: bold color, something near the board, a light source, something to spot. In order: **Frost Isle**, dusk in the far north (built and liked 2026-12-26; *Frost Isle at dusk*); **First Glade**, a forest with a secret (built and liked 2026-12-26, `a00e20e`; *First Glade's secret*); **Windy Peaks**, the wind made visible (built and liked 2026-12-26; *Windy Peaks, the wind made visible*); **Starfall**, a far star system (built and liked 2026-12-26, block, map, transition, sounds and flip arrows with it; *Starfall, a far star system*).
-- **The next step:** Toybox's backdrop and block, pitched first, then the same for Splatter Studio, The Hollow Deep, Coral Cay and Cinderfall, one world at a time (*The block's dress*). After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
+- **Under way:** Toybox's level backdrop and block are built and liked (*Toybox, the toy fairground*); its world map painting and arrival come next, to match.
+- **The next step:** after Toybox, the same (pitched first) for Splatter Studio, The Hollow Deep, Coral Cay and Cinderfall, one world at a time (*The block's dress*). After that, the rest of the lab queue: scales, the mirror twin, honey, and terraces last.
 - **Still open from the belt lab** (the user liked it as a whole and didn't answer these one by one): whether it's clear which belts a switch turns; whether pushing against Rush Hour's bottom line is fun or tedious; whether Lane Change wants a bigger rink; whether the reworks should use one switch for belts and a wall or bridge of its color.
 - **Not before its time:** World 12 isn't pitched until every queued idea has had its lab; hardcore levels wait for the user to raise them, after all 20 worlds.
 
@@ -454,7 +455,8 @@ sparkles), so those stay open if they come up in play.
 | Frost Isle | Ice and stone: dark mountain stone, frost in its cracks, ice grown over its corners |
 | Windy Peaks | Cracked stone in a pale, cool grey, its corners worn to blue slate (no gold; a plain grey turned brown in that world's warm light, too like First Glade's) |
 | Starfall | Moon rock (kept for now under the new sky): pale, dusty, a few worn craters with a bright rim all round |
-| Still to do | Toybox, Splatter Studio, The Hollow Deep, Coral Cay and Cinderfall, each with its backdrop. Toybox on has cubes and tall blocks, whose sides are other lengths: draw a side for each, or the pattern squashes |
+| Toybox | Glossy yellow building bricks, one to a cube, a dark join between them and a peg's round on each end, so a shape switch visibly adds or takes a brick (built and liked 2026-12-26). A look listed in `GROWS` (blocks.ts) draws a side for each length, one to three cubes; `dressBlock` in world.ts picks it as the block changes |
+| Still to do | Splatter Studio, The Hollow Deep, Coral Cay and Cinderfall, each with its backdrop. Worlds with cubes or tall blocks go in `GROWS`, or the pattern squashes |
 
 A face has to look the same after a quarter turn (an end) or a half turn (a side), since the block snaps to its standard pose when a roll ends.
 
@@ -553,6 +555,15 @@ first build taught:
 - **Cost:** about 320k to 355k triangles a frame, against 206k in Windy Peaks, 348k in Frost Isle and 582k in
   First Glade. The sea uses a cheap highlight rather than true reflections. The user reported no slowdown,
   but the frame rate on their laptop hasn't been read off (F in the game).
+
+**Toybox, the toy fairground** (2026-12-26, the theme pass; `src/render/fairground.ts` with `toybox.ts`; the user: "let's go with your picks and build the toy fairground"). The pale haze had washed out the most colorful world, and its toy sea was scatter with nothing to find in it. Tiles, switches, train, tops and wallpaper pattern are unchanged.
+
+- **Color:** the sunset runs violet to coral, and the haze thins so the toys keep their colors. It stays thick right behind the board, wherever that is on the screen (`uBoard`), so gaps still read.
+- **The fair:** one side of it behind the board from each camera turn, along the walls, where the toy sea now banks up. A lit castle over a little town stands in the middle; Ferris wheels, carousels, marble runs with marbles rolling, rocking horses and jacks-in-the-box (up 5 seconds in every 21) share the sides. Strings of bulbs swag between posts, twinkling in two sets.
+- **The train** has a headlamp and steam, and runs under a brick archway. A long green tunnel came first: it hid the wheel and outshone the board.
+- **Two toy balloons** go round the room. Every animal is a toy (the user took the pick).
+- **Cost:** 317k triangles on `toy-01`, no more than before: the scattered toys went from 1,100 to 820 to pay for the fair.
+- **Still to do:** the world map painting and the arrival, to match.
 
 **Starfall**, settled in a grilling session 2026-11-02, built to the Toybox standard (a landmark, something
 moving with a purpose, something framing the board): a tiny storybook meadow adrift in open space. The
@@ -1739,6 +1750,8 @@ works and what doesn't. Claude writes the code and designs handmade levels from 
 feedback; batches of 5 levels per round.
 
 ## Playtest log
+
+**2026-12-26, Toybox's fairground, first build.** Pitched, with two blocks to choose from (snapped bricks or painted wood) → "let's go with your picks and build the toy fairground" → the level's backdrop and the brick block built (*Toybox, the toy fairground*). "honestly it is perfect, let's commit and start on the map and the arrival" → committed.
 
 **2026-12-26, Starfall's arrows and bell.** "let's have the arrows be a little slower, and remove the faint town bell" → an arrow's flight takes 2.2 s (was 1.5); the town bell, left from the old view of Earth, is gone (its notes below in *Starfall's set* are history). "let's commit this and pick this up at another time" → committed; Toybox is next.
 
