@@ -2798,7 +2798,7 @@ function mineBackdrop(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Amethyst Spires: crystal spires rising out of a rose haze, geodes with a fox asleep in one, and the whale with her
+// Amethyst Spires: crystal spires rising out of a rose haze, a geode island with an armadillo by its pool, and the whale with her
 // calf (render/spires.ts, render/spirelife.ts). A laser runs between two islands, the world's puzzles in one line.
 
 /** A six-sided spire: three facets under a pointed cap, sinking into the haze at its foot. `layer` names its colors. */
@@ -2821,36 +2821,157 @@ function spireInk(layer: string, facets: [string, string][], strength: number): 
     .join('');
 }
 
-/** A geode broken open toward us: a stone shell, a pale agate rim, a violet hollow full of crystals, or the fox. */
-function geode(x: number, y: number, r: number, delay: number, fox: boolean): string {
-  const ring = (k: number, squash: number, dy: number) =>
-    [1, 0.93, 1.04, 0.96, 1.02, 0.92, 1.03, 0.97, 1.01, 0.94].map((n, i) => `${i ? 'L' : 'M'}${r1(Math.cos((i / 10) * Math.PI * 2 + 0.2) * r * k * n)} ${r1(Math.sin((i / 10) * Math.PI * 2 + 0.2) * r * k * n * squash + dy)}`).join('') + 'Z';
-  let inside = '';
-  if (fox) {
-    inside = `<g transform="translate(0 ${r1(r * 0.12)}) scale(${r1(r) / 100})">
-          <path fill="#b47ad8" d="M-44 10C-46 -26 -16 -42 12 -38C40 -34 52 -10 44 12L10 22Z"/><path fill="#cf96ea" d="M-44 10C-44 -14 -22 -30 6 -28C30 -26 40 -8 34 12L4 26Z"/>
-          <path fill="#cf96ea" d="M34 4C52 14 46 40 20 44C6 46 -4 42 -8 36C10 36 24 26 34 4Z"/><path fill="#ffffff" d="M24 43C10 48 -8 47 -22 39C-10 38 4 37 18 30Z"/>
-          <path fill="#ddb0f2" d="M-52 8L-36 -4L-14 0L-6 14L-26 36Z"/><path fill="#ffffff" d="M-52 8L-38 20L-26 36ZM-6 14L-20 20L-26 36Z"/>
-          <path fill="#b47ad8" d="M-50 8L-52 -18L-36 -4ZM-20 -1L-8 -22L-6 12Z"/><path fill="#ffb4e6" d="M-52 -18L-51 -7L-45 -12ZM-8 -22L-13 -12L-7 -9Z"/>
-          <path fill="none" stroke="#4a2a68" stroke-width="2.4" stroke-linecap="round" d="M-43 14q3 3 6 1M-22 13q4 3 7 0"/>
-        </g>`;
-  } else {
-    for (const [cx, h, lean] of [[-0.42, 0.42, -0.1], [-0.2, 0.62, -0.05], [0.05, 0.75, 0.03], [0.28, 0.55, 0.08], [0.48, 0.36, 0.12]]) {
-      const [bx, by, w] = [cx * r, r * 0.42, r * 0.1];
-      const [tx, ty] = [bx + lean * r, by - h * r];
-      inside += `<path fill="#ffb4e6" d="M${r1(bx - w)} ${r1(by)}L${r1(bx - w + lean * r * 0.7)} ${r1(ty + r * 0.16)}L${r1(tx)} ${r1(ty)}L${r1(bx)} ${r1(by)}Z"/><path fill="#c06ad8" d="M${r1(bx)} ${r1(by)}L${r1(tx)} ${r1(ty)}L${r1(bx + w + lean * r * 0.7)} ${r1(ty + r * 0.16)}L${r1(bx + w)} ${r1(by)}Z"/>`;
-    }
+/** The armadillo on its island's shore, facing west, its shell banded pink crystal; about 60 long, its feet at 0. */
+const ARMADILLO = (() => {
+  const at = (deg: number, k = 1) => `${r1(-Math.cos((deg * Math.PI) / 180) * 21 * k)} ${r1(-9 - Math.sin((deg * Math.PI) / 180) * 21 * k)}`;
+  let shell = `<path fill="#d0489c" d="M-21 -7C-22 -40 22 -40 21 -7C12 -2 -12 -2 -21 -7Z"/>`;
+  const tones = ['#e05aa8', '#f078bc', '#ff9ccc', '#f48ac4', '#ee74b8', '#e464ae', '#d8509f'];
+  for (let i = 0; i < 7; i++) {
+    const [a, b] = [i ? 38 + i * 19 : 4, i === 6 ? 176 : 57 + i * 19];
+    const foot = (deg: number) => r1(-Math.cos((deg * Math.PI) / 180) * 10);
+    shell += `<path fill="${tones[i]}" stroke="#fff0f8" stroke-width="1.5" stroke-linejoin="round" d="M${at(a, 1.06)}Q${at((a + b) / 2, 1.14)} ${at(b, 1.06)}Q${r1((foot(b) - Math.cos((b * Math.PI) / 180) * 21) / 1.6)} -10 ${foot(b)} -4L${foot(a)} -4Q${r1((foot(a) - Math.cos((a * Math.PI) / 180) * 21) / 1.6)} -10 ${at(a, 1.06)}Z"/>`;
   }
+  return `<path fill="#d8947c" d="M17 -13C27 -12 34 -7 41 -1C32 -3 24 -4 17 -6Z"/><path fill="none" stroke="#f070b8" stroke-width="2" d="M24 -11.5L23 -4.6M30 -8.6L28.6 -4"/><path fill="#c4806c" d="M-13 -6H-5L-6 0H-15ZM7 -6H15L14 0H5Z"/><path fill="#e0a58c" d="M-16 -18C-26 -21 -33 -15 -42 -7C-42 -4 -39 -4 -36 -5C-28 -6 -20 -6 -14 -8Z"/><path fill="#b87868" d="M-26 -18C-30 -25 -28 -30 -25 -30C-22 -28 -21 -22 -22 -18Z"/><circle cx="-31" cy="-13" r="1.5" fill="#20142c"/><circle cx="-41.4" cy="-5.8" r="1.7" fill="#6a4454"/>${shell}`;
+})();
+
+/** A geode broken open toward us: rough knobbly stone, bands of agate, and a glowing bed of amethyst points. */
+function geode(x: number, y: number, r: number, delay: number): string {
+  const rand = seeded(Math.round(x + y * 3));
+  const N = 20;
+  const knobs = Array.from({ length: N }, () => 0.94 + rand() * 0.14);
+  const wander = Array.from({ length: N }, () => 0.985 + rand() * 0.03);
+  const at = (i: number, k: number, dy = 0, lumps = wander) => {
+    const a = (i / N) * Math.PI * 2 + 0.2;
+    return `${r1(Math.cos(a) * r * k * lumps[i % N])} ${r1(Math.sin(a) * r * k * 0.9 * lumps[i % N] + dy)}`;
+  };
+  const ring = (k: number, dy = 0, lumps = wander) => 'M' + Array.from({ length: N }, (_, i) => at(i, k, dy, lumps)).join('L') + 'Z';
+  // The stone's side showing under the rim, facet by facet.
+  let stone = `<path fill="#5c5068" d="${ring(1.17, r * 0.2, knobs)}"/>`;
+  const tones = ['#8d7f8c', '#766879', '#9c8c93', '#82737f'];
+  for (let i = 0; i < N; i++) {
+    const low = Math.sin(((i + 0.5) / N) * Math.PI * 2 + 0.2) > 0.1;
+    const tone = tones[Math.floor(rand() * tones.length)];
+    stone += `<path fill="${low ? toward(tone, '#4e4460', 0.35) : tone}" d="M${at(i, 0.99)}L${at(i, 1.17, r * 0.12, knobs)}L${at(i + 1, 1.17, r * 0.12, knobs)}L${at(i + 1, 0.99)}Z"/>`;
+  }
+  const bands = ([[1, '#54475f'], [0.96, '#f3e6e4'], [0.915, '#a3a2d6'], [0.885, '#fbf4fa'], [0.835, '#cf9be2'], [0.8, '#f0d8f6'], [0.77, '#6a32b4']] as [number, string][]).map(([k, c]) => `<path fill="${c}" d="${ring(k)}"/>`).join('');
+  // Points growing in from the wall, ring inside ring, paler the deeper they stand.
+  let points = '';
+  const rows: [number, number, number, string, string][] = [[0.76, 0.3, 22, '#a856ee', '#6a2cc0'], [0.55, 0.28, 16, '#cb7cf6', '#8a44d8'], [0.34, 0.26, 10, '#f3b4ff', '#b566ee']];
+  for (const [from, long, count, lit, dim] of rows)
+    for (let i = 0; i < count; i++) {
+      const a = ((i + rand() * 0.6) / count) * Math.PI * 2;
+      const [c, s] = [Math.cos(a) * r, Math.sin(a) * r * 0.9];
+      const inner = from - long * (0.75 + rand() * 0.5);
+      const w = (2.1 / count) * from;
+      const p = (k: number, side: number) => `${r1(c * k - s * side)} ${r1(s * k + c * side)}`;
+      points += `<path fill="${lit}" d="M${p(from, -w)}L${p(inner + 0.07, -w * 0.8)}L${p(inner, 0)}L${p(from, w * 0.1)}Z"/><path fill="${dim}" d="M${p(from, w * 0.1)}L${p(inner, 0)}L${p(inner + 0.09, w * 0.8)}L${p(from, w)}Z"/>`;
+    }
   return `
       <g transform="translate(${x} ${y})"><g class="bd-bob" style="animation-delay:${delay}s">
-        <path fill="#6a607c" d="${ring(1.12, 0.94, r * 0.16)}"/><path fill="#8d829c" d="${ring(1.08, 0.88, r * 0.05)}"/><path fill="#f4e6f2" d="${ring(1, 0.84, 0)}"/>
-        <path fill="#b878e4" d="${ring(0.86, 0.82, 0)}"/><path fill="#7a50bc" d="${ring(0.72, 0.8, r * 0.02)}"/>${inside}
-        <path fill="#8d829c" d="M${r1(r * 1.22)} ${r1(r * 0.5)}l${r1(r * 0.12)} ${r1(-r * 0.05)}l${r1(r * 0.05)} ${r1(r * 0.13)}l${r1(-r * 0.13)} ${r1(r * 0.06)}Z"/><path fill="#a050d8" d="M${r1(-r * 1.3)} ${r1(r * 0.34)}l${r1(r * 0.17)} ${r1(-r * 0.08)}l${r1(r * 0.03)} ${r1(r * 0.12)}Z"/>
+        ${stone}${bands}<path fill="url(#bd-spire-glow)" d="${ring(0.76)}"/>${points}
       </g></g>`;
 }
 
-/** The whale, facing east in a 200x90 box, amethyst along her back. The arrival's in style.css is the same drawing. */
-const WHALE = `<path fill="#5c5cae" d="M190 46C187 31 162 22 130 22C94 22 62 35 28 41L6 21C4 33 9 42 17 47C9 52 5 61 8 71L33 53C66 63 110 68 148 63C174 60 191 56 190 46Z"/><path fill="#7676c2" d="M190 46C180 42 150 40 120 43C90 46 60 50 33 53C66 63 110 68 148 63C174 60 191 56 190 46Z"/><path fill="#cfc4ec" d="M189 50C170 54 140 55 112 56C126 65 170 62 189 50Z"/><path fill="#6666b8" d="M136 56L110 86C128 83 146 72 154 58Z"/><path fill="#a050d8" d="M57.4 37.8L56.3 34.0L57.8 32.0L60.4 37.0zM63.4 36.2L61.5 30.6L62.4 27.4L66.4 35.4zM69.4 34.5L68.0 30.1L69.3 27.7L72.4 33.7zM74.6 32.9L72.0 25.5L73.0 21.1L78.4 32.1zM82.4 31.2L80.5 25.6L81.4 22.4L85.4 30.4zM87.6 29.7L84.2 20.5L84.7 14.9L91.4 28.9zM94.6 28.4L92.2 21.6L93.5 17.6L98.4 27.6zM100.6 27.4L96.6 17.0L96.8 10.6L104.4 26.6zM107.6 26.3L105.0 18.9L106.0 14.5L111.4 25.5zM113.6 25.8L110.2 16.6L110.7 11.0L117.4 25.0zM121.4 25.2L119.5 19.6L120.4 16.4L124.4 24.4zM126.6 25.2L124.2 18.4L125.5 14.4L130.4 24.4zM133.4 25.6L132.0 21.2L133.3 18.8L136.4 24.8z"/><path fill="#ffb4e6" d="M60.2 37.0L57.8 32.0L61.2 34.3L62.6 37.0zM66.2 35.4L62.4 27.4L66.5 31.0L68.6 35.4zM72.2 33.7L69.3 27.7L73.0 30.4L74.6 33.7zM78.2 32.1L73.0 21.1L78.6 26.1L81.4 32.1zM85.2 30.4L81.4 22.4L85.5 26.0L87.6 30.4zM91.2 28.9L84.7 14.9L90.9 21.2L94.4 28.9zM98.2 27.6L93.5 17.6L98.8 22.1L101.4 27.6zM104.2 26.6L96.8 10.6L103.5 17.8L107.4 26.6zM111.2 25.5L106.0 14.5L111.6 19.5L114.4 25.5zM117.2 25.0L110.7 11.0L116.9 17.3L120.4 25.0zM124.2 24.4L120.4 16.4L124.5 20.0L126.6 24.4zM130.2 24.4L125.5 14.4L130.8 18.9L133.4 24.4zM136.2 24.8L133.3 18.8L137.0 21.5L138.6 24.8z"/><path fill="#c9c4f4" d="M156 32h3v2h-3zM144 36h2.4v2h-2.4zM168 37h2.4v2h-2.4zM130 33h2.4v2h-2.4zM118 38h3v2h-3zM104 34h2.4v2h-2.4zM92 41h3v2h-3zM76 41h2.4v2h-2.4zM150 45h2.4v2h-2.4zM60 45h2.4v2h-2.4z"/><circle cx="173" cy="49" r="1.9" fill="#1c1838"/>`;
+/** The natural arch of crystal: one great bent, faceted crystal standing over the whole scene, its feet lost in the haze. */
+function crystalArch(cx: number, crown: number, span: number, foot: number): string {
+  const rand = seeded(83);
+  const N = 26;
+  const ribs = Array.from({ length: N + 1 }, (_, i) => {
+    const a = Math.PI * (1 - i / N);
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const mid: [number, number] = [cx + Math.sign(c) * Math.abs(c) ** 0.72 * span, crown + (1 - s) ** 1.2 * (foot - crown)];
+    const out: [number, number] = [c * 0.9 + (Math.abs(c) > 0.98 ? Math.sign(c) * 0.1 : 0), -s];
+    const thick = 34 + 30 * Math.abs(i / N - 0.5) * 2 + rand() * 9;
+    // Across the band: outer edge, two ridges, inner edge.
+    return [1, 0.35 + rand() * 0.14, -0.35 + rand() * 0.14, -1].map((k): [number, number] => [mid[0] + out[0] * thick * k, mid[1] + out[1] * thick * k]);
+  });
+  let faces = '';
+  for (let i = 0; i < N; i++)
+    for (let k = 0; k < 3; k++) {
+      const quad = [ribs[i][k], ribs[i + 1][k], ribs[i + 1][k + 1], ribs[i][k + 1]];
+      const y = quad.reduce((t, q) => t + q[1], 0) / 4;
+      const t = Math.min(1, Math.max(0, (y - crown + 40) / (foot - crown)));
+      const base = [['#dcbcf8', '#b99aec'], ['#c8a0f2', '#ab88e4'], ['#a988e6', '#957cda']][k];
+      const color = toward(toward(toward(base[0], base[1], t), '#8f78d4', rand() * 0.14), '#d6bce8', t ** 1.6 * 0.85);
+      // The feet thin away to nothing in the haze.
+      const show = Math.min(1, Math.max(0, (0.98 - t) / 0.4));
+      faces += `<path fill="${color}" ${show < 1 ? `opacity="${r1(show * 10) / 10}"` : `stroke="${color}" stroke-width="1" stroke-linejoin="round"`} d="M${quad.map(([a, b]) => `${r1(a)} ${r1(b)}`).join('L')}Z"/>`;
+    }
+  const sprout = (x: number, y: number, w: number, h: number, lean: number) => amethystSpire(x, y, w, h, lean, 'arch');
+  return `${sprout(cx - span * 0.86, crown + 150, 34, 150, -0.24)}${sprout(cx - span * 0.74, crown + 92, 42, 158, -0.1)}${sprout(cx - span * 0.6, crown + 56, 30, 104, 0.05)}${sprout(cx + span * 0.68, crown + 74, 38, 126, 0.12)}${sprout(cx + span * 0.82, crown + 126, 32, 124, 0.26)}${faces}`;
+}
+
+/** The geode island: a huge geode broken open like a bowl, crystals standing at its back, a spring running down to its pool, and the pool spilling through the break in its rim, down into the haze. The armadillo stands on the shore. */
+function geodeIsland(x: number, y: number, w: number, long: number): string {
+  const rand = seeded(29);
+  const [N, rx, ry] = [28, w / 2, w * 0.23];
+  const jag = Array.from({ length: N }, () => (rand() - 0.5) * 0.035);
+  const BREAK = 0.98;
+  const near = (a: number) => Math.exp(-(((a - BREAK) / 0.24) ** 2));
+  const at = (a: number, k: number, dy = 0): [number, number] => [Math.cos(a) * rx * k, Math.sin(a) * ry * k + dy];
+  const pt = (p: [number, number]) => `${r1(p[0])} ${r1(p[1])}`;
+  const way = (i: number) => (i / N) * Math.PI * 2;
+  const ring = (k: number, dy = 0) => 'M' + Array.from({ length: N }, (_, i) => pt(at(way(i), k * (1 + jag[i]), dy))).join('L') + 'Z';
+  // The crust, facet by facet, down to a blunt foot.
+  const LEVELS: [number, number][] = [[1, 0], [1.05, 0.1], [0.92, 0.27], [0.62, 0.42], [0.2, 0.52]];
+  const knob = Array.from({ length: 5 * N }, () => 0.94 + rand() * 0.12);
+  const side = (i: number, l: number): [number, number] => at(way(i), LEVELS[l][0] * (l ? knob[l * N + (i % N)] : 1 + jag[i % N]), LEVELS[l][1] * w * (l ? knob[l * N + ((i * 7) % N)] : 1));
+  let crust = '';
+  for (let l = 3; l >= 0; l--)
+    for (let i = 0; i < N / 2; i++) {
+      const tone = toward(['#8d7f8c', '#766879', '#9c8c93', '#82737f'][Math.floor(rand() * 4)], '#4e4460', 0.12 + l * 0.17);
+      crust += `<path fill="${tone}" stroke="${tone}" stroke-width="0.8" d="M${pt(side(i, l))}L${pt(side(i + 1, l))}L${pt(side(i + 1, l + 1))}L${pt(side(i, l + 1))}Z"/>`;
+    }
+  const point = (px: number, py: number, wx: number, wy: number, lean = 0) => `<path fill="#e79cff" d="M${r1(px - wx)} ${r1(py)}L${r1(px + lean)} ${r1(py - wy)}L${r1(px + wx * 0.15)} ${r1(py)}Z"/><path fill="#a050e0" d="M${r1(px + wx * 0.15)} ${r1(py)}L${r1(px + lean)} ${r1(py - wy)}L${r1(px + wx)} ${r1(py)}Z"/>`;
+  let hung = '';
+  for (const [k, d, l] of [[-0.62, 0.3, 26], [-0.2, 0.45, 32], [0.16, 0.47, 24], [0.74, 0.24, 20]]) for (const s of [-1, 0, 1]) hung += point(k * rx + s * 7, d * w - Math.abs(s) * 3, 4.5, -l * (s ? 0.6 : 1), s * 7 + k * 8);
+  const bands = ([[1, '#54475f'], [0.975, '#f3e6e4'], [0.95, '#a3a2d6'], [0.93, '#fbf4fa'], [0.9, '#cf9be2'], [0.875, '#f0d8f6'], [0.85, '#5a2cb4']] as [number, string][]).map(([k, c]) => `<path fill="${c}" d="${ring(k)}"/>`).join('');
+  // Points lining the wall: the far ones stand behind everything inside, the near ones in front.
+  let [far, front] = ['', ''];
+  for (let i = 0; i < 44; i++) {
+    const a = (i / 44) * Math.PI * 2;
+    if (near(a) > 0.1) continue;
+    const [px, py] = at(a, 0.8, w * 0.03);
+    const piece = point(px, py, w * 0.014, w * (0.05 + rand() * 0.03), -Math.cos(a) * w * 0.02);
+    if (Math.sin(a) > 0.2) front += piece;
+    else far += piece;
+  }
+  const stand = ([[-0.56, 17, 52, -0.16], [-0.38, 22, 92, -0.1], [-0.2, 18, 70, -0.05], [0.02, 28, 134, 0], [0.22, 20, 84, 0.06], [0.4, 23, 104, 0.1], [0.58, 16, 58, 0.18]] as [number, number, number, number][]).map(([k, cw, h, lean]) => amethystSpire(k * rx, -ry * 0.62 * Math.sqrt(1 - k * k) + 8, (cw * w) / 230, (h * w) / 230, lean, 'isle')).join('');
+  const shore = Array.from({ length: 40 }, (_, i) => {
+    const a = way((i / 40) * N);
+    return pt(at(a, Math.min(0.99, 0.45 + 0.04 * Math.sin(a * 3 + 0.6) + 0.75 * Math.exp(-(((a - BREAK) / 0.2) ** 2))), w * 0.02));
+  });
+  const water = `M${shore.join('L')}Z`;
+  // Three broken slabs, each lying skewed on the one below, crystal at their ends, and the water running down over them unbroken.
+  const step = w * 0.052;
+  const slab = (cy: number, left: number, right: number, h: number) => `${point(-left - 2, cy + h, w * 0.013, w * 0.07, -5)}${point(right + 2, cy + h, w * 0.013, w * 0.085, 6)}<path fill="#6c6072" d="M${r1(-left)} ${r1(cy + 1)}L${r1(-left * 0.3)} ${r1(cy + 3)}L${r1(right)} ${r1(cy - 1)}L${r1(right + 4)} ${r1(cy + h - 2)}L${r1(right * 0.4)} ${r1(cy + h + 3)}L${r1(-left - 3)} ${r1(cy + h)}Z"/><path fill="#5c5066" d="M${r1(right * 0.45)} ${r1(cy + 1)}L${r1(right)} ${r1(cy - 1)}L${r1(right + 4)} ${r1(cy + h - 2)}L${r1(right * 0.4)} ${r1(cy + h + 3)}Z"/><path fill="#a093a4" d="M${r1(-left)} ${r1(cy + 1)}L${r1(-left * 0.6)} ${r1(cy - 7)}L${r1(right * 0.7)} ${r1(cy - 8)}L${r1(right)} ${r1(cy - 1)}L${r1(-left * 0.3)} ${r1(cy + 3)}Z"/>`;
+  const topY = -ry * 0.62;
+  const run = (k: number) => w * (0.022 + k * 0.004);
+  const down = [0, 1, 2, 3].map((k) => [run(k), topY + k * step] as const);
+  const ledges = ([[0.055, 0.068], [0.088, 0.074], [0.096, 0.112]] as const).map(([l, q], k) => slab(topY + k * step, w * l, w * q, step)).join('')
+    + `<path fill="#f3d9fc" d="M${r1(-run(0))} ${r1(topY - 6)}${down.slice(0, 3).map(([q, y]) => `L${r1(-q)} ${r1(y)}L${r1(-q - 1)} ${r1(y + step - 5)}`).join('')}L${r1(-run(3) - 2)} ${r1(topY + 3 * step + 3)}H${r1(run(3) + 2)}${down.slice(0, 3).reverse().map(([q, y]) => `L${r1(q + 1)} ${r1(y + step - 5)}L${r1(q)} ${r1(y)}`).join('')}L${r1(run(0))} ${r1(topY - 6)}Z"/><path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" d="${[0, 1, 2].map((k) => `M-3 ${r1(topY + k * step + 1)}v${r1(step * 0.55)}M2.5 ${r1(topY + k * step + 3)}v${r1(step * 0.4)}`).join('')}"/><path fill="none" stroke="#c48af0" stroke-width="1.2" d="${[0, 1, 2].map((k) => `M${r1(-run(k))} ${r1(topY + k * step)}q${r1(run(k))} 3 ${r1(2 * run(k))} 0`).join('')}"/>`;
+  const [lx, ly] = at(BREAK, 0.99, w * 0.02);
+  const fw = w * 0.17;
+  const body = `M${r1(-fw / 2)} -4C${r1(-fw / 2 + 2)} 34 ${r1(-fw * 0.62)} ${r1(long * 0.5)} ${r1(-fw * 0.78)} ${long}H${r1(fw * 0.8)}C${r1(fw * 0.66)} ${r1(long * 0.5)} ${r1(fw / 2 + 3)} 34 ${r1(fw / 2)} -8Z`;
+  const lap = 110;
+  let streaks = '';
+  for (let i = 0; i < 8; i++) {
+    const sx = (rand() - 0.5) * fw * 1.25;
+    const [sy, sl] = [rand() * lap, 26 + rand() * 44];
+    for (let k = -1; k * lap < long; k++) streaks += `M${r1(sx)} ${r1(sy + k * lap)}v${r1(sl)}`;
+  }
+  const [ax, ay] = at(2.25, 0.63, w * 0.03);
+  return `
+      <g transform="translate(${x} ${y})"><g class="bd-bob" style="animation-delay:-2s">${hung}${crust}${bands}<path fill="#d9c0ee" d="${ring(0.8, w * 0.025)}"/>${stand}${far}
+        <path fill="#8a62c8" stroke="#8a62c8" stroke-width="7" stroke-linejoin="round" d="${water}"/><path fill="#c48af0" d="${water}"/><ellipse cx="-4" cy="${r1(w * 0.03)}" rx="${r1(w * 0.15)}" ry="${r1(ry * 0.27)}" fill="#ecc6fb"/><path fill="none" stroke="#fff4ff" stroke-width="1.6" opacity="0.8" d="${water}M${r1(-w * 0.13)} ${r1(w * 0.03)}q${r1(w * 0.05)} -5 ${r1(w * 0.1)} 0t${r1(w * 0.1)} 0M${r1(w * 0.02)} ${r1(w * 0.065)}q${r1(w * 0.04)} -4 ${r1(w * 0.08)} 0"/>
+        ${ledges}<g transform="translate(${pt([ax, ay])}) scale(${r1((w / 230) * 8.5) / 10})">${ARMADILLO}</g>${front}
+        <clipPath id="bd-spire-pour"><path d="${body}"/></clipPath><mask id="bd-spire-thin"><rect x="${r1(-w)}" y="-10" width="${r1(w * 2)}" height="${long}" fill="url(#bd-spire-gone)"/></mask>
+        <g transform="translate(${pt([lx, ly])})"><g mask="url(#bd-spire-thin)"><path fill="#f0ccfa" opacity="0.9" d="${body}"/><g clip-path="url(#bd-spire-pour)"><g class="bd-pour" style="--len:${lap}px"><path fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" opacity="0.9" d="${streaks}"/></g></g></g></g>
+      </g></g>`;
+}
+
+/** The whale, facing east in a 200x90 box, amethyst along her back, a pale throat with its long grooves under the line of her mouth. */
+const WHALE = `<path fill="#5c5cae" d="M190 46C187 31 162 22 130 22C94 22 62 35 28 41C20 36 14 28 6 20C3 32 8 42 17 47C9 52 4 61 7 72C16 67 24 59 33 53C66 63 110 68 148 63C174 60 191 56 190 46Z"/><path fill="#7676c2" d="M190 46C180 42 150 40 120 43C90 46 60 50 33 53C66 63 110 68 148 63C174 60 191 56 190 46Z"/><path fill="#d9cdf0" d="M190 46.6C181 50.6 169 51.6 159 49.4C150 56 130 60 100 61C120 66 136 65 148 63C174 60 191 56 190 46.6Z"/><path fill="none" stroke="#a294d2" stroke-width="0.9" stroke-linecap="round" d="M186 52C172 56 152 58 130 61M183 54.8C170 58.6 152 60.6 134 62.8M176 57.6C164 60.4 152 62 142 63.4"/><path fill="none" stroke="#2c2858" stroke-width="1.3" stroke-linecap="round" d="M189.6 46.8C181 50.6 169 51.6 158.6 48.6"/><path fill="#6c6cbc" d="M138 55C133 66 121 78 107 86.4C105 88 107 90 110 89.4C130 85 149 73 158 57Z"/><path fill="#8a88d0" d="M138 55C133 66 121 78 107 86.4C122 80 138 69 146 56Z"/><path fill="#a050d8" d="M57.4 37.8L56.3 34.0L57.8 32.0L60.4 37.0zM63.4 36.2L61.5 30.6L62.4 27.4L66.4 35.4zM69.4 34.5L68.0 30.1L69.3 27.7L72.4 33.7zM74.6 32.9L72.0 25.5L73.0 21.1L78.4 32.1zM82.4 31.2L80.5 25.6L81.4 22.4L85.4 30.4zM87.6 29.7L84.2 20.5L84.7 14.9L91.4 28.9zM94.6 28.4L92.2 21.6L93.5 17.6L98.4 27.6zM100.6 27.4L96.6 17.0L96.8 10.6L104.4 26.6zM107.6 26.3L105.0 18.9L106.0 14.5L111.4 25.5zM113.6 25.8L110.2 16.6L110.7 11.0L117.4 25.0zM121.4 25.2L119.5 19.6L120.4 16.4L124.4 24.4zM126.6 25.2L124.2 18.4L125.5 14.4L130.4 24.4zM133.4 25.6L132.0 21.2L133.3 18.8L136.4 24.8z"/><path fill="#ffb4e6" d="M60.2 37.0L57.8 32.0L61.2 34.3L62.6 37.0zM66.2 35.4L62.4 27.4L66.5 31.0L68.6 35.4zM72.2 33.7L69.3 27.7L73.0 30.4L74.6 33.7zM78.2 32.1L73.0 21.1L78.6 26.1L81.4 32.1zM85.2 30.4L81.4 22.4L85.5 26.0L87.6 30.4zM91.2 28.9L84.7 14.9L90.9 21.2L94.4 28.9zM98.2 27.6L93.5 17.6L98.8 22.1L101.4 27.6zM104.2 26.6L96.8 10.6L103.5 17.8L107.4 26.6zM111.2 25.5L106.0 14.5L111.6 19.5L114.4 25.5zM117.2 25.0L110.7 11.0L116.9 17.3L120.4 25.0zM124.2 24.4L120.4 16.4L124.5 20.0L126.6 24.4zM130.2 24.4L125.5 14.4L130.8 18.9L133.4 24.4zM136.2 24.8L133.3 18.8L137.0 21.5L138.6 24.8z"/><path fill="#c9c4f4" d="M156 32h3v2h-3zM144 36h2.4v2h-2.4zM168 37h2.4v2h-2.4zM130 33h2.4v2h-2.4zM118 38h3v2h-3zM104 34h2.4v2h-2.4zM92 41h3v2h-3zM76 41h2.4v2h-2.4zM150 45h2.4v2h-2.4zM60 45h2.4v2h-2.4z"/><ellipse cx="154.5" cy="44.6" rx="4" ry="2.9" fill="#a9a5e6"/><ellipse cx="154.8" cy="44.8" rx="2.7" ry="2.2" fill="#1c1838"/><circle cx="155.8" cy="44" r="0.7" fill="#ffffff"/>`;
 
 /** A floating island of the board's stone, amethyst hanging beneath, with a crystal standing on it if `gem` gives its colors. */
 function crystalSlab(x: number, y: number, w: number, gem?: [string, string, string]): string {
@@ -2874,7 +2995,29 @@ function crystalSlab(x: number, y: number, w: number, gem?: [string, string, str
   return `<g>${shards}<rect x="${r1(x0)}" y="${r1(y)}" width="${w}" height="${r1(face)}" fill="#75658a"/><path fill="#bfb3cb" d="M${r1(x0)} ${y}H${r1(x1)}L${r1(x1 - sk)} ${r1(y - dep)}H${r1(x0 + sk)}Z"/><path fill="none" stroke="#9b8cab" stroke-width="2" d="${seams}"/>${stand}</g>`;
 }
 
-function spiresBackdrop(): string {
+/** Still water on the floor among the spires' feet, the islands' own purple: a stone shore round it that crystal grows out of, rings if a fall lands there. */
+function mistPool(x: number, y: number, w: number, lands = false): string {
+  const h = w * 0.27;
+  // The water's edge, wandering; `k` times as big, for the shore round it.
+  const edge = (k: number, dy = 0) => {
+    const at = Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * Math.PI * 2;
+      const r = 0.58 * (1 + 0.09 * Math.sin(a * 2 + x) + 0.05 * Math.sin(a * 3 - x));
+      return `${r1(Math.cos(a) * r * w * k)} ${r1(Math.sin(a) * r * h * k + dy)}`;
+    });
+    return `M${at.join('L')}Z`;
+  };
+  // Each clump stands in its own stones.
+  const clump = (k: number, dy: number, s: number) =>
+    amethystSpire(k * w - 7 * s, dy * h, 9 * s, 26 * s, -0.22, 'isle') + amethystSpire(k * w + 8 * s, dy * h + 1, 8 * s, 20 * s, 0.26, 'isle') + amethystSpire(k * w, dy * h + 2, 12 * s, 42 * s, 0.02, 'isle') +
+    `<path fill="#a884c8" d="M${r1(k * w - 19 * s)} ${r1(dy * h + 6 * s)}l${r1(5 * s)} ${r1(-7 * s)}l${r1(9 * s)} ${r1(-2 * s)}l${r1(7 * s)} ${r1(3 * s)}l${r1(9 * s)} ${r1(-3 * s)}l${r1(8 * s)} ${r1(8 * s)}l${r1(-9 * s)} ${r1(5 * s)}h${r1(-20 * s)}z"/>`;
+  const rings = lands
+    ? [0.12, 0.23, 0.35].map((k, i) => `<ellipse rx="${r1(w * k)}" ry="${r1(h * k)}" fill="none" stroke="#ffffff" stroke-width="2.4" opacity="${0.9 - i * 0.25}"/>`).join('')
+    : `<path fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.6" d="M${r1(-w * 0.2)} ${r1(-h * 0.08)}q${r1(w * 0.07)} -4 ${r1(w * 0.14)} 0t${r1(w * 0.14)} 0M${r1(-w * 0.04)} ${r1(h * 0.2)}q${r1(w * 0.06)} -4 ${r1(w * 0.12)} 0"/>`;
+  return `<g transform="translate(${x} ${y})"><path fill="#b48fd0" d="${edge(1.42, 9)}"/><path fill="#d2aade" d="${edge(1.38)}"/><path fill="#e6c6ea" d="${edge(1.1)}"/>${clump(-0.6, -0.42, w / 260)}${clump(0.44, -0.62, w / 330)}<path fill="url(#bd-spire-pool)" stroke="#f8e6ff" stroke-width="2.5" d="${edge(1)}"/>${rings}${clump(0.68, 0.36, w / 300)}</g>`;
+}
+
+function spiresBackdrop(arriving = false): string {
   const rand = seeded(47);
   let glints = '';
   for (let i = 0; i < 16; i++) {
@@ -2893,28 +3036,47 @@ function spiresBackdrop(): string {
       <linearGradient id="bd-spire-beam" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#ff1f9c" stop-opacity="0"/><stop offset="0.35" stop-color="#ff1f9c" stop-opacity="0.5"/><stop offset="0.5" stop-color="#ffe3f4"/><stop offset="0.65" stop-color="#ff1f9c" stop-opacity="0.5"/><stop offset="1" stop-color="#ff1f9c" stop-opacity="0"/>
       </linearGradient>
+      <radialGradient id="bd-spire-glow"><stop offset="0" stop-color="#f7bcff"/><stop offset="0.45" stop-color="#b45cf0"/><stop offset="1" stop-color="#4a1f9a"/></radialGradient>
+      <radialGradient id="bd-spire-pool"><stop offset="0" stop-color="#cf96f8"/><stop offset="0.6" stop-color="#ac68ec"/><stop offset="1" stop-color="#7c3cd4"/></radialGradient>
+      <linearGradient id="bd-spire-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfa6dc" stop-opacity="0"/><stop offset="0.3" stop-color="#c99fd8" stop-opacity="0.85"/><stop offset="1" stop-color="#b98fd0"/></linearGradient>
+      <linearGradient id="bd-spire-gone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="0.45" stop-color="#ccc"/><stop offset="1" stop-color="#000"/></linearGradient>
+      ${spireInk('arch', [['#ecc4f8', '#cda6ee'], ['#d2a6f2', '#b48ce6'], ['#ac86e2', '#9a7cda']], 1)}
       ${spireInk('far', [['#c4b0f0', '#b9a8ea'], ['#b5a2ea', '#ae9ee4'], ['#a596e2', '#a295de']], 0.6)}
       ${spireInk('mid', [['#f0b4ea', '#c48ee4'], ['#d79ae6', '#ab7adc'], ['#b482da', '#9068cc']], 0.82)}
+      ${spireInk('isle', [['#ffc4f4', '#a458e0'], ['#ea98ee', '#8644cc'], ['#bc70e0', '#5f2fb0']], 1).replace(/stop-opacity="0"/g, '')}
       ${spireInk('near', [['#ffc4ec', '#cc80e4'], ['#ee9ce4', '#a864d8'], ['#c078dc', '#7c4cc0']], 1)}
     </defs>
     <rect width="1600" height="900" fill="url(#bd-spire-sky)"/>
     <g class="bd-layer" data-depth="0.06">
       ${spires([[-300, 90, 640, 0.02], [-60, 70, 520, -0.03], [150, 96, 760, 0.03], [390, 64, 560, -0.02], [600, 84, 660, 0.02], [800, 56, 470, 0], [990, 88, 700, -0.02], [1210, 66, 560, 0.03], [1420, 94, 780, -0.03], [1660, 72, 600, 0.02], [1880, 88, 700, 0]], 900, 'far')}
     </g>
+    <g class="bd-layer" data-depth="0.1">
+      ${crystalArch(800, 92, 505, 660)}
+    </g>
     <g class="bd-layer" data-depth="0.14">
-      <g class="bd-drift bd-swim" style="--x:-640px;--y:34px;--delay:-46s;--dur:120s"><g opacity="0.9"><g transform="translate(230 0) scale(2.1)">${WHALE}</g><g transform="translate(40 120) scale(0.9)">${WHALE}</g></g></g>
-      ${geode(1400, 150, 44, -3, false)}
+      <g class="bd-drift bd-swim" data-live="5 0.29" style="--x:-640px;--y:34px;--delay:-46s;--dur:120s"><g opacity="0.9"><g transform="translate(230 0) scale(2.1)">${WHALE}</g><g transform="translate(40 120) scale(0.9)">${WHALE}</g></g></g>
+      ${geode(1424, 168, 46, -3)}
+      ${geode(196, 196, 38, -6)}
     </g>
     <g class="bd-layer" data-depth="0.22">
       ${spires([[-260, 120, 620, 0.04], [40, 130, 700, 0.05], [300, 84, 400, -0.04], [1290, 92, 430, 0.05], [1540, 136, 720, -0.05], [1830, 120, 640, 0.02]], 930, 'mid')}
       <rect x="-400" y="520" width="2400" height="380" fill="url(#bd-spire-haze)"/>
+      <path fill="url(#bd-spire-floor)" d="M-400 640l170 -14l210 22l190 -26l240 20l230 -24l250 22l210 -18l240 24l200 -20l260 16l400 -10V900H-400z"/>
+      <path fill="#dbb6e4" opacity="0.35" d="M40 700l190 -26l150 30l-200 22zM660 690l170 -22l200 26l-190 20zM1080 800l220 -24l160 34l-230 18zM520 830l150 -18l130 26l-170 14z"/>
+      ${mistPool(560, 640, 190)}${mistPool(330, 760, 250)}${mistPool(900, 742, 230)}
     </g>
     <g class="bd-layer" data-depth="0.38">
-      ${geode(545, 470, 70, 0, true)}
-      ${geode(1262, 475, 56, -5, false)}
-      <rect x="292" y="577" width="1016" height="26" fill="url(#bd-spire-beam)"/>
+      ${mistPool(arriving ? 1330 : 1236, 706, 300, true)}
+      ${geodeIsland(arriving ? 1262 : 1168, 392, 250, 300)}
+      ${geode(418, 420, 62, 0)}
+      ${
+        // The arrival has its own laser under the name.
+        arriving
+          ? ''
+          : `      <rect x="292" y="577" width="1016" height="26" fill="url(#bd-spire-beam)"/>
       ${crystalSlab(270, 640, 200, ['#ffc0e8', '#e07cc8', '#9a4fc4'])}
-      ${crystalSlab(1330, 640, 200, ['#a8f0b8', '#4fcf74', '#2a9450'])}
+      ${crystalSlab(1330, 640, 200, ['#a8f0b8', '#4fcf74', '#2a9450'])}`
+      }
     </g>
     <g class="bd-layer" data-depth="0.56">
       ${spires([[-330, 170, 620, 0.08], [-20, 150, 470, 0.1], [1640, 160, 500, -0.1], [1940, 170, 640, -0.06]], 990, 'near')}

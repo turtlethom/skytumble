@@ -411,18 +411,19 @@ export const SPIRES_AMBIENCE: SoundDef[] = [
     },
   },
   {
-    id: 'foxYawn',
-    name: 'The fox yawning in its geode',
+    id: 'armadilloSnuffle',
+    name: 'The armadillo snuffling by its pool',
     group: WORLD_GROUP,
-    seconds: 2,
+    seconds: 1.8,
     variants: 3,
     weight: 0.7,
-    parts: ['The rarest: a tiny sleepy yawn, a small voice sliding up and down (560 to 800 to 430 Hz) over half a second, and sometimes one little chirp as it settles. Soft, in the hollow of the geode.'],
+    parts: ['The rarest: two to four tiny soft grunts, each a small voice dipping (about 330 to 240 Hz) in under a tenth of a second, then a faint glass tick as its shell settles (1.5 kHz). Soft, in the hollow of the geode.'],
     recipe: (k) => {
       const out = far(k, { tone: 2200, mix: 0.4, seconds: 0.7 });
-      const f = vary(k.rand, 1, 0.05);
-      call(k, { t: 0.05, seconds: 0.55, notes: [560 * f, 800 * f, 430 * f], gain: 0.052 }, out);
-      if (k.rand() < 0.6) call(k, { t: 0.8, seconds: 0.13, notes: [700 * f, 900 * f], gain: 0.038 }, out);
+      const f = vary(k.rand, 1, 0.06);
+      const count = 2 + Math.floor(k.rand() * 3);
+      for (let i = 0, t = 0.05; i < count; i++, t += 0.15 + k.rand() * 0.09) call(k, { t, seconds: 0.09, notes: [330 * f, 290 * f, 240 * f], gain: 0.055 }, out);
+      bar(k, { freq: 1480, t: 0.95 + k.rand() * 0.2, gain: 0.022, decay: 0.3, ratios: [1, 2.76] }, out);
     },
   },
   {

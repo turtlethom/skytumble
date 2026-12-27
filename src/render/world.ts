@@ -1080,7 +1080,7 @@ export class World {
     if (this.scenery instanceof FrostScenery) this.scenery.ridge.group.visible = false;
   }
 
-  /** Amethyst Spires' whale, calf and fox up close (`?sheet=crystal&whale`), without the spires. */
+  /** Amethyst Spires' whale, calf and the armadillo's island up close (`?sheet=crystal&whale`), without the spires. */
   showWhales(): void {
     const { group, update } = makeSpireLifeCloseUp();
     group.position.copy(this.center);

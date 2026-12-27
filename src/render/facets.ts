@@ -7,12 +7,16 @@ export type Paint = (x: number, y: number, z: number) => THREE.Color;
 export class Facets {
   private position: number[] = [];
   private color: number[] = [];
+  private shine: number[] = [];
+  /** How much of its own light each point gives (0: only what falls on it). Set before drawing the pieces it's for. */
+  glow: ((x: number, y: number, z: number) => number) | null = null;
 
   tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, paint: Paint, lift = 1): void {
     for (const p of [a, b, c]) {
       this.position.push(p.x, p.y, p.z);
       const k = paint(p.x, p.y, p.z);
       this.color.push(k.r * lift, k.g * lift, k.b * lift);
+      this.shine.push(this.glow ? this.glow(p.x, p.y, p.z) : 0);
     }
   }
 
@@ -57,6 +61,8 @@ export class Facets {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
+    // Only where something glows, so plain shapes still merge with each other.
+    if (this.shine.some((v) => v > 0)) g.setAttribute('shine', new THREE.Float32BufferAttribute(this.shine, 1));
     g.computeVertexNormals();
     return g;
   }

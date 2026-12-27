@@ -4,7 +4,7 @@ import { BACKDROPS } from './backdrops';
 /**
  * Each world's arrival is its map painting (the user, 2026-12-26: First Glade's was "very basic with only
  * leaves and the name of the world"). Framed closer than on the map: x, y and width in the painting's own 1600x900.
- * Amethyst Spires has a scene of its own in style.css; the Tutorial's studio and the plain sky have none.
+ * The Tutorial's studio and the plain sky have none.
  */
 export const ARRIVAL_SHOTS: Partial<Record<Theme['id'], { world: string; frame: [number, number, number] }>> = {
   forest: { world: 'glade', frame: [100, 15, 1400] },
@@ -17,6 +17,7 @@ export const ARRIVAL_SHOTS: Partial<Record<Theme['id'], { world: string; frame: 
   lagoon: { world: 'cay', frame: [100, 60, 1400] },
   crater: { world: 'cinder', frame: [40, 30, 1500] },
   mine: { world: 'mine', frame: [100, 60, 1400] },
+  crystal: { world: 'crystal', frame: [60, 2, 1480] },
 };
 
 type Bit = [x: number, y: number, size: number, turn: number, color: string];
@@ -84,7 +85,7 @@ function readWay(piece: SVGGraphicsElement, toPainting: DOMMatrix): Alive | null
 }
 
 /**
- * The painting holds still and what lives in it moves, as Amethyst Spires' whale does: whole layers drift across
+ * The painting holds still and what lives in it moves, whole layers drift across
  * (`data-drift` in backdrops.ts), and each animal and windmill goes its own way (`data-live`). Each gets an SVG of its
  * own at its own depth, so the graphics card only moves a finished picture; moving parts inside the painting redraws
  * all of it, and stutters while the level is built. Only legs and wings move inside theirs, which is tiny.

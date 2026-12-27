@@ -2,7 +2,8 @@ import * as THREE from 'three';
 
 /**
  * Where Coral Cay's surroundings go on a level (render/lagoon.ts): every island and every route at sea is
- * settled where it shows clear of the board from all four resting turns of the camera, or stays out.
+ * settled where it shows clear of the board from all four resting turns of the camera, or stays out. Amethyst
+ * Spires' geodes float by the same rules (render/spires.ts, 2026-12-27), with their own distances and shapes.
  *
  * This runs each time a level loads, over some 400,000 spots, so it has to be quick: it once took over half a
  * second, a freeze on every level (2026-12-03). Hence points in one reused array, and each test stopping at the
@@ -41,9 +42,12 @@ export type Box = { x0: number; x1: number; y0: number; y1: number };
 export interface IslandShape {
   radius: number;
   depth: number;
-  /** Where its waterfall pours off: the direction and how far out. */
+  /** Where its waterfall pours off: the direction (from straight at the turn it's framed at, if `faces`) and how far out; 0 for no fall. */
   fallAngle: number;
   fallAt: number;
+  faces?: boolean;
+  /** How high what stands on it reaches (9: palms). */
+  tall?: number;
 }
 
 export interface IslandSpot {
@@ -53,6 +57,8 @@ export interface IslandSpot {
   /** Its size, and how much of the drop to the sea its fall pours. */
   k: number;
   reach: number;
+  /** The turn it was chosen for. */
+  turn: number;
 }
 
 export interface SettleInput {
@@ -68,6 +74,18 @@ export interface SettleInput {
   routes: number[];
   /** The HUD's boxes on screen, in NDC. */
   hud: Box[];
+  /** Other distances and heights than Coral Cay's, and how far apart islands keep. */
+  dists?: number[];
+  tops?: number[];
+  apart?: number;
+  /** No gulls to leave room for. */
+  still?: boolean;
+  /** The first island belongs in the opening view, even with its near side behind the board. */
+  opening?: boolean;
+  /** Every fall runs all the way down wherever a spot allows it, even from turns where only its lower end shows. */
+  wholeFalls?: boolean;
+  /** Whether something else is in the way of an island there. */
+  blocked?: (x: number, top: number, z: number, radius: number, depth: number) => boolean;
 }
 
 /** An island's outline is its sand, its palms' tips and its rock's foot; its body adds its gulls and its rock's waist. */
@@ -209,7 +227,7 @@ export function settle(input: SettleInput): { islands: (IslandSpot | null)[]; ro
       for (const part of [0.15, 0.4, 0.75, 1]) {
         project(v, x, top + drop * part, z);
         if (!behindAt(v)) return false;
-        if (!topSeen && at[2] < 1 && Math.abs(at[0]) < 1.1 && Math.abs(at[1]) < 1.1) return false;
+        if (!topSeen && !input.wholeFalls && at[2] < 1 && Math.abs(at[0]) < 1.1 && Math.abs(at[1]) < 1.1) return false;
       }
     }
     return true;
@@ -292,64 +310,74 @@ export function settle(input: SettleInput): { islands: (IslandSpot | null)[]; ro
   const boxes: Box[][] = views.map(() => []);
   const islands: (IslandSpot | null)[] = input.islands.map(() => null);
   let next = 0;
+  const { dists = ISLAND_DISTS, tops = ISLAND_TOPS, apart = 14 } = input;
+  /** The next island's best spot for a turn. */
+  const seek = (v: number, tucks: boolean, whole = !!input.wholeFalls): (IslandSpot & { seen: (Box | null)[] }) | null => {
+    const isle = input.islands[next];
+    const tall = isle.tall ?? 9;
+    const fallAngle = isle.fallAngle + (isle.faces ? ((1 - v) * Math.PI) / 2 : 0);
+    let best: (IslandSpot & { score: number; seen: (Box | null)[] }) | null = null;
+    for (let deg = 0; deg < 360; deg += 5) {
+      const a = (deg * Math.PI) / 180;
+      for (const dist of dists) {
+        const [x, z] = [Math.cos(a) * dist, Math.sin(a) * dist];
+        if (!free(x, z, isle.radius + apart)) continue;
+        for (const top of tops) {
+          if (hopeless(v, x, top, z, isle.radius)) continue;
+          // The biggest size that frames whole from this turn.
+          for (const k of tucks ? TUCK_SIZES : SIZES) {
+            const [r, d] = [isle.radius * k, isle.depth * k];
+            // Its top (sand, pool, palms) has to show; its rock may tuck behind the board.
+            ring(0, x, top, z, r, 12);
+            ring(12, x, top + tall * k, z, r * 0.6, 4);
+            put(CROWN, x, top - d, z);
+            if (!measure(v) || hud.some((h) => meets(box, h, 0.02))) continue;
+            const score = box.x1 - box.x0;
+            if (best && score <= best.score) break;
+            if (input.blocked?.(x, top, z, r, d)) continue;
+            // Clear of the board from every turn (sand, palms, gulls, rock, the fall), its fall only
+            // where its top shows, and off the islands already shown at any turn it shows at.
+            if (!(tucks ? tucked() : clear(CROWN, TOP_MARGIN))) continue;
+            // Gulls wheel up to 12 out and 10 up, by their island's size (fly).
+            const g = input.still ? 0 : Math.max(k, GULL_MIN);
+            ring(SHAPE, x, top + 11 * g, z, 13 * g, 8);
+            ring(SHAPE + 8, x, top + 5 * g, z, 13 * g, 8);
+            ring(SHAPE + 16, x, top - d * 0.5, z, r * 0.5, 6);
+            if (!behind(BODY)) continue;
+            // The fall pours as far down as it can without coming in front of the board, fading to mist
+            // where it stops short of the sea (FALL_REACH).
+            const out = isle.fallAt * k + 1;
+            const [fx, fz] = [x + Math.cos(fallAngle) * out, z + Math.sin(fallAngle) * out];
+            const reach = isle.fallAt ? FALL_REACH.find((f) => pours(fx, top, fz, f)) : 0;
+            if (reach === undefined || (whole && isle.fallAt && reach < 1)) continue;
+            // From every turn it shows whole or not at all (never cut off at an edge), off the others there.
+            const seen: (Box | null)[] = [];
+            for (let w = 0; w < views.length; w++) {
+              const b = boxAt(w);
+              if (b === false || (b && boxes[w].some((o) => meets(b, o, 0.03)))) break;
+              seen.push(b);
+            }
+            if (seen.length < views.length) continue;
+            best = { score, x, z, top, k, reach, turn: v, seen };
+            break;
+          }
+        }
+      }
+    }
+    if (!best && whole) return seek(v, tucks, false);
+    return best as (IslandSpot & { seen: (Box | null)[] }) | null;
+  };
   // Two rounds with every top in full view, then one for any turn still without an island, its near sand behind the board.
   for (let round = 0; round < 3; round++) {
     const tucks = round === 2;
     for (let v = 0; v < views.length && next < islands.length; v++) {
       if (boxes[v].length >= (tucks ? 1 : ENOUGH)) continue;
-      const isle = input.islands[next];
-      let best: (IslandSpot & { score: number; seen: (Box | null)[] }) | null = null;
-      for (let deg = 0; deg < 360; deg += 5) {
-        const a = (deg * Math.PI) / 180;
-        for (const dist of ISLAND_DISTS) {
-          const [x, z] = [Math.cos(a) * dist, Math.sin(a) * dist];
-          if (!free(x, z, isle.radius + 14)) continue;
-          for (const top of ISLAND_TOPS) {
-            if (hopeless(v, x, top, z, isle.radius)) continue;
-            // The biggest size that frames whole from this turn.
-            for (const k of tucks ? TUCK_SIZES : SIZES) {
-              const [r, d] = [isle.radius * k, isle.depth * k];
-              // Its top (sand, pool, palms) has to show; its rock may tuck behind the board.
-              ring(0, x, top, z, r, 12);
-              ring(12, x, top + 9 * k, z, r * 0.6, 4);
-              put(CROWN, x, top - d, z);
-              if (!measure(v) || hud.some((h) => meets(box, h, 0.02))) continue;
-              const score = box.x1 - box.x0;
-              if (best && score <= best.score) break;
-              // Clear of the board from every turn (sand, palms, gulls, rock, the fall), its fall only
-              // where its top shows, and off the islands already shown at any turn it shows at.
-              if (!(tucks ? tucked() : clear(CROWN, TOP_MARGIN))) continue;
-              // Gulls wheel up to 12 out and 10 up, by their island's size (fly).
-              const g = Math.max(k, GULL_MIN);
-              ring(SHAPE, x, top + 11 * g, z, 13 * g, 8);
-              ring(SHAPE + 8, x, top + 5 * g, z, 13 * g, 8);
-              ring(SHAPE + 16, x, top - d * 0.5, z, r * 0.5, 6);
-              if (!behind(BODY)) continue;
-              // The fall pours as far down as it can without coming in front of the board, fading to mist
-              // where it stops short of the sea (FALL_REACH).
-              const out = isle.fallAt * k + 1;
-              const [fx, fz] = [x + Math.cos(isle.fallAngle) * out, z + Math.sin(isle.fallAngle) * out];
-              const reach = FALL_REACH.find((f) => pours(fx, top, fz, f));
-              if (reach === undefined) continue;
-              // From every turn it shows whole or not at all (never cut off at an edge), off the others there.
-              const seen: (Box | null)[] = [];
-              for (let w = 0; w < views.length; w++) {
-                const b = boxAt(w);
-                if (b === false || (b && boxes[w].some((o) => meets(b, o, 0.03)))) break;
-                seen.push(b);
-              }
-              if (seen.length < views.length) continue;
-              best = { score, x, z, top, k, reach, seen };
-              break;
-            }
-          }
-        }
-      }
+      const best = seek(v, tucks) ?? (input.opening && next === 0 && !tucks ? seek(v, true) : null);
       if (!best) continue;
-      const { x, z, top, k, reach } = best;
-      taken.push({ x, z, r: isle.radius * k + 4 });
+      const { x, z, top, k, reach, turn } = best;
+      taken.push({ x, z, r: input.islands[next].radius * k + 4 });
       best.seen.forEach((b, w) => b && boxes[w].push(b));
-      islands[next++] = { x, z, top, k, reach };
+      islands[next++] = { x, z, top, k, reach, turn };
     }
   }
 
