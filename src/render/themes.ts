@@ -237,7 +237,7 @@ const HOLLOW: Theme = {
   // block and the light colors read true (a teal light turned the block mint).
   hemi: { sky: 0xc8d8d5, ground: 0x141c1d, intensity: 1.0 },
   sun: { color: 0xe8f0ec, intensity: 1.45 },
-  block: { color: 0xeedcbc, edge: 0x6b5a42, roughness: 0.85 },
+  block: { color: 0xeedcbc, edge: 0x6b5a42, roughness: 0.9, look: 'limestone' },
   // Dark stone (the user, 2026-11-24: "eerie wilderness rather than an abyss"): the bone block and the
   // lights carry the brightness now.
   floor: { color: 0x5f6462, detail: [0x464b4a, 0x575c5a, 0x666b69, 0x777c79], style: 'flagstone' },

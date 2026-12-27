@@ -1,303 +1,385 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Scenery, cloudTexture, fbm, noise2, seeded, softDot } from './scenery';
+import { LANDMARKS, Spot, WALL, buildCity, onWall } from './city';
+import { Owl } from './owl';
+import { Scenery, seeded } from './scenery';
 
 /**
- * The Hollow Deep's surroundings (look session 2026-11-24): the board spans a bottomless chasm. Cliff
- * walls of bare rock with crumbling stairs and ledges stand far back on all four sides, beyond the
- * camera, so a quarter turn never puts one in front of the board; they sink into black below. Mist rises
- * out of the void past the board's edges, and pale wisps wander far off along the cliffs, never near the
- * board (they must never be mistaken for its light switches). If it runs slowly, cut the mist first.
+ * The Hollow Deep's surroundings (look session 2026-11-24, the drowned city 2026-12-26): the board spans a bottomless
+ * chasm, and a ruined city steps down its four walls into the black (city.ts). No daylight gets down here, and nothing else
+ * glows: the wisps drifting from door to door are the only light there is (the user, 2026-12-26). The city is a silhouette a shade off black; its stone, the river
+ * falling out of its arch and the owl passing by show only where one is near, and go black again behind it.
+ *
+ * It stays dark behind the board, where the dark tiles hang, and the wisps are pale teal and far off: never to be
+ * mistaken for the board's light switches. If it runs slowly, cut wisps first: every one is a light in the shader.
  */
 
-/** Rock, lit from above with a breath of the teal dusk, and the black it sinks into. */
-const ROCK = new THREE.Color(0x34403d);
-const ROCK_LIT = new THREE.Color(0x5e726d);
-const STEP = new THREE.Color(0x2e3634);
-const VOID = new THREE.Color(0x000000);
-/** Pale teal mist and wisps. */
-const MIST = 0x9fd2c8;
-const WISP = 0xd8fff4;
+const GLOW = new THREE.Color(0xc4f7ea);
 
+/** The camera's distance the city is laid out for: a bigger board's camera stands farther out, and the city grows with it. */
+const DESIGNED_FOR = 22;
 /**
- * The chasm: cliffs this far out from the board's middle, rising to about board level. Closer after the
- * user's look (was 62: "a bit too far"); a big board pushes them out (place), so they stay past the camera.
+ * The camera looks steeply down, so the far wall fills the screen behind the board. The city fades to black by screen
+ * height instead: clear along the top, gone behind the board, reaching a little lower at the screen's sides.
  */
-const CLIFF_DISTANCE = 44;
-const CLIFF_WIDTH = 200;
-const CLIFF_TOP = 6;
-const CLIFF_BOTTOM = -170;
-/** Depth over which the rock fades to black. */
-const FADE_FROM = -10;
-const FADE_TO = -110;
-/**
- * The camera looks steeply down, so the far cliffs fill the screen behind the board. The rock fades to
- * black by screen height instead: the walls show only in the top band, and the void opens behind and
- * below the board, where the dark tiles hang.
- */
-const SCREEN_DARK = 0.4;
-const SCREEN_LIT = 0.88;
+const FADE = `
+float reveal(float dark, float lit) {
+  vec2 at = gl_FragCoord.xy / uScreen;
+  float side = smoothstep(0.2, 0.5, abs(at.x - 0.5));
+  return smoothstep(dark - 0.1 * side, lit - 0.06 * side, at.y);
+}`;
 
-/** Motion. Mist goes first if it runs slowly. */
-const MIST_PUFFS = 26;
-const MIST_RISE = 0.9;
-const MIST_LIFE = 14;
 const WISPS = 16;
+/** Each wisp's tail: this many motes behind it, each this much farther back along its way (seconds). */
+const TAIL = 9;
+const TAIL_GAP = 0.16;
+/** Doors lower than this are lost in the black. */
+export const LOWEST_DOOR = -36;
+/** The owl's crossing: one every so often, this long from edge to edge. */
+const OWL_EVERY = 38;
+const OWL_CROSSES = 13;
 /** The ceiling's height over the ground on two-floor levels (world.ts's CEIL_H). */
 const CEILING = 4;
 
-interface Puff {
-  sprite: THREE.Sprite;
-  /** Seconds since it rose out of the void. */
-  age: number;
-  x: number;
-  z: number;
+/** A wisp on its way between two doorways. */
+interface Wisp {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  doors: THREE.Vector3[];
+  /** How far out it swings on the way (0 hugs the wall, 1 passes in front of the landmark), and how high. */
+  out: number;
+  lift: number;
+  t: number;
+  speed: number;
 }
 
-interface Wisp {
-  sprite: THREE.Sprite;
-  glow: THREE.Sprite;
-  side: number;
-  along: number;
-  y: number;
-  speed: number;
-  phase: number;
+/** How far out from each wall a wisp has to fly to pass in front of its landmark. */
+const PATROL = [24, 24, 25, 31];
+/** The four wisps of a wall, each with its own way of crossing it: two light the landmark's face and roof, two the city and its insides. */
+const WAYS = [
+  { out: 1, lift: 18 },
+  { out: 0.15, lift: 1.5 },
+  { out: 0.9, lift: 12 },
+  { out: 0.5, lift: 8 },
+];
+
+/** How far a wisp lights the stone round it. */
+const WISP_REACH = 27;
+
+/** The wisps' light falling at `at` (city coordinates) on a face looking along `face`; `soft` is how much of it comes round corners. */
+const WISPLIGHT = `
+uniform vec4 uWisps[${WISPS}];
+float wisplight(vec3 at, vec3 face, float soft) {
+  float light = 0.0;
+  for (int i = 0; i < ${WISPS}; i++) {
+    vec3 to = uWisps[i].xyz - at;
+    float d = length(to);
+    float near = max(0.0, 1.0 - d / ${WISP_REACH.toFixed(1)});
+    light += uWisps[i].w * near * near * (soft + (1.0 - soft) * pow(0.5 + 0.5 * dot(face, to) / d, 2.0)) / (0.5 + 0.026 * d * d);
+  }
+  // Two together never outshine the board.
+  return light / (1.0 + 0.6 * light);
+}`;
+
+/** A wisp's own light: never steady, sinking almost to nothing now and then, and flaring as it comes back. */
+export function gutter(seconds: number, wisp: number): number {
+  const t = seconds + wisp * 37.3;
+  const quiver = 0.76 + 0.15 * Math.sin(t * 7.3) * Math.sin(t * 1.9) + 0.09 * Math.sin(t * 15.7 + 1);
+  const wave = Math.sin(t * 0.83) + Math.sin(t * 0.49 + 2);
+  const sunk = THREE.MathUtils.smoothstep(wave, 1.1, 1.45);
+  const flare = THREE.MathUtils.smoothstep(wave, 0.75, 1.1) * (1 - sunk);
+  return quiver * (1 - 0.95 * sunk) * (1 + 0.55 * flare);
 }
+
+/** How bright a wisp is along its way (0 to 1): out of one door, over, and into the next. */
+export const wispGlow = (t: number): number => THREE.MathUtils.smoothstep(t, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(t, 0.88, 1));
 
 export class HollowScenery implements Scenery {
   readonly group = new THREE.Group();
-  private uniforms = { uHeight: { value: 1 } };
+  /** The city and all that lives in it, sized to the board. */
+  private city = new THREE.Group();
+  private uniforms = { uScreen: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uWisps: { value: Array.from({ length: WISPS }, () => new THREE.Vector4()) } };
   private at = new THREE.Vector3();
+  private wisps: Wisp[] = [];
+  private wispPoints!: THREE.Points;
+  private owlStone = this.stoneMaterial(false);
+  private owl: Owl;
+  private crossing = -1;
+  private owlSide = 0;
 
-  /** Vertex-colored rock that fades to black lower down the screen (see SCREEN_DARK). */
-  private rockMaterial(dark = SCREEN_DARK, lit = SCREEN_LIT): THREE.MeshBasicMaterial {
+  constructor() {
+    const { geometry, doors } = buildCity();
+    this.owl = new Owl(this.owlStone);
+    this.owl.group.scale.setScalar(1.7);
+    this.owl.group.visible = false;
+    this.city.add(new THREE.Mesh(geometry, this.stoneMaterial(true)), this.makeFalls(), this.owl.group);
+    // The bottom of the chasm, black: without it the page's sky glows up through the hole.
+    const depths = new THREE.Mesh(new THREE.PlaneGeometry(WALL * 3, WALL * 3), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
+    depths.rotation.x = -Math.PI / 2;
+    depths.position.y = -140;
+    this.city.add(depths);
+    this.group.add(this.city);
+    this.makeWisps(doors);
+  }
+
+  /** Lit by the wisps alone and faded by screen height. `built` is the city: courses of masonry and the rock's grain; the owl has its own colors, and `flyOwl` works out its light. */
+  private stoneMaterial(built: boolean): THREE.MeshBasicMaterial {
     // Double-sided: the mirror for a turned-over camera flips every face.
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uHeight = this.uniforms.uHeight;
+      Object.assign(shader.uniforms, this.uniforms);
+      if (built) {
+        shader.vertexShader = shader.vertexShader
+          .replace('void main() {', 'attribute float course;\nattribute vec3 wall;\nvarying float vCourse;\nvarying vec3 vWall;\nvarying vec3 vAt;\nvoid main() {\n  vCourse = course;\n  vWall = wall;\n  vAt = position;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  // Which way this face looks, to lay the courses along it.
+  vec3 facing = abs(normalize(cross(dFdx(vWall), dFdy(vWall))));
+  vec2 lay = facing.y > 0.6 ? vWall.xz : facing.x > 0.6 ? vWall.zy : vWall.xy;
+  vec2 fine = fwidth(lay);
+  vec3 normal0 = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  normal0 *= sign(dot(normal0, uEye - vAt));
+  float light = wisplight(vAt, normal0, 0.1) * (vCourse < -0.5 ? 0.04 : 1.0);
+  // Without them it's all but black, and what stands nearest is blackest: dark stone, not a flat shade.
+  diffuseColor.rgb *= vec3(0.75, 1.0, 1.0) * (vCourse < -0.5 ? 0.0 : mix(0.34, 0.14, smoothstep(5.0, 17.0, vWall.z)));
+  // Nothing is worked out down where the screen has faded to black.
+  if (reveal(0.42, 0.86) > 0.0) {
+  float row = floor(lay.y / 0.95);
+  vec2 cell = vec2(lay.x / 2.1 + 0.5 * mod(row, 2.0), lay.y / 0.95);
+  vec2 joint = abs(fract(cell) - 0.5);
+  vec2 soft = fine / vec2(2.1, 0.95);
+  // Far off, joints finer than a pixel fade out instead of shimmering.
+  float seen = 1.0 - smoothstep(0.25, 0.7, max(soft.x, soft.y));
+  float line = max(smoothstep(0.47 - soft.x, 0.49, joint.x), smoothstep(0.44 - soft.y, 0.48, joint.y));
+  float own = hash(floor(cell));
+  float built = step(0.5, vCourse) * seen;
+  float worn = grain(lay * 0.16 + 3.0);
+  // Stones fallen out, mostly where the wall is worst.
+  float missing = step(own, 0.02 + 0.2 * smoothstep(0.58, 0.8, worn));
+  float stone = mix(1.0, (0.7 + 0.5 * own) * (1.0 - 0.6 * line) * (1.0 - 0.8 * missing), built);
+  stone *= 0.7 + 0.6 * grain(vWall.xy * 0.9 + vWall.z * 0.7);
+  // The finer wear only where there's light to see it by.
+  if (light > 0.01) {
+  // Damp running down it, and cracks splitting it across the joints
+  stone *= 1.0 - 0.45 * smoothstep(0.5, 0.8, grain(vec2(lay.x * 0.8, lay.y * 0.1))) * step(facing.y, 0.6);
+  // (the seams between scattered points, so they run straight, fork, and never curl).
+  vec2 at = lay * vec2(0.17, 0.13) + 0.07 * vec2(grain(lay * 1.3), grain(lay * 1.3 + 40.0));
+  float first = 9.0;
+  float second = 9.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 c = floor(at) + vec2(float(x), float(y));
+    float d = length(c + vec2(hash(c + 3.7), hash(c + 81.3)) - at);
+    if (d < first) { second = first; first = d; } else if (d < second) second = d;
+  }
+  float seam = (second - first) / max(length(fine * vec2(0.17, 0.13)) * 1.5, 0.012);
+  float cracked = (1.0 - smoothstep(0.5, 1.5, seam)) * smoothstep(0.46, 0.6, grain(lay * 0.13 + 9.0));
+  stone *= 1.0 - 0.85 * cracked;
+  }
+  diffuseColor.rgb *= stone;
+  float moss = smoothstep(0.5, 0.75, grain(vWall.xz * 0.5 + vWall.y * 0.4));
+  diffuseColor.rgb *= stone;
+  diffuseColor.rgb += mix(vec3(0.11, 0.44, 0.38), vec3(0.08, 0.42, 0.25), moss) * light * stone;
+  }`);
+      }
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', 'uniform float uHeight;\nvoid main() {')
+        .replace('void main() {', `uniform vec2 uScreen;
+${built ? `varying float vCourse;
+varying vec3 vWall;
+varying vec3 vAt;
+uniform vec3 uEye;
+${WISPLIGHT}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float grain(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}` : ''}${FADE}
+void main() {`)
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-  gl_FragColor.rgb *= smoothstep(${dark.toFixed(2)}, ${lit.toFixed(2)}, gl_FragCoord.y / uHeight);`);
+  gl_FragColor.rgb *= reveal(${built ? '0.42, 0.86' : '0.3, 0.7'});`);
     };
+    mat.customProgramCacheKey = () => `hollow-${built}`;
     return mat;
   }
-  private puffs: Puff[] = [];
-  private wisps: Wisp[] = [];
-  private spread = 6;
-  /** How far the cliffs are pushed out for this board, as a factor of CLIFF_DISTANCE. */
-  private reach = 1;
-  private walls: THREE.Mesh[] = [];
-  /** Each wall's stairs, by side: only the far wall's show (see update). */
-  private stairs: THREE.Mesh[] = [];
 
-  constructor() {
-    this.stairs = [0, 1, 2, 3].map((side) => this.makeStairs(side));
-    this.walls = [this.makeCliffs(), ...this.stairs];
-    this.group.add(...this.walls);
-    this.makeMist();
-    this.makeWisps();
-  }
-
-  place(center: THREE.Vector3, viewSize: number): void {
-    this.group.position.set(center.x, 0, center.z);
-    this.spread = viewSize * 0.5;
-    // A big board's camera stands farther out: push the cliffs out with it, so none comes between.
-    this.reach = Math.max(1, (viewSize * 0.9 + 26) / CLIFF_DISTANCE);
-    for (const w of this.walls) {
-      w.scale.set(this.reach, 1, this.reach);
-      w.updateMatrix();
-    }
-    const rnd = seeded(5);
-    this.puffs.forEach((p, i) => {
-      this.respawn(p, rnd);
-      // Spread their ages, so they don't all rise together.
-      p.age = (i / this.puffs.length) * MIST_LIFE;
+  /** Light laid over the city: added to it, so where it's dark it isn't there. */
+  private lightMaterial(vertex: string, fragment: string): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: vertex,
+      fragmentShader: `uniform vec2 uScreen;\nuniform float uTime;\n${FADE}\n${fragment}`,
     });
   }
 
+  /** The river out of the arch: over its lip, onto the ledge below, and off that into the dark. */
+  private makeFalls(): THREE.Mesh {
+    const { u } = LANDMARKS[2];
+    const [position, uv]: number[][] = [[], []];
+    const sheet = (width: number, path: number[][], spread: number) => {
+      const at = (i: number, k: number) => onWall({ side: 2, u: u + k * width * (0.5 + (spread * i) / path.length), v: path[i][0], w: path[i][1] }, new THREE.Vector3());
+      let run = 0;
+      for (let i = 1; i < path.length; i++) {
+        const next = run + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+        for (const [j, k, r] of [[i - 1, -1, run], [i, -1, next], [i, 1, next], [i - 1, -1, run], [i, 1, next], [i - 1, 1, run]]) {
+          const p = at(j, k);
+          position.push(p.x, p.y, p.z);
+          uv.push(k, r);
+        }
+        run = next;
+      }
+    };
+    sheet(10.6, [[-24.7, 6.4], [-24.7, 11.8], [-25.2, 12.9], [-26.8, 13.8], [-30, 14.6], [-41, 15.8]], 0.1);
+    sheet(17, [[-40.7, 13], [-40.7, 18.8], [-41.6, 20], [-44, 21], [-54, 22.6], [-75, 24.5], [-120, 28]], 0.08);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    return new THREE.Mesh(geo, this.lightMaterial(
+      'varying vec2 vAt; varying vec3 vPlace; void main() { vAt = uv; vPlace = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      `varying vec2 vAt;
+varying vec3 vPlace;
+${WISPLIGHT}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void main() {
+  // Long threads falling, a few torn loose at the sides, foam where it goes over and where it lands.
+  float t = mod(uTime, 600.0);
+  float threads = 0.55 * noise(vec2(vAt.x * 13.0, vAt.y * 0.22 - t * 2.6)) + 0.45 * noise(vec2(vAt.x * 27.0 + 9.0, vAt.y * 0.4 - t * 4.1));
+  float body = smoothstep(0.32, 0.8, threads);
+  float ragged = 1.0 - smoothstep(0.7, 1.0, abs(vAt.x) + 0.3 * noise(vec2(vAt.x * 3.0, vAt.y * 0.3 - t * 1.6)) - 0.1);
+  gl_FragColor = vec4(vec3(0.42, 0.86, 0.78) * (0.1 + 0.9 * body) * ragged * wisplight(vPlace, vec3(0.0), 1.0) * 0.6 * reveal(0.36, 0.86), 1.0);
+}`));
+  }
+
+  place(center: THREE.Vector3): void {
+    this.group.position.set(center.x, 0, center.z);
+  }
+
+  /** The city grows with the camera's distance, so it frames every board alike and never comes between. */
+  frame(views: THREE.PerspectiveCamera[]): void {
+    const far = Math.max(...views.map((c) => c.position.distanceTo(this.at.set(this.group.position.x, -0.5, this.group.position.z))));
+    this.city.scale.setScalar(far / DESIGNED_FOR);
+  }
+
   update(seconds: number, dt: number, canvasHeight: number, camera: THREE.Camera): void {
-    this.uniforms.uHeight.value = canvasHeight;
-    // Stairs only on the wall across from the camera: on a side wall they come out beside the board,
-    // where a step could pass for a tile (one sat by chasmlab-01's goal).
+    this.uniforms.uTime.value = seconds;
+    this.uniforms.uScreen.value.set(canvasHeight * ((camera as THREE.PerspectiveCamera).aspect || 1), canvasHeight);
     // On a two-floor level the camera turns over to look up at the ceiling: mirror the chasm through the
     // middle between the floors, so from below it looks just as it does from above.
     const cam = camera.getWorldPosition(this.at);
     const below = cam.y < CEILING / 2;
     this.group.scale.y = below ? -1 : 1;
     this.group.position.y = below ? CEILING : 0;
+    this.group.updateMatrixWorld();
+    this.city.worldToLocal(this.uniforms.uEye.value.copy(cam));
     const look = cam.sub(this.group.position);
     const far = Math.abs(look.x) > Math.abs(look.z) ? (look.x > 0 ? 3 : 1) : look.z > 0 ? 0 : 2;
-    this.stairs.forEach((m, side) => (m.visible = side === far));
-    for (const p of this.puffs) {
-      p.age += dt;
-      if (p.age > MIST_LIFE) {
-        this.respawn(p, Math.random);
-        p.age = 0;
+    this.driftWisps(seconds, dt);
+    this.flyOwl(seconds, far);
+  }
+
+  /** Across the wall you're facing, out over the chasm: the way it goes is set as it starts, so turning the view doesn't throw it about. */
+  private flyOwl(seconds: number, far: number): void {
+    const t = ((seconds + OWL_EVERY - 9) % OWL_EVERY) / OWL_CROSSES;
+    const { group } = this.owl;
+    group.visible = t < 1;
+    if (!group.visible) {
+      this.crossing = -1;
+      return;
+    }
+    const trip = Math.floor((seconds + OWL_EVERY - 9) / OWL_EVERY);
+    if (this.crossing !== trip) [this.crossing, this.owlSide] = [trip, far];
+    const way = trip % 2 ? 1 : -1;
+    const spot = (k: number): Spot => ({ side: this.owlSide, u: way * (k - 0.5) * 92, v: -8 - Math.sin(k * Math.PI) * 2 + Math.sin(k * 9) * 0.8, w: 18 + Math.sin(k * Math.PI) * 3 });
+    onWall(spot(t), group.position);
+    const ahead = onWall(spot(t + 0.02), this.at).sub(group.position);
+    group.rotation.set(0, Math.atan2(-ahead.x, -ahead.z), Math.sin(t * 9) * 0.14, 'YXZ');
+    // Black against the lit stone, and pale for a moment as it passes a wisp.
+    const light = this.uniforms.uWisps.value.reduce((sum, w) => sum + w.w * Math.max(0, 1 - Math.hypot(w.x - group.position.x, w.y - group.position.y, w.z - group.position.z) / 30) ** 2, 0);
+    (this.owlStone.color as THREE.Color).setScalar(Math.min(0.85, 0.03 + light * 1.3));
+    this.owl.update(seconds);
+  }
+
+  /** Where a wisp is at `t` along its way: out over the chasm between the doors, bobbing. */
+  private along(w: Wisp, t: number, seconds: number, i: number, into: THREE.Vector3): THREE.Vector3 {
+    const over = Math.sin(t * Math.PI);
+    into.lerpVectors(w.from, w.to, THREE.MathUtils.smootherstep(t, 0, 1));
+    // Which wall it's on, and how far from the middle its landmark's front lets it come.
+    const side = i % 4;
+    const across = side % 2 ? 'x' : 'z';
+    const patrol = (side === 1 || side === 2 ? 1 : -1) * (WALL - PATROL[side]);
+    into[across] = THREE.MathUtils.lerp(into[across], patrol, w.out * Math.sqrt(over));
+    into.y += over * (w.lift + Math.sin(seconds * 1.7 + i * 2) * 0.9 + Math.sin(seconds * 0.9 + i * 5) * 0.5);
+    return into;
+  }
+
+  private driftWisps(seconds: number, dt: number): void {
+    const { position, glow } = this.wispPoints.geometry.attributes;
+    this.wisps.forEach((w, i) => {
+      w.t += dt * w.speed;
+      if (w.t >= 1) this.send(w, Math.random);
+      const light = gutter(seconds, i);
+      for (let k = 0; k <= TAIL; k++) {
+        const t = Math.max(0, w.t - k * TAIL_GAP * w.speed);
+        const p = this.along(w, t, seconds - k * TAIL_GAP, i, this.at);
+        const n = i * (TAIL + 1) + k;
+        position.setXYZ(n, p.x, p.y, p.z);
+        const bright = wispGlow(t) * light;
+        glow.setX(n, k ? bright * 0.5 * (1 - k / (TAIL + 1)) : bright);
+        if (!k) this.uniforms.uWisps.value[i].set(p.x, p.y, p.z, bright);
       }
-      const t = p.age / MIST_LIFE;
-      p.sprite.position.set(p.x, -14 + p.age * MIST_RISE, p.z);
-      (p.sprite.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * 0.16;
-      p.sprite.scale.setScalar(5 + t * 5);
-    }
-    for (const w of this.wisps) {
-      w.along += w.speed * dt;
-      if (w.along > 1) w.along -= 2;
-      const [cx, cz] = this.onCliff(w.side, w.along * (CLIFF_WIDTH * 0.32), 14);
-      const [x, z] = [cx * this.reach, cz * this.reach];
-      const y = w.y + Math.sin(seconds * 0.6 + w.phase) * 1.5;
-      w.sprite.position.set(x, y, z);
-      w.glow.position.set(x, y, z);
-      const flicker = 0.75 + Math.sin(seconds * 2.3 + w.phase * 3) * 0.15 + Math.sin(seconds * 5.1 + w.phase) * 0.1;
-      (w.glow.material as THREE.SpriteMaterial).opacity = 0.35 * flicker;
-    }
+    });
+    position.needsUpdate = glow.needsUpdate = true;
   }
 
-  /** A point on cliff `side` (0 north, 1 east, 2 south, 3 west), `along` it, `out` toward the middle. */
-  private onCliff(side: number, along: number, out: number): [number, number] {
-    const d = CLIFF_DISTANCE - out;
-    return [[along, -d], [d, along], [-along, d], [-d, -along]][side] as [number, number];
+  /** In at that door; out of it again, bound for another a good way along the wall. */
+  private send(w: Wisp, rnd: () => number): void {
+    w.from = w.to;
+    const others = w.doors.filter((d) => d !== w.from).sort((a, b) => a.distanceTo(w.from) - b.distanceTo(w.from));
+    const near = others.slice(Math.min(3, others.length - 1), 14);
+    w.to = near[Math.floor(rnd() * near.length)];
+    w.speed = 1 / (5 + w.from.distanceTo(w.to) * 0.34);
+    w.t = 0;
   }
 
-  private respawn(p: Puff, rnd: () => number): void {
-    // Just past the board's edges, all round: mist rises out of the void beside it, never over it.
-    const a = rnd() * Math.PI * 2;
-    const r = this.spread + 2 + rnd() * (this.spread + 6);
-    p.x = Math.cos(a) * r;
-    p.z = Math.sin(a) * r;
-  }
-
-  /**
-   * Four rock walls facing the middle, rough with noise, with a few deep ledges, shaded by hand into
-   * vertex colors (unlit, so the board's light never touches them) and sinking to black with depth.
-   */
-  private makeCliffs(): THREE.Mesh {
-    const n = noise2(31);
-    const light = new THREE.Vector3(-0.4, 0.8, 0.45).normalize();
-    const parts: THREE.BufferGeometry[] = [];
-    for (let side = 0; side < 4; side++) {
-      const geo = new THREE.PlaneGeometry(CLIFF_WIDTH, CLIFF_TOP - CLIFF_BOTTOM, 90, 70);
-      const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const [u, v] = [pos.getX(i), pos.getY(i) + (CLIFF_TOP + CLIFF_BOTTOM) / 2];
-        // Bulges and gullies, plus horizontal ledge bands that stick out.
-        const rough = fbm(n, u * 0.05 + side * 40, v * 0.05, 4) * 14;
-        const band = Math.max(0, Math.sin(v * 0.11 + fbm(n, u * 0.02, side * 9, 2) * 4)) ** 6 * 5;
-        // The top edge is broken: jagged against the dusk.
-        const top = v > CLIFF_TOP - 1 ? (fbm(n, u * 0.08, 99 + side, 3) - 0.5) * 16 : 0;
-        pos.setXYZ(i, u, v + top, rough + band);
-      }
-      geo.computeVertexNormals();
-      // Turn the wall to face the middle from its side.
-      geo.rotateY([0, -Math.PI / 2, Math.PI, Math.PI / 2][side]);
-      const [x, z] = this.onCliff(side, 0, 0);
-      geo.translate(x, 0, z);
-      geo.computeVertexNormals();
-      parts.push(geo);
-    }
-    const geo = mergeGeometries(parts);
-    parts.forEach((p) => p.dispose());
-    const pos = geo.attributes.position;
-    const nor = geo.attributes.normal;
-    const colors = new Float32Array(pos.count * 3);
-    const c = new THREE.Color();
-    const normal = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      normal.fromBufferAttribute(nor, i);
-      const lit = Math.max(0, normal.dot(light));
-      const grain = fbm(n, pos.getX(i) * 0.2 + pos.getZ(i) * 0.2, y * 0.2, 2);
-      c.copy(ROCK).lerp(ROCK_LIT, lit * 0.8).multiplyScalar(0.75 + grain * 0.5);
-      const deep = THREE.MathUtils.smoothstep(y, FADE_TO, FADE_FROM);
-      c.lerp(VOID, 1 - deep);
-      colors.set([c.r, c.g, c.b], i * 3);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mesh = new THREE.Mesh(geo, this.rockMaterial());
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
-    return mesh;
-  }
-
-  /**
-   * Crumbling stairways zigzagging down the cliff faces into the dark, with missing steps, and broken
-   * ledges at the turns. One merged mesh, colored like the rock and fading the same way.
-   */
-  private makeStairs(side: number): THREE.Mesh {
-    const rnd = seeded(77 + side * 13);
-    const parts: THREE.BufferGeometry[] = [];
-    const colors: number[] = [];
-    const add = (g: THREE.BufferGeometry, y: number, shade: number) => {
-      const deep = THREE.MathUtils.smoothstep(y, FADE_TO, FADE_FROM);
-      const c = STEP.clone().multiplyScalar(shade).lerp(VOID, 1 - deep);
-      const count = g.attributes.position.count;
-      // Tops a little lighter than sides.
-      const nor = g.attributes.normal;
-      for (let i = 0; i < count; i++) {
-        const k = nor.getY(i) > 0.5 ? 1.25 : 0.7;
-        colors.push(c.r * k, c.g * k, c.b * k);
-      }
-      parts.push(g);
-    };
-    {
-      for (let s = 0; s < 2; s++) {
-        // Off the middle, where they'd come down beside the board.
-        let along = (s ? 1 : -1) * (26 + rnd() * 24);
-        let y = CLIFF_TOP - 4 - rnd() * 6;
-        let dir = s ? 1 : -1;
-        for (let flight = 0; flight < 3; flight++) {
-          const steps = 10 + Math.floor(rnd() * 8);
-          for (let k = 0; k < steps; k++) {
-            along += dir * 1.35;
-            y -= 0.9;
-            // Crumbled: a gap now and then.
-            if (rnd() < 0.15) continue;
-            const g = new THREE.BoxGeometry(1.35, 0.5, 2.6);
-            g.rotateY([0, -Math.PI / 2, Math.PI, Math.PI / 2][side]);
-            const [x, z] = this.onCliff(side, along, 9 + rnd() * 0.6);
-            g.translate(x, y, z);
-            add(g, y, 0.85 + rnd() * 0.3);
-          }
-          // A landing at the turn, half broken away.
-          const land = new THREE.BoxGeometry(4, 1, 4 + rnd() * 1.5);
-          land.rotateY([0, -Math.PI / 2, Math.PI, Math.PI / 2][side]);
-          const [x, z] = this.onCliff(side, along + dir * 1.5, 9.5);
-          land.translate(x, y - 0.6, z);
-          add(land, y, 0.8);
-          dir = -dir;
-          y -= 2;
-        }
-      }
-    }
-    const geo = mergeGeometries(parts);
-    parts.forEach((p) => p.dispose());
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const mesh = new THREE.Mesh(geo, this.rockMaterial(0.55, 0.95));
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
-    return mesh;
-  }
-
-  private makeMist(): void {
-    const map = cloudTexture(61);
-    for (let i = 0; i < MIST_PUFFS; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: MIST, transparent: true, opacity: 0, depthWrite: false }));
-      sprite.material.rotation = i * 1.7;
-      this.group.add(sprite);
-      this.puffs.push({ sprite, age: 0, x: 0, z: 0 });
-    }
-  }
-
-  private makeWisps(): void {
-    const dot = softDot();
+  private makeWisps(doors: Spot[]): void {
     const rnd = seeded(13);
+    // Only the doors high enough to be seen.
+    const bySide = [0, 1, 2, 3].map((side) => doors.filter((d) => d.side === side && d.v > LOWEST_DOOR).map((d) => onWall(d)));
     for (let i = 0; i < WISPS; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: WISP, transparent: true, depthWrite: false }));
-      sprite.scale.setScalar(0.8);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: MIST, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
-      glow.scale.setScalar(3.2);
-      this.group.add(glow, sprite);
-      this.wisps.push({ sprite, glow, side: i % 4, along: rnd() * 2 - 1, y: -6 - rnd() * 40, speed: (rnd() < 0.5 ? -1 : 1) * (0.01 + rnd() * 0.012), phase: rnd() * 10 });
+      const own = bySide[i % 4];
+      const start = own[Math.floor(rnd() * own.length)];
+      const wisp: Wisp = { from: start, to: start, doors: own, ...WAYS[Math.floor(i / 4) % WAYS.length], t: 0, speed: 0 };
+      this.send(wisp, rnd);
+      wisp.t = rnd();
+      this.wisps.push(wisp);
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(WISPS * (TAIL + 1) * 3), 3));
+    geo.setAttribute('glow', new THREE.Float32BufferAttribute(new Float32Array(WISPS * (TAIL + 1)), 1));
+    // The head full size, the motes behind it smaller and smaller.
+    geo.setAttribute('size', new THREE.Float32BufferAttribute(Array.from({ length: WISPS * (TAIL + 1) }, (_, n) => (n % (TAIL + 1) ? 2.6 * (1 - (n % (TAIL + 1)) / (TAIL + 3)) : 6)), 1));
+    const mat = this.lightMaterial(
+      `attribute float glow; attribute float size; varying float vGlow; uniform vec2 uScreen;
+void main() {
+  vGlow = glow;
+  vec4 at = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * at;
+  gl_PointSize = size * length(modelMatrix[0].xyz) * uScreen.y * projectionMatrix[1][1] * 0.5 / -at.z;
+}`,
+      `varying float vGlow;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float light = 1.0 - smoothstep(0.1, 0.18, d) + 0.42 * pow(max(0.0, 1.0 - d), 2.2);
+  gl_FragColor = vec4(vec3(${GLOW.r.toFixed(3)}, ${GLOW.g.toFixed(3)}, ${GLOW.b.toFixed(3)}) * light * vGlow * reveal(0.42, 0.66), 1.0);
+}`);
+    this.wispPoints = new THREE.Points(geo, mat);
+    this.wispPoints.frustumCulled = false;
+    this.city.add(this.wispPoints);
   }
 }

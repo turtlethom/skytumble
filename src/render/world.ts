@@ -19,6 +19,7 @@ import { StarfallScenery } from './starfall';
 import { StudioScenery } from './studio';
 import { SplatterScenery } from './splatter';
 import { HollowScenery } from './hollow';
+import { Owl } from './owl';
 import { LagoonScenery } from './lagoon';
 import { CraterScenery } from './crater';
 import { WorkingsScenery } from './workings';
@@ -1092,6 +1093,18 @@ export class World {
     cat.group.rotation.y = -Math.PI / 2 + 0.4;
     this.layerGroups[0].add(cat.group);
     this.sampleUpdate = (s) => cat.update(s);
+  }
+
+  /** The Hollow Deep's owl up close (`?sheet=hollow&owl`), circling the block, for approving it. */
+  showOwlCloseUp(): void {
+    const owl = new Owl(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    this.layerGroups[0].add(owl.group);
+    this.sampleUpdate = (s) => {
+      const a = s * 0.5;
+      owl.group.position.set(this.center.x + Math.cos(a) * 3, 2.4, this.center.z + Math.sin(a) * 2.4);
+      owl.group.rotation.set(0, Math.PI - a, 0.2, 'YXZ');
+      owl.update(s);
+    };
   }
 
   /** What the last frame cost, for the frame-rate readout. */

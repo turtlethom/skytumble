@@ -10,10 +10,10 @@ import { seeded } from './scenery';
  * the same after any quarter turn, a long side after a half turn, and all four sides alike, or the pattern jumps on every
  * move. Everything is drawn through `turned`, which sees to that; no light side or dark side either: the lights do that.
  */
-export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster';
+export type BlockLook = 'planks' | 'icy' | 'windworn' | 'moonrock' | 'plain' | 'bricks' | 'plaster' | 'limestone';
 
 /** Looks for worlds whose block changes length: they draw a side for each, one to three cubes long (the others only the normal block's). */
-const GROWS: BlockLook[] = ['bricks', 'plaster'];
+const GROWS: BlockLook[] = ['bricks', 'plaster', 'limestone'];
 
 /** Pixels to a tile. An end is one tile square, a side one by two. */
 const U = 384;
@@ -379,7 +379,40 @@ function plaster(f: Face): void {
   gathered(f, ['#8b857a', '#a49e93', '#dcd7cd'], 0.22, true);
 }
 
-const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster };
+/**
+ * The Hollow Deep: a stone fallen from the drowned city's temple. Pale old limestone, full of the little holes water leaves in
+ * it, cracked, chipped at its corners, with dark lichen here and there. The brightest thing on the board, so it's never lost.
+ */
+function limestone(f: Face): void {
+  const { ctx, h, side, rnd } = f;
+  stone(f, '#d9cfb8', '#b1a58c', '#f1ead9');
+  // Holes gather in beds, lying along them on the sides; every one with a lit lower lip.
+  for (let i = 0; i < 46 * h; i++) {
+    const bed = (Math.floor(rnd() * 5 * h * 2) + 0.5) / 5 - h + (rnd() - 0.5) * 0.07;
+    const [x, y] = [rnd() * 0.9 - 0.45, side ? bed : rnd() * 0.9 - 0.45];
+    if (Math.hypot(x, y) < 0.05) continue;
+    const [r, long, lean] = [0.0035 + rnd() ** 3 * 0.01, side ? 1.6 + rnd() * 2.6 : 1 + rnd(), (rnd() - 0.5) * 0.5];
+    turned(f, () => {
+      fill(ctx, '#efe7d4', () => ctx.ellipse(x, y + r * 0.35, r * long, r, lean, 0, TAU));
+      fill(ctx, '#a0937a', () => ctx.ellipse(x, y, r * long, r, lean, 0, TAU));
+    });
+  }
+  cracks(f, h === 0.5 ? 1 : 3, '#85785f', '#f3ecdc');
+  // Lichen: flat dark rounds, lobed at the rim and paler inside.
+  // Only on the sides: turned four ways, on an end it looks like a die.
+  for (const [x, y, r] of side ? [[0.27, -h * 0.52, 0.075], [0.36, -h * 0.52 + 0.12, 0.035]] : []) {
+    const lobes = Array.from({ length: 11 }, (_, i) => [((i + rnd() * 0.5) / 11) * TAU, r * (0.7 + rnd() * 0.25), r * (0.2 + rnd() * 0.14)]);
+    turned(f, () => {
+      for (const [k, color] of [[1, '#6d7566'], [0.72, '#8b9281'], [0.36, '#a9ab95']] as const) {
+        fill(ctx, color, () => ctx.arc(x, y, r * 0.78 * k, 0, TAU));
+        for (const [a, out, size] of lobes) fill(ctx, color, () => ctx.arc(x + Math.cos(a) * out * k, y + Math.sin(a) * out * k, size * k, 0, TAU));
+      }
+    });
+  }
+  gathered(f, ['#94886f', '#b8ac94', '#e6ddc9'], 0.2, true);
+}
+
+const LOOKS: Record<BlockLook, (f: Face) => void> = { planks, icy, windworn, moonrock, plain, bricks, plaster, limestone };
 const maps = new Map<BlockLook, THREE.CanvasTexture>();
 
 /** Where a look's faces lie in its picture, in tiles from the top: an end, then its sides by the cubes in them. */
